@@ -131,16 +131,16 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
       aria-modal="true"
       aria-label="Ghi nhận trả dần theo ngày"
     >
-      <div className="w-full sm:max-w-md max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-md max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-2xl overflow-hidden">
         <div className="sm:hidden w-10 h-1.5 bg-rose-200 dark:bg-[#3B2E4E] rounded-full mx-auto mt-3 shrink-0" />
 
         {/* Header */}
-        <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/80 dark:border-[#332842] shrink-0">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/90 dark:border-[#332842] shrink-0">
           <div className="min-w-0 pr-2">
             <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
               Trả dần &amp; Trừ nợ theo ngày
             </h3>
-            <p className="text-xs text-[#7C6A8B] dark:text-[#A495B5] truncate mt-0.5">
+            <p className="text-xs text-[#564664] dark:text-[#A495B5] truncate mt-0.5">
               {title}
             </p>
           </div>
@@ -148,7 +148,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#7C6A8B] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B] transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#564664] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B] transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -160,18 +160,18 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
             <div className="flex items-center justify-between gap-2 text-xs">
               <div className="flex items-center gap-1.5 min-w-0 font-semibold">
                 <span className="text-[#2D2235] dark:text-[#FFF8FB] truncate">{debtorName}</span>
-                <ArrowRight className="w-3.5 h-3.5 text-[#9A89A8] shrink-0" />
+                <ArrowRight className="w-3.5 h-3.5 text-[#8C7B9B] shrink-0" />
                 <span className="text-teal-600 dark:text-teal-400 truncate">{creditorName}</span>
               </div>
               {alreadyPaid > 0 && (
-                <span className="text-[11px] font-mono text-[#7C6A8B] dark:text-[#A495B5] shrink-0">
+                <span className="text-[11px] font-mono text-[#564664] dark:text-[#A495B5] shrink-0">
                   Gốc {formatVND(originalAmount)}
                 </span>
               )}
             </div>
 
             <div className="flex items-baseline justify-between gap-2">
-              <span className="text-xs text-[#7C6A8B] dark:text-[#A495B5]">Đang còn nợ</span>
+              <span className="text-xs text-[#564664] dark:text-[#A495B5]">Đang còn nợ</span>
               <span className="text-2xl font-bold font-mono tabular-nums text-amber-600 dark:text-amber-400">
                 {formatVND(remainingAmount)}
               </span>
@@ -196,7 +196,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                   />
                 )}
               </div>
-              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#7C6A8B] dark:text-[#A495B5]">
+              <div className="flex items-center justify-between text-[11px] font-mono tabular-nums text-[#564664] dark:text-[#A495B5]">
                 <span>
                   Đã trả: {formatVND(alreadyPaid)}
                   {effectivePay > 0 ? ` (+${formatVND(effectivePay)})` : ''}
@@ -208,7 +208,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
 
           {/* Payment Date */}
           <div>
-            <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+            <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
               Ngày trả tiền
             </label>
             <div className="relative">
@@ -217,16 +217,16 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                 required
                 value={paidDate}
                 onChange={(e) => setPaidDate(e.target.value)}
-                className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
               />
-              <Calendar className="w-4 h-4 text-[#9A89A8] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 hidden" />
+              <Calendar className="w-4 h-4 text-[#8C7B9B] pointer-events-none absolute right-3.5 top-1/2 -translate-y-1/2 hidden" />
             </div>
           </div>
 
           {/* Partial Payment Amount + Quick Chips */}
           <div>
             <div className="flex items-center justify-between mb-1.5">
-              <label className="text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5]">
+              <label className="text-xs font-semibold text-[#564664] dark:text-[#A495B5]">
                 Số tiền trả đợt này (VNĐ)
               </label>
               <button
@@ -246,13 +246,13 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                 value={payAmount > 0 ? new Intl.NumberFormat('vi-VN').format(payAmount) : ''}
                 onChange={(e) => setAmountStr(e.target.value.replace(/[^\d]/g, ''))}
                 placeholder="Nhập số tiền trả hôm nay"
-                className={`w-full h-12 pl-4 pr-12 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border text-xl font-mono font-bold tabular-nums text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 ${
+                className={`w-full h-12 pl-4 pr-12 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border text-xl font-mono font-bold tabular-nums text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 ${
                   isOverLimit
                     ? 'border-rose-400 focus:ring-rose-500'
-                    : 'border-rose-100 dark:border-[#332842] focus:ring-rose-400'
+                    : 'border-rose-100/90 dark:border-[#332842] focus:ring-rose-400'
                 }`}
               />
-              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#9A89A8]">
+              <span className="absolute right-4 top-1/2 -translate-y-1/2 text-sm font-semibold text-[#8C7B9B]">
                 ₫
               </span>
             </div>
@@ -271,7 +271,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                   onClick={() =>
                     setAmountStr(String(Math.min(remainingAmount, payAmount + val)))
                   }
-                  className="h-9 px-3 rounded-xl bg-rose-50/80 dark:bg-[#282035] hover:bg-rose-100 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#F8F3FC] transition-colors whitespace-nowrap shrink-0"
+                  className="h-9 px-3 rounded-xl bg-rose-50/80 dark:bg-[#282035] hover:bg-rose-100 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] transition-colors whitespace-nowrap shrink-0"
                 >
                   +{val / 1000}k
                 </button>
@@ -280,7 +280,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                 <button
                   type="button"
                   onClick={() => setAmountStr(String(Math.round(remainingAmount / 2)))}
-                  className="h-9 px-3 rounded-xl bg-rose-50/80 dark:bg-[#282035] hover:bg-rose-100 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#F8F3FC] transition-colors whitespace-nowrap shrink-0"
+                  className="h-9 px-3 rounded-xl bg-rose-50/80 dark:bg-[#282035] hover:bg-rose-100 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] transition-colors whitespace-nowrap shrink-0"
                 >
                   50%
                 </button>
@@ -289,7 +289,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                 <button
                   type="button"
                   onClick={() => setAmountStr('')}
-                  className="h-9 px-2.5 rounded-xl text-xs text-[#7C6A8B] hover:text-[#2D2235] dark:hover:text-[#FFF8FB] whitespace-nowrap shrink-0"
+                  className="h-9 px-2.5 rounded-xl text-xs text-[#564664] hover:text-[#2D2235] dark:hover:text-[#FFF8FB] whitespace-nowrap shrink-0"
                 >
                   Xóa
                 </button>
@@ -300,7 +300,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
           {/* Method Selector (for Split Transfers) */}
           {!isDirect && (
             <div>
-              <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+              <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
                 Hình thức thanh toán
               </label>
               <div className="grid grid-cols-3 gap-1.5">
@@ -318,7 +318,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
                     className={`h-10 rounded-2xl text-xs font-semibold border transition-colors ${
                       method === m
                         ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300'
-                        : 'border-rose-100 dark:border-[#332842] bg-white dark:bg-[#191423] text-[#7C6A8B] dark:text-[#A495B5]'
+                        : 'border-rose-100/90 dark:border-[#332842] bg-white dark:bg-[#191423] text-[#564664] dark:text-[#A495B5]'
                     }`}
                   >
                     {label}
@@ -330,7 +330,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
 
           {/* Note */}
           <div>
-            <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+            <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
               Ghi chú đợt trả (tùy chọn)
             </label>
             <input
@@ -339,7 +339,7 @@ export function PartialPaymentModal({ groupId, target, actor, onClose }: Props) 
               value={note}
               onChange={(e) => setNote(e.target.value)}
               placeholder="Ví dụ: Chuyển khoản MB đợt 1, Trả tiền mặt..."
-              className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+              className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
           </div>
 

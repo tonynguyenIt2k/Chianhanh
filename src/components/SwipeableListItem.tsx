@@ -27,7 +27,7 @@ const ACTION_BG: Record<SwipeActionTone, string> = {
   amber: 'bg-amber-500 hover:bg-amber-600 active:bg-amber-700 text-white',
   teal: 'bg-teal-500 hover:bg-teal-600 active:bg-teal-700 text-white',
   violet: 'bg-violet-500 hover:bg-violet-600 active:bg-violet-700 text-white',
-  slate: 'bg-[#2D2235] hover:bg-[#3B2E4E] dark:bg-[#3A2D4A] dark:hover:bg-[#493A5E] text-white',
+  slate: 'bg-[#201A29] hover:bg-[#3B2E4E] dark:bg-[#3A2D4A] dark:hover:bg-[#493A5E] text-white',
 };
 
 const ACTION_WIDTH = 70;
@@ -297,7 +297,7 @@ export function SwipeableListItem({
                 setOffsetX(-totalActionWidth);
               }
             }}
-            className="hidden lg:flex absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full items-center justify-center bg-rose-50/90 dark:bg-[#2E243B]/90 text-[#7C6A8B] dark:text-[#C5B7D6] hover:text-rose-600 dark:hover:text-rose-300 opacity-0 group-hover/swipe:opacity-100 focus:opacity-100 transition-opacity shadow-xs"
+            className="hidden lg:flex absolute right-2 top-1/2 -translate-y-1/2 w-7 h-7 rounded-full items-center justify-center bg-rose-50/90 dark:bg-[#2A2236]/90 text-[#564664] dark:text-[#C5B7D6] hover:text-rose-600 dark:hover:text-rose-300 opacity-0 group-hover/swipe:opacity-100 focus:opacity-100 transition-opacity shadow-xs"
           >
             <MoreHorizontal className="w-4 h-4" />
           </button>

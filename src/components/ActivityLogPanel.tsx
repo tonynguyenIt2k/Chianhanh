@@ -130,20 +130,20 @@ export function ActivityLogPanel({
       {/* Compact Search + Filter Funnel + Alert Toggle */}
       <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-[#9A89A8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#8C7B9B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm hoạt động..."
-            className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+            className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
               aria-label="Xóa tìm kiếm"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#9A89A8]"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#8C7B9B]"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -158,7 +158,7 @@ export function ActivityLogPanel({
             className={`h-11 px-3 rounded-2xl border cute-card inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap ${
               filter !== 'all' || filterOpen
                 ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-500/60 text-rose-600 dark:text-rose-300'
-                : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#7C6A8B] dark:text-[#C5B7D6]'
+                : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#C5B7D6]'
             }`}
           >
             <Filter className="w-4 h-4 shrink-0" />
@@ -166,7 +166,7 @@ export function ActivityLogPanel({
           </button>
 
           {filterOpen && (
-            <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-xl p-1.5 z-30">
+            <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-xl p-1.5 z-30">
               {FILTER_OPTIONS.map((opt) => {
                 const active = filter === opt.key;
                 return (
@@ -180,7 +180,7 @@ export function ActivityLogPanel({
                     className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap ${
                       active
                         ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
-                        : 'text-[#2D2235] dark:text-[#F8F3FC] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
+                        : 'text-[#2D2235] dark:text-[#FFF8FB] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
                     }`}
                   >
                     {active ? (
@@ -203,7 +203,7 @@ export function ActivityLogPanel({
           className={`h-11 px-3 rounded-2xl border cute-card text-xs font-semibold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0 ${
             browserAlertsEnabled
               ? 'border-teal-200 dark:border-teal-800 bg-teal-50 dark:bg-teal-950/40 text-teal-700 dark:text-teal-300'
-              : 'border-rose-100/90 dark:border-[#332842] bg-white dark:bg-[#201A29] text-[#7C6A8B] dark:text-[#C5B7D6]'
+              : 'border-rose-100/90 dark:border-[#332842] bg-white dark:bg-[#201A29] text-[#564664] dark:text-[#C5B7D6]'
           }`}
         >
           {browserAlertsEnabled ? <Bell className="w-4 h-4 shrink-0" /> : <BellOff className="w-4 h-4 shrink-0" />}
@@ -213,11 +213,11 @@ export function ActivityLogPanel({
 
       {/* Activity Feed */}
       {filtered.length === 0 ? (
-        <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-6 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+        <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-6 text-center text-xs text-[#564664] dark:text-[#A495B5]">
           Chưa có hoạt động nào.
         </div>
       ) : (
-        <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+        <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
           {filtered.map((item) => (
             <div key={item.id} className="px-4 py-3 space-y-1.5">
               <div className="flex items-start justify-between gap-2.5">
@@ -229,7 +229,7 @@ export function ActivityLogPanel({
                     {ACTION_LABELS[item.action]} · {item.actorName}
                   </div>
                 </div>
-                <span className="text-[11px] font-mono tabular-nums text-[#9A89A8] whitespace-nowrap shrink-0">
+                <span className="text-[11px] font-mono tabular-nums text-[#8C7B9B] whitespace-nowrap shrink-0">
                   {formatTime(item.createdAt)}
                 </span>
               </div>
@@ -239,11 +239,11 @@ export function ActivityLogPanel({
                   {item.changes.map((c, idx) => (
                     <div
                       key={`${item.id}_c_${idx}`}
-                      className="text-[11px] flex items-center gap-1.5 text-[#7C6A8B] dark:text-[#C5B7D6] truncate"
+                      className="text-[11px] flex items-center gap-1.5 text-[#564664] dark:text-[#C5B7D6] truncate"
                     >
                       <span className="font-medium shrink-0">{c.field}:</span>
-                      <span className="line-through text-[#9A89A8] truncate">{c.before}</span>
-                      <ArrowRight className="w-3 h-3 text-[#9A89A8] shrink-0" />
+                      <span className="line-through text-[#8C7B9B] truncate">{c.before}</span>
+                      <ArrowRight className="w-3 h-3 text-[#8C7B9B] shrink-0" />
                       <span className="font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                         {c.after}
                       </span>

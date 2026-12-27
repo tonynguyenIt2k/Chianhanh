@@ -5,9 +5,9 @@ import {
   Check,
   History,
   Link2,
+  Minus,
   Moon,
   Plus,
-  Minus,
   QrCode,
   ShieldCheck,
   Sun,
@@ -54,12 +54,12 @@ const GROUP_SCENARIOS: GroupScenario[] = [
   },
   {
     id: 'tiec',
-    label: 'Tiệc công ty',
-    title: 'Liên hoan team quý IV',
+    label: 'Trà sữa hội bạn',
+    title: 'Đặt đồ ăn vặt chiều thứ 6',
     members: [
-      { name: 'Minh Khôi', paid: 1_500_000 },
-      { name: 'Lan Anh', paid: 1_800_000 },
-      { name: 'Tuấn Đạt', paid: 300_000 },
+      { name: 'Minh Khôi', paid: 360_000 },
+      { name: 'Lan Anh', paid: 180_000 },
+      { name: 'Tuấn Đạt', paid: 60_000 },
     ],
   },
 ];
@@ -73,8 +73,8 @@ interface DemoLedgerEntry {
 }
 
 const INITIAL_LEDGER_ENTRIES: DemoLedgerEntry[] = [
-  { id: 'e1', date: '25/12', note: 'Trà sữa & bánh mì', delta: 120_000 },
-  { id: 'e2', date: '26/12', note: 'Đặt xe đi làm', delta: 85_000, byDebtor: true },
+  { id: 'e1', date: '25/12', note: 'Trà sữa & bánh tráng trộn', delta: 120_000 },
+  { id: 'e2', date: '26/12', note: 'Đặt xe đi học nhóm', delta: 85_000, byDebtor: true },
   { id: 'e3', date: '27/12', note: 'Chuyển khoản bớt', delta: -50_000 },
 ];
 
@@ -106,7 +106,7 @@ function AnimatedCurrency({
     }
 
     let frameId = 0;
-    const duration = 300;
+    const duration = 260;
     const startTime = performance.now();
 
     const step = (now: number) => {
@@ -189,7 +189,6 @@ function RevealBlock({
 export function LandingScreen() {
   const { signInWithGoogle, signingIn, theme, toggleTheme } = useApp();
 
-  // Hero live preview state: Group settlement vs Personal running debt
   const [previewTab, setPreviewTab] = useState<'group' | 'personal'>('group');
   const [scenarioIndex, setScenarioIndex] = useState(0);
   const [ledgerEntries, setLedgerEntries] = useState<DemoLedgerEntry[]>(INITIAL_LEDGER_ENTRIES);
@@ -220,8 +219,8 @@ export function LandingScreen() {
       date: 'Hôm nay',
       note: isAdd
         ? demoAllowDebtorAdd
-          ? 'Tự ghi thêm cà phê'
-          : 'Ghi thêm khoản mới'
+          ? 'Tự ghi thêm ly trà sữa'
+          : 'Ghi thêm món mới'
         : 'Trả bớt qua VietQR',
       delta,
       byDebtor: isAdd && demoAllowDebtorAdd,
@@ -230,10 +229,10 @@ export function LandingScreen() {
   };
 
   return (
-    <div className="min-h-dvh text-[#2D2235] dark:text-[#F8F3FC] flex flex-col selection:bg-rose-200/70 dark:selection:bg-rose-500/30">
+    <div className="min-h-dvh text-[#2D2235] dark:text-[#F8F3FC] flex flex-col">
       {/* Strict 3-Zone Top Bar Contract */}
-      <header className="sticky top-0 z-30 bg-[#FFF9F5]/82 dark:bg-[#15111B]/82 backdrop-blur-xl border-b border-rose-100/80 dark:border-[#2C2238]/90 transition-colors">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 h-16 flex items-center justify-between gap-8">
+      <header className="sticky top-0 z-30 bg-[#FFF9F5]/85 dark:bg-[#16121C]/85 backdrop-blur-xl border-b border-rose-100/90 dark:border-[#2E243B] transition-colors">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 h-16 flex items-center justify-between gap-8">
           <a
             href="#top"
             className="inline-flex items-center gap-2.5 text-lg font-display font-extrabold tracking-tight text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap shrink-0"
@@ -245,25 +244,25 @@ export function LandingScreen() {
           <nav className="hidden md:flex items-center gap-7 text-sm font-medium text-[#6C5A7A] dark:text-[#B9AAC8]">
             <a
               href="#tinh-nang"
-              className="landing-nav-link hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="landing-nav-link hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
             >
               Chia nhóm
             </a>
             <a
               href="#so-no"
-              className="landing-nav-link hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="landing-nav-link hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
             >
               Sổ nợ cá nhân
             </a>
             <a
               href="#quy-trinh"
-              className="landing-nav-link hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="landing-nav-link hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
             >
               Quy trình
             </a>
             <a
               href="#minh-bach"
-              className="landing-nav-link hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap shrink-0"
+              className="landing-nav-link hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap shrink-0"
             >
               Minh bạch
             </a>
@@ -273,7 +272,7 @@ export function LandingScreen() {
             type="button"
             disabled={signingIn}
             onClick={signInWithGoogle}
-            className="h-10 px-5 rounded-xl bg-[#2D2235] dark:bg-rose-500 hover:bg-[#1E1624] dark:hover:bg-rose-600 active:scale-[0.98] text-white text-xs font-display font-bold shadow-xs transition-all duration-200 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+            className="h-10 px-5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.97] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] transition-all duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
           >
             {signingIn ? 'Đang kết nối...' : 'Đăng nhập Google'}
           </button>
@@ -282,37 +281,39 @@ export function LandingScreen() {
 
       <main id="top" className="flex-1 overflow-x-clip">
         {/* HERO SECTION */}
-        <section className="relative max-w-6xl mx-auto px-5 sm:px-8 pt-12 pb-14 lg:pt-20 lg:pb-20">
-          {/* Calm ambient glow layers */}
+        <section className="relative max-w-[1200px] mx-auto px-4 sm:px-6 pt-12 pb-16 lg:pt-20 lg:pb-20">
+          {/* Warm youthful pastel aurora glow */}
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute -top-6 right-0 w-[26rem] h-[26rem] rounded-full bg-rose-300/20 dark:bg-rose-500/12 blur-3xl landing-aurora-a"
+            className="pointer-events-none absolute -top-6 right-0 w-[26rem] h-[26rem] rounded-full bg-rose-300/24 dark:bg-rose-500/14 blur-3xl landing-aurora-a"
           />
           <div
             aria-hidden="true"
-            className="pointer-events-none absolute top-36 right-44 w-[20rem] h-[20rem] rounded-full bg-teal-300/18 dark:bg-teal-400/10 blur-3xl landing-aurora-b"
+            className="pointer-events-none absolute top-40 right-44 w-[20rem] h-[20rem] rounded-full bg-teal-300/20 dark:bg-teal-400/10 blur-3xl landing-aurora-b"
           />
 
           <div className="relative grid grid-cols-1 lg:grid-cols-12 gap-10 lg:gap-12 items-stretch">
-            {/* Left Value Proposition */}
+            {/* Left Proposition */}
             <div className="lg:col-span-6 flex flex-col justify-between space-y-8">
               <div className="space-y-6">
                 <div
                   className="landing-hero-enter flex items-center justify-between gap-3"
                   style={{ animationDelay: '0ms' }}
                 >
-                  <div className="text-xs font-semibold text-rose-600/90 dark:text-rose-300 flex items-center gap-2 min-w-0 truncate">
-                    <span>Chia nhóm</span>
-                    <span aria-hidden="true" className="opacity-45">·</span>
-                    <span>Sổ nợ cá nhân</span>
-                    <span aria-hidden="true" className="opacity-45">·</span>
-                    <span>VietQR chuẩn số tiền</span>
+                  <div className="text-xs font-semibold text-rose-600 dark:text-rose-300 flex items-center gap-2 min-w-0 truncate">
+                    <span>Ăn chơi</span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span>Trà sữa</span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span>Du lịch hội bạn</span>
+                    <span aria-hidden="true" className="opacity-40">·</span>
+                    <span>VietQR</span>
                   </div>
                   <button
                     type="button"
                     onClick={toggleTheme}
                     aria-label="Đổi chế độ sáng tối"
-                    className="h-9 px-3 rounded-xl border border-rose-200/80 dark:border-[#342942] bg-white/85 dark:bg-[#221B2D] text-xs font-semibold text-[#5E4D6B] dark:text-[#D9CCE6] inline-flex items-center gap-1.5 hover:border-rose-300 dark:hover:border-rose-400/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
+                    className="h-9 px-3 rounded-2xl border border-rose-200/85 dark:border-[#342942] bg-white/90 dark:bg-[#221B2D] text-xs font-semibold text-[#5E4D6B] dark:text-[#D9CCE6] inline-flex items-center gap-1.5 hover:border-rose-300 dark:hover:border-rose-400/50 transition-colors whitespace-nowrap shrink-0 cursor-pointer"
                   >
                     {theme === 'light' ? (
                       <Moon className="w-3.5 h-3.5 text-violet-500" />
@@ -324,17 +325,17 @@ export function LandingScreen() {
                 </div>
 
                 <h1
-                  className="landing-hero-enter text-[clamp(2.25rem,4.3vw,3.55rem)] font-display font-extrabold tracking-tight text-[#2D2235] dark:text-[#FFF8FB] leading-[1.09] [text-wrap:balance]"
+                  className="landing-hero-enter text-[34px] sm:text-[46px] lg:text-[52px] font-display font-extrabold tracking-[-0.025em] text-[#2D2235] dark:text-[#FFF8FB] leading-[1.1] [text-wrap:balance]"
                   style={{ animationDelay: '70ms' }}
                 >
-                  Chia tiền nhóm rõ ràng, giữ sổ nợ cá nhân chuẩn từng đồng.
+                  Chia tiền hội bạn siêu gọn, giữ sổ nợ chuẩn từng đồng.
                 </h1>
 
                 <p
-                  className="landing-hero-enter text-base sm:text-[17px] text-[#665575] dark:text-[#B9AAC8] leading-relaxed max-w-xl"
+                  className="landing-hero-enter text-base text-[#665575] dark:text-[#B9AAC8] leading-[1.65] max-w-xl"
                   style={{ animationDelay: '140ms' }}
                 >
-                  Cộng tổng khoản chi của cả nhóm rồi tự bù trừ ai cần trả, ai được hoàn lại. Ghi sổ nợ cá nhân từng ngày, xuất mã VietQR và gửi link để bạn bè xem hoặc tự ghi thêm nợ không cần đăng nhập.
+                  Cộng tổng khoản chi của cả nhóm rồi tự bù trừ ai cần trả, ai được hoàn lại. Ghi sổ nợ cá nhân cộng (+) trừ (-) từng ngày, xuất mã VietQR và gửi link để bạn bè xem hoặc tự ghi thêm nợ không cần đăng nhập.
                 </p>
               </div>
 
@@ -347,15 +348,15 @@ export function LandingScreen() {
                     type="button"
                     disabled={signingIn}
                     onClick={signInWithGoogle}
-                    className="group h-12 px-6 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.98] text-white text-sm font-display font-bold shadow-[0_12px_24px_-8px_rgba(244,63,94,0.48)] inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                    className="group h-12 px-6 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.98] text-white text-sm font-display font-bold shadow-[0_12px_24px_-8px_rgba(244,63,94,0.48)] inline-flex items-center justify-center gap-2 transition-all duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
                   >
                     {signingIn ? 'Đang đăng nhập...' : 'Bắt đầu miễn phí ngay'}
-                    <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
+                    <ArrowRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5" />
                   </button>
                   <PWAInstallButton variant="button" />
                 </div>
 
-                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#7E6C8E] dark:text-[#A495B5]">
+                <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs font-medium text-[#7C6A8B] dark:text-[#A495B5]">
                   <span className="inline-flex items-center gap-1.5">
                     <Check className="w-3.5 h-3.5 text-teal-600 dark:text-teal-400" />
                     Miễn phí trọn đời
@@ -375,15 +376,15 @@ export function LandingScreen() {
             {/* Right Interactive Live Product Showcase */}
             <div
               className="landing-hero-enter lg:col-span-6 flex flex-col"
-              style={{ animationDelay: '160ms' }}
+              style={{ animationDelay: '150ms' }}
             >
-              <div className="flex-1 rounded-3xl bg-white/95 dark:bg-[#1E1828]/95 backdrop-blur-md border border-rose-200/70 dark:border-[#332842] cute-card p-5 sm:p-6 flex flex-col justify-between space-y-5">
-                {/* Sliding Segmented Mode Switcher */}
+              <div className="flex-1 rounded-3xl bg-white/95 dark:bg-[#201A29]/95 backdrop-blur-md border border-rose-200/70 dark:border-[#332842] cute-card p-5 sm:p-6 flex flex-col justify-between space-y-5">
                 <div className="space-y-4">
-                  <div className="relative grid grid-cols-2 p-1 rounded-2xl bg-rose-50/90 dark:bg-[#14101B] border border-rose-100/90 dark:border-[#2C2238]">
+                  {/* Sliding Segmented Switcher */}
+                  <div className="relative grid grid-cols-2 p-1 rounded-2xl bg-rose-50/90 dark:bg-[#15111D] border border-rose-100/90 dark:border-[#2E243B]">
                     <div
                       aria-hidden="true"
-                      className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white dark:bg-[#292136] shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+                      className={`absolute top-1 bottom-1 left-1 w-[calc(50%-4px)] rounded-xl bg-white dark:bg-[#2A2236] shadow-xs transition-transform duration-200 ease-[cubic-bezier(0.2,0,0,1)] ${
                         previewTab === 'personal' ? 'translate-x-full' : 'translate-x-0'
                       }`}
                     />
@@ -392,7 +393,7 @@ export function LandingScreen() {
                       onClick={() => setPreviewTab('group')}
                       className={`relative z-10 h-9 rounded-xl text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                         previewTab === 'group'
-                          ? 'text-[#2D2235] dark:text-white'
+                          ? 'text-rose-600 dark:text-rose-300'
                           : 'text-[#7C6A8B] dark:text-[#A495B5]'
                       }`}
                     >
@@ -404,7 +405,7 @@ export function LandingScreen() {
                       onClick={() => setPreviewTab('personal')}
                       className={`relative z-10 h-9 rounded-xl text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 transition-colors whitespace-nowrap cursor-pointer ${
                         previewTab === 'personal'
-                          ? 'text-[#2D2235] dark:text-white'
+                          ? 'text-rose-600 dark:text-rose-300'
                           : 'text-[#7C6A8B] dark:text-[#A495B5]'
                       }`}
                     >
@@ -422,10 +423,10 @@ export function LandingScreen() {
                             key={sc.id}
                             type="button"
                             onClick={() => setScenarioIndex(idx)}
-                            className={`flex-1 h-9 px-2.5 rounded-xl text-xs font-semibold transition-all duration-200 active:scale-[0.98] whitespace-nowrap truncate cursor-pointer ${
+                            className={`flex-1 h-9 px-2.5 rounded-2xl text-xs font-semibold transition-all duration-150 active:scale-[0.97] whitespace-nowrap truncate cursor-pointer ${
                               scenarioIndex === idx
                                 ? 'bg-[#2D2235] dark:bg-rose-500 text-white shadow-xs'
-                                : 'bg-rose-50/80 dark:bg-[#271F34] text-[#6A5778] dark:text-[#CFC2DF] hover:bg-rose-100/80 dark:hover:bg-[#312740]'
+                                : 'bg-rose-50/85 dark:bg-[#2A2236] text-[#6A5778] dark:text-[#CFC2DF] hover:bg-rose-100/80 dark:hover:bg-[#342942]'
                             }`}
                           >
                             {sc.label}
@@ -436,8 +437,8 @@ export function LandingScreen() {
                       {/* Group totals strip */}
                       <div className="flex items-end justify-between gap-4 pt-1">
                         <div className="min-w-0">
-                          <div className="text-xs text-[#847292] dark:text-[#A495B5]">
-                            Tổng chi cả nhóm · {activeScenario.members.length} thành viên
+                          <div className="text-xs font-medium text-[#847292] dark:text-[#A495B5]">
+                            Tổng chi cả nhóm · {activeScenario.members.length} bạn
                           </div>
                           <div className="text-base font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate mt-0.5">
                             {activeScenario.title}
@@ -453,13 +454,13 @@ export function LandingScreen() {
                           </div>
                           <AnimatedCurrency
                             value={groupCalc.total}
-                            className="font-mono text-lg font-bold text-rose-500 dark:text-rose-400"
+                            className="font-mono text-xl font-bold text-rose-500 dark:text-rose-400"
                           />
                         </div>
                       </div>
 
-                      {/* Member settlement breakdown */}
-                      <div className="divide-y divide-rose-100/80 dark:divide-[#2D233B] border-t border-b border-rose-100/80 dark:border-[#2D233B]">
+                      {/* Settlement rows */}
+                      <div className="divide-y divide-rose-100/80 dark:divide-[#2E243B] border-t border-b border-rose-100/80 dark:border-[#2E243B]">
                         {groupCalc.rows.map((member) => {
                           const isReceive = member.net > 0;
                           const isEven = member.net === 0;
@@ -508,7 +509,6 @@ export function LandingScreen() {
                     </div>
                   ) : (
                     <div key="personal-panel" className="list-item-enter space-y-4">
-                      {/* Personal ledger summary header */}
                       <div className="flex items-center justify-between gap-3 pt-0.5">
                         <div className="flex items-center gap-2.5 min-w-0">
                           <span
@@ -533,17 +533,16 @@ export function LandingScreen() {
                           </div>
                           <AnimatedCurrency
                             value={personalBalance}
-                            className="font-mono text-lg font-bold text-rose-500 dark:text-rose-400"
+                            className="font-mono text-xl font-bold text-rose-500 dark:text-rose-400"
                           />
                         </div>
                       </div>
 
-                      {/* Quick interactive + / - buttons */}
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
                           onClick={() => handleDemoLedgerAction(50_000)}
-                          className="flex-1 h-9 px-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 active:scale-[0.98] text-rose-600 dark:text-rose-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer"
+                          className="flex-1 h-9 px-3 rounded-2xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 active:scale-[0.97] text-rose-600 dark:text-rose-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           50k
@@ -551,7 +550,7 @@ export function LandingScreen() {
                         <button
                           type="button"
                           onClick={() => handleDemoLedgerAction(100_000)}
-                          className="flex-1 h-9 px-3 rounded-xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 active:scale-[0.98] text-rose-600 dark:text-rose-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer"
+                          className="flex-1 h-9 px-3 rounded-2xl bg-rose-50 dark:bg-rose-500/15 hover:bg-rose-100 dark:hover:bg-rose-500/25 active:scale-[0.97] text-rose-600 dark:text-rose-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer"
                         >
                           <Plus className="w-3.5 h-3.5" />
                           100k
@@ -559,15 +558,14 @@ export function LandingScreen() {
                         <button
                           type="button"
                           onClick={() => handleDemoLedgerAction(-100_000)}
-                          className="flex-1 h-9 px-3 rounded-xl bg-teal-50 dark:bg-teal-500/15 hover:bg-teal-100 dark:hover:bg-teal-500/25 active:scale-[0.98] text-teal-700 dark:text-teal-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer"
+                          className="flex-1 h-9 px-3 rounded-2xl bg-teal-50 dark:bg-teal-500/15 hover:bg-teal-100 dark:hover:bg-teal-500/25 active:scale-[0.97] text-teal-700 dark:text-teal-300 text-xs font-mono font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap cursor-pointer"
                         >
                           <Minus className="w-3.5 h-3.5" />
                           Trả 100k
                         </button>
                       </div>
 
-                      {/* Live toggle for debtor self-add permission */}
-                      <div className="flex items-center justify-between gap-3 py-2 px-3 rounded-xl bg-rose-50/60 dark:bg-[#17121F] border border-rose-100/80 dark:border-[#2C2238]">
+                      <div className="flex items-center justify-between gap-3 py-2 px-3 rounded-2xl bg-rose-50/70 dark:bg-[#17121F] border border-rose-100/90 dark:border-[#2E243B]">
                         <span className="text-xs font-medium text-[#5E4D6B] dark:text-[#D5C7E3] truncate">
                           Cho phép tự ghi thêm nợ (+) qua link
                         </span>
@@ -576,22 +574,21 @@ export function LandingScreen() {
                           role="switch"
                           aria-checked={demoAllowDebtorAdd}
                           onClick={() => setDemoAllowDebtorAdd((v) => !v)}
-                          className={`relative w-9 h-5 rounded-full transition-colors duration-200 shrink-0 cursor-pointer ${
+                          className={`relative w-9 h-5 rounded-full transition-colors duration-150 shrink-0 cursor-pointer ${
                             demoAllowDebtorAdd
                               ? 'bg-rose-500'
                               : 'bg-rose-200/80 dark:bg-[#362C46]'
                           }`}
                         >
                           <span
-                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                            className={`absolute top-0.5 left-0.5 w-4 h-4 rounded-full bg-white shadow-xs transition-transform duration-150 ${
                               demoAllowDebtorAdd ? 'translate-x-4' : 'translate-x-0'
                             }`}
                           />
                         </button>
                       </div>
 
-                      {/* Recent entries */}
-                      <div className="divide-y divide-rose-100/80 dark:divide-[#2D233B] border-t border-b border-rose-100/80 dark:border-[#2D233B]">
+                      <div className="divide-y divide-rose-100/80 dark:divide-[#2E243B] border-t border-b border-rose-100/80 dark:border-[#2E243B]">
                         {ledgerEntries.slice(0, 3).map((item) => {
                           const isAdd = item.delta > 0;
                           return (
@@ -626,7 +623,6 @@ export function LandingScreen() {
                   )}
                 </div>
 
-                {/* Preview footer readout */}
                 <div className="flex items-center justify-between gap-3 pt-1 text-xs text-[#7C6A8B] dark:text-[#A495B5]">
                   <span className="truncate">
                     {previewTab === 'group'
@@ -643,9 +639,9 @@ export function LandingScreen() {
             </div>
           </div>
 
-          {/* Full-Width 4-Column Quantitative Proof Strip */}
+          {/* 4-Column Quantitative Proof Strip */}
           <RevealBlock delayMs={60} className="mt-12 lg:mt-16">
-            <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-b border-rose-200/70 dark:border-[#2E243B] divide-y lg:divide-y-0 lg:divide-x divide-rose-200/70 dark:divide-[#2E243B]">
+            <div className="grid grid-cols-2 lg:grid-cols-4 border-t border-b border-rose-200/75 dark:border-[#2E243B] divide-y lg:divide-y-0 lg:divide-x divide-rose-200/75 dark:divide-[#2E243B]">
               {[
                 {
                   metric: '0 tài khoản',
@@ -677,26 +673,25 @@ export function LandingScreen() {
           </RevealBlock>
         </section>
 
-        {/* ASYMMETRIC BENTO CAPABILITIES SECTION */}
+        {/* ASYMMETRIC BENTO CAPABILITIES */}
         <section
           id="tinh-nang"
-          className="border-t border-rose-100/90 dark:border-[#2C2238] bg-white/65 dark:bg-[#191422]/75"
+          className="border-t border-rose-100/90 dark:border-[#2E243B] bg-white/70 dark:bg-[#1B1624]/80"
         >
-          <div className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-24 space-y-12">
+          <div className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 lg:py-24 space-y-12">
             <RevealBlock className="max-w-2xl space-y-3">
               <div className="text-xs font-semibold text-rose-600/90 dark:text-rose-300">
-                Thiết kế cho thói quen chi tiêu tại Việt Nam
+                Thiết kế trẻ trung cho hội bạn Việt Nam
               </div>
-              <h2 className="text-2xl sm:text-4xl font-display font-extrabold tracking-tight text-[#2D2235] dark:text-[#FFF8FB] leading-[1.15] [text-wrap:balance]">
+              <h2 className="text-[26px] sm:text-[36px] font-display font-extrabold tracking-[-0.02em] text-[#2D2235] dark:text-[#FFF8FB] leading-[1.15] [text-wrap:balance]">
                 Mọi bài toán chia tiền &amp; đối chiếu đều gọn trên một màn hình.
               </h2>
             </RevealBlock>
 
-            {/* Asymmetric 12-Col Bento Grid */}
             <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 lg:gap-6">
-              {/* 01. Group Settlement (Wide 7 cols) */}
+              {/* 01. Group Settlement */}
               <RevealBlock delayMs={0} className="lg:col-span-7 flex">
-                <div className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A2B] border border-rose-200/65 dark:border-[#312640] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-300/80 dark:hover:border-rose-400/35">
+                <div className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A29] border border-rose-200/70 dark:border-[#332842] cute-card p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-150 hover:-translate-y-0.5 hover:border-rose-300 dark:hover:border-rose-400/40">
                   <div className="space-y-2.5">
                     <div className="text-xs font-mono font-semibold text-rose-500 dark:text-rose-400">
                       01. Tổng kết nhóm theo người chi
@@ -709,18 +704,17 @@ export function LandingScreen() {
                     </p>
                   </div>
 
-                  {/* Clean hairline visual ledger bar */}
                   <div className="pt-4 border-t border-rose-100/90 dark:border-[#2E243B] grid grid-cols-3 gap-4 text-xs">
                     <div>
                       <div className="text-[#847292] dark:text-[#A495B5]">Tổng chi</div>
                       <div className="font-mono font-bold tabular-nums text-sm text-[#2D2235] dark:text-white mt-0.5">
-                        4.800.000 đ
+                        4.800.000 ₫
                       </div>
                     </div>
                     <div>
                       <div className="text-[#847292] dark:text-[#A495B5]">Mỗi người chịu</div>
                       <div className="font-mono font-bold tabular-nums text-sm text-[#2D2235] dark:text-white mt-0.5">
-                        1.600.000 đ
+                        1.600.000 ₫
                       </div>
                     </div>
                     <div>
@@ -733,14 +727,14 @@ export function LandingScreen() {
                 </div>
               </RevealBlock>
 
-              {/* 02. Personal Running Debt & Self-Add Link (5 cols) */}
-              <RevealBlock delayMs={80} className="lg:col-span-5 flex">
+              {/* 02. Personal Running Debt */}
+              <RevealBlock delayMs={70} className="lg:col-span-5 flex">
                 <div
                   id="so-no"
-                  className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A2B] border border-rose-200/65 dark:border-[#312640] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-300/80 dark:hover:border-rose-400/35"
+                  className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A29] border border-rose-200/70 dark:border-[#332842] cute-card p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-150 hover:-translate-y-0.5 hover:border-rose-300 dark:hover:border-rose-400/40"
                 >
                   <div className="space-y-2.5">
-                    <div className="text-xs font-mono font-semibold text-rose-500 dark:text-rose-400">
+                    <div className="text-xs font-mono font-semibold text-pink-500 dark:text-pink-400">
                       02. Sổ nợ cá nhân &amp; tự ghi qua link
                     </div>
                     <h3 className="text-xl font-display font-bold text-[#2D2235] dark:text-[#FFF8FB]">
@@ -754,15 +748,15 @@ export function LandingScreen() {
                   <div className="pt-4 border-t border-rose-100/90 dark:border-[#2E243B] flex items-center justify-between text-xs font-mono">
                     <span className="text-[#7C6A8B] dark:text-[#A495B5]">27/12 · Tự ghi</span>
                     <span className="font-bold text-rose-600 dark:text-rose-400 tabular-nums">
-                      +45.000 đ = 245k
+                      +45.000 ₫ = 245k
                     </span>
                   </div>
                 </div>
               </RevealBlock>
 
-              {/* 03. Instant VietQR (5 cols) */}
-              <RevealBlock delayMs={120} className="lg:col-span-5 flex">
-                <div className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A2B] border border-rose-200/65 dark:border-[#312640] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-300/80 dark:hover:border-rose-400/35">
+              {/* 03. Instant VietQR */}
+              <RevealBlock delayMs={110} className="lg:col-span-5 flex">
+                <div className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A29] border border-rose-200/70 dark:border-[#332842] cute-card p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-150 hover:-translate-y-0.5 hover:border-teal-300 dark:hover:border-teal-400/40">
                   <div className="space-y-2.5">
                     <div className="text-xs font-mono font-semibold text-teal-600 dark:text-teal-400">
                       03. Phiếu VietQR chuẩn ngân hàng
@@ -785,11 +779,11 @@ export function LandingScreen() {
                 </div>
               </RevealBlock>
 
-              {/* 04. Granular Permissions & Audit Trail (Wide 7 cols) */}
-              <RevealBlock delayMs={180} className="lg:col-span-7 flex">
+              {/* 04. Permissions & Audit Trail */}
+              <RevealBlock delayMs={160} className="lg:col-span-7 flex">
                 <div
                   id="minh-bach"
-                  className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A2B] border border-rose-200/65 dark:border-[#312640] p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-200 hover:-translate-y-0.5 hover:border-rose-300/80 dark:hover:border-rose-400/35"
+                  className="flex-1 rounded-3xl bg-[#FFFDFB] dark:bg-[#201A29] border border-rose-200/70 dark:border-[#332842] cute-card p-6 sm:p-7 flex flex-col justify-between gap-6 transition-all duration-150 hover:-translate-y-0.5 hover:border-violet-300 dark:hover:border-violet-400/40"
                 >
                   <div className="space-y-2.5">
                     <div className="text-xs font-mono font-semibold text-violet-600 dark:text-violet-300">
@@ -823,24 +817,23 @@ export function LandingScreen() {
           </div>
         </section>
 
-        {/* 3-STEP WORKFLOW SECTION */}
-        <section id="quy-trinh" className="max-w-6xl mx-auto px-5 sm:px-8 py-16 lg:py-24">
+        {/* 3-STEP WORKFLOW */}
+        <section id="quy-trinh" className="max-w-[1200px] mx-auto px-4 sm:px-6 py-16 lg:py-24">
           <RevealBlock className="max-w-2xl space-y-3 mb-12">
             <div className="text-xs font-semibold text-rose-600/90 dark:text-rose-300">
               Quy trình 30 giây
             </div>
-            <h2 className="text-2xl sm:text-4xl font-display font-extrabold tracking-tight text-[#2D2235] dark:text-[#FFF8FB] leading-[1.15] [text-wrap:balance]">
+            <h2 className="text-[26px] sm:text-[36px] font-display font-extrabold tracking-[-0.02em] text-[#2D2235] dark:text-[#FFF8FB] leading-[1.15] [text-wrap:balance]">
               Từ lúc chốt hóa đơn đến khi nhận đủ tiền chỉ qua ba bước.
             </h2>
           </RevealBlock>
 
           <div className="relative">
-            {/* Subtle animated hairline beam connecting steps on desktop */}
             <div
               aria-hidden="true"
               className="hidden md:block absolute top-5 left-0 right-0 h-px bg-rose-200/80 dark:bg-[#312640] overflow-hidden"
             >
-              <div className="h-full w-1/3 bg-gradient-to-r from-transparent via-rose-400/80 dark:via-rose-400/70 to-transparent landing-beam-sheen" />
+              <div className="h-full w-1/3 bg-gradient-to-r from-transparent via-rose-400/85 dark:via-rose-400/75 to-transparent landing-beam-sheen" />
             </div>
 
             <div className="grid grid-cols-1 md:grid-cols-3 gap-8 lg:gap-10">
@@ -861,8 +854,8 @@ export function LandingScreen() {
                   desc: 'Gửi một đường link qua Zalo hoặc Messenger. Bạn bè mở xem ngay, quét mã trả tiền hoặc tự ghi thêm nợ khi được cấp quyền.',
                 },
               ].map((item, idx) => (
-                <RevealBlock key={item.step} delayMs={idx * 90} className="space-y-4">
-                  <div className="relative z-10 inline-flex items-center justify-center w-10 h-10 rounded-xl bg-[#FFF9F5] dark:bg-[#16121C] border border-rose-200/90 dark:border-[#362B47] font-mono text-xs font-bold text-rose-600 dark:text-rose-300">
+                <RevealBlock key={item.step} delayMs={idx * 80} className="space-y-4">
+                  <div className="relative z-10 inline-flex items-center justify-center w-10 h-10 rounded-2xl bg-[#FFF9F5] dark:bg-[#16121C] border border-rose-200/90 dark:border-[#362B47] font-mono text-xs font-bold text-rose-600 dark:text-rose-300 shadow-[0_2px_0_rgba(244,63,94,0.08)]">
                     {item.step}
                   </div>
                   <div className="space-y-2">
@@ -880,7 +873,7 @@ export function LandingScreen() {
         </section>
 
         {/* FOCUSED CLOSING CONVERSION BAND */}
-        <section className="max-w-6xl mx-auto px-5 sm:px-8 pb-16 lg:pb-24">
+        <section className="max-w-[1200px] mx-auto px-4 sm:px-6 pb-16 lg:pb-24">
           <RevealBlock>
             <div className="rounded-3xl bg-[#2D2235] dark:bg-[#231B2E] border border-[#3E304A] dark:border-[#352A46] px-6 py-10 sm:px-10 sm:py-14 flex flex-col lg:flex-row items-start lg:items-center justify-between gap-8">
               <div className="space-y-2.5 max-w-xl">
@@ -888,7 +881,7 @@ export function LandingScreen() {
                   Sẵn sàng trong một chạm
                 </div>
                 <h2 className="text-2xl sm:text-3xl font-display font-extrabold tracking-tight text-white leading-tight [text-wrap:balance]">
-                  Bắt đầu quản lý nhóm chi tiêu và sổ nợ gọn gàng ngay hôm nay.
+                  Bắt đầu quản lý nhóm đi chơi và sổ nợ gọn gàng ngay hôm nay.
                 </h2>
                 <p className="text-sm text-[#C8B9D6] leading-relaxed">
                   Đăng nhập bằng Google để đồng bộ dữ liệu trên mọi thiết bị và tạo link chia sẻ tức thì.
@@ -899,10 +892,10 @@ export function LandingScreen() {
                 type="button"
                 disabled={signingIn}
                 onClick={signInWithGoogle}
-                className="group h-12 px-6 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-400 hover:to-pink-500 active:scale-[0.98] text-white text-sm font-display font-bold shadow-[0_12px_26px_-8px_rgba(244,63,94,0.55)] inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
+                className="group h-12 px-6 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-400 hover:to-pink-500 active:scale-[0.98] text-white text-sm font-display font-bold shadow-[0_12px_26px_-8px_rgba(244,63,94,0.55)] inline-flex items-center justify-center gap-2 transition-all duration-150 whitespace-nowrap shrink-0 disabled:opacity-50 cursor-pointer"
               >
                 {signingIn ? 'Đang đăng nhập...' : 'Đăng nhập với Google'}
-                <ArrowUpRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
+                <ArrowUpRight className="w-4 h-4 transition-transform duration-150 group-hover:translate-x-0.5 group-hover:-translate-y-0.5" />
               </button>
             </div>
           </RevealBlock>
@@ -910,23 +903,23 @@ export function LandingScreen() {
       </main>
 
       {/* Quiet Editorial Footer */}
-      <footer className="border-t border-rose-100/90 dark:border-[#2C2238] py-7">
-        <div className="max-w-6xl mx-auto px-5 sm:px-8 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#847292] dark:text-[#A495B5]">
+      <footer className="border-t border-rose-100/90 dark:border-[#2E243B] py-7">
+        <div className="max-w-[1200px] mx-auto px-4 sm:px-6 flex flex-col sm:flex-row items-center justify-between gap-4 text-xs text-[#847292] dark:text-[#A495B5]">
           <div className="inline-flex items-center gap-2.5 font-medium text-[#5E4D6B] dark:text-[#D5C7E3]">
             <CuteBrandMark size="sm" />
-            <span>ChiaNhanh · Chia tiền nhóm &amp; sổ nợ cá nhân</span>
+            <span>ChiaNhanh · Chia tiền nhóm &amp; sổ nợ trẻ trung, rõ ràng</span>
           </div>
           <div className="flex items-center gap-5">
-            <a href="#tinh-nang" className="hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap">
+            <a href="#tinh-nang" className="hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap">
               Tính năng
             </a>
-            <a href="#quy-trinh" className="hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap">
+            <a href="#quy-trinh" className="hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap">
               Quy trình
             </a>
             <button
               type="button"
               onClick={toggleTheme}
-              className="hover:text-[#2D2235] dark:hover:text-white transition-colors whitespace-nowrap cursor-pointer"
+              className="hover:text-rose-600 dark:hover:text-rose-300 transition-colors whitespace-nowrap cursor-pointer"
             >
               {theme === 'light' ? 'Chế độ tối' : 'Chế độ sáng'}
             </button>

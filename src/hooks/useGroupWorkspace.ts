@@ -8,7 +8,7 @@ import {
   query,
   where,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, handleFirestoreError, isTransientNetworkError, OperationType } from '../lib/firebase';
 import { useApp } from '../contexts/AppContext';
 import {
   getPermissionsForRole,
@@ -69,6 +69,7 @@ export function useMemberships() {
       },
       (err) => {
         setLoading(false);
+        if (isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, path);
       }
     );
@@ -196,6 +197,7 @@ export function useGroupWorkspace(
           setAccessDenied(true);
           return;
         }
+        if (isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.GET, `groups/${groupId}`);
       }
     );
@@ -228,6 +230,7 @@ export function useGroupWorkspace(
           setAccessDenied(true);
           return;
         }
+        if (isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/members`);
       }
     );
@@ -280,7 +283,7 @@ export function useGroupWorkspace(
         }
       },
       (err) => {
-        if (err.code === 'permission-denied') return;
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/expenses`);
       }
     );
@@ -309,7 +312,7 @@ export function useGroupWorkspace(
         );
       },
       (err) => {
-        if (err.code === 'permission-denied') return;
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/settlements`);
       }
     );
@@ -338,7 +341,7 @@ export function useGroupWorkspace(
         );
       },
       (err) => {
-        if (err.code === 'permission-denied') return;
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/debts`);
       }
     );
@@ -415,7 +418,7 @@ export function useGroupWorkspace(
         }
       },
       (err) => {
-        if (err.code === 'permission-denied') return;
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/activities`);
       }
     );
@@ -443,7 +446,7 @@ export function useGroupWorkspace(
         setShareLinks(list);
       },
       (err) => {
-        if (err.code === 'permission-denied') return;
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, 'shareLinks');
       }
     );

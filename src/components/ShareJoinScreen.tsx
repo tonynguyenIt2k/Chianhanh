@@ -93,7 +93,7 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
               <h2 className="font-display text-lg font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
                 Đường dẫn không hợp lệ hoặc đã bị thu hồi
               </h2>
-              <p className="text-sm text-[#7C6A8B] dark:text-[#A495B5]">
+              <p className="text-sm text-[#564664] dark:text-[#A495B5]">
                 Người tạo nhóm có thể đã tắt liên kết này. Vui lòng yêu cầu gửi lại đường dẫn mới.
               </p>
             </div>
@@ -112,13 +112,13 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
               <Link2 className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
-              <div className="text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+              <div className="text-xs text-[#564664] dark:text-[#A495B5]">
                 {GROUP_CATEGORY_LABELS[link.groupCategory]} · Mời bởi {link.createdByName}
               </div>
               <h2 className="font-display text-xl font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
                 {link.groupName}
               </h2>
-              <p className="text-sm text-[#7C6A8B] dark:text-[#A495B5] leading-relaxed">
+              <p className="text-sm text-[#564664] dark:text-[#A495B5] leading-relaxed">
                 Đường dẫn này cấp quyền <strong>Chỉnh sửa</strong>. Vui lòng đăng nhập Google để định danh và tự động lưu dấu vết chỉnh sửa.
               </p>
             </div>
@@ -134,7 +134,7 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
               <button
                 type="button"
                 onClick={onDismiss}
-                className="h-12 px-4 rounded-2xl border border-rose-200/80 dark:border-[#3B2E4E] text-sm font-semibold text-[#7C6A8B] dark:text-[#C5B7D6]"
+                className="h-12 px-4 rounded-2xl border border-rose-200/80 dark:border-[#3B2E4E] text-sm font-semibold text-[#564664] dark:text-[#C5B7D6]"
               >
                 Đóng
               </button>
@@ -147,7 +147,7 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
               <ShieldCheck className="w-6 h-6" />
             </div>
             <div className="space-y-1.5">
-              <div className="text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+              <div className="text-xs text-[#564664] dark:text-[#A495B5]">
                 {GROUP_CATEGORY_LABELS[link.groupCategory]} · Mời bởi {link.createdByName}
               </div>
               <h2 className="font-display text-xl font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
@@ -155,11 +155,11 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
               </h2>
             </div>
 
-            <div className="rounded-2xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/80 dark:border-[#332842] p-4 space-y-1">
+            <div className="rounded-2xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] p-4 space-y-1">
               <div className="text-xs font-display font-bold text-rose-600 dark:text-rose-300">
                 Quyền truy cập: {SHARE_MODE_LABELS[link.accessMode].label}
               </div>
-              <p className="text-xs text-[#7C6A8B] dark:text-[#C5B7D6] leading-relaxed">
+              <p className="text-xs text-[#564664] dark:text-[#C5B7D6] leading-relaxed">
                 {SHARE_MODE_LABELS[link.accessMode].desc}
               </p>
             </div>
@@ -177,7 +177,7 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
               <button
                 type="button"
                 onClick={onDismiss}
-                className="h-12 px-4 rounded-2xl border border-rose-200/80 dark:border-[#3B2E4E] text-sm font-semibold text-[#7C6A8B] dark:text-[#C5B7D6]"
+                className="h-12 px-4 rounded-2xl border border-rose-200/80 dark:border-[#3B2E4E] text-sm font-semibold text-[#564664] dark:text-[#C5B7D6]"
               >
                 Bỏ qua
               </button>

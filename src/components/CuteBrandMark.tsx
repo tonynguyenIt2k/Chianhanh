@@ -7,7 +7,7 @@ interface BrandMarkProps {
 }
 
 /**
- * Geometric precision app mark for ChiaNhanh:
+ * Geometric precision app mark for ChiaNhanh (Youthful Rose-Coral-Amber):
  * Two interlocking split-coin arcs divided by a crisp diagonal instant-split cut
  * with a centered diamond core, housed in a beveled rose-coral-amber squircle.
  */
@@ -58,10 +58,8 @@ export function CuteBrandMark({ size = 'md', animated = false, className = '' }:
           </linearGradient>
         </defs>
 
-        {/* Rich gradient tile base */}
         <rect width="64" height="64" fill={`url(#cn-bg-${uid})`} />
 
-        {/* Subtle inner glass bevel & top meniscus highlight */}
         <rect
           x="1.5"
           y="1.5"
@@ -74,21 +72,18 @@ export function CuteBrandMark({ size = 'md', animated = false, className = '' }:
         />
         <rect x="5" y="3" width="54" height="26" rx="13" fill={`url(#cn-sheen-${uid})`} />
 
-        {/* Upper interlocking split arc */}
         <path
           className={animated ? 'brand-arc-top' : undefined}
           d="M44.5 22.8C41.3 18.6 36.4 16 30.8 16C21.6 16 14.5 23.1 14.5 32.1C14.5 34.4 15 36.6 15.9 38.6L25.4 29.1C26.7 27.8 28.6 27 30.8 27C33.1 27 35.1 28 36.5 29.6L44.5 22.8Z"
           fill={`url(#cn-top-${uid})`}
         />
 
-        {/* Lower interlocking split arc */}
         <path
           className={animated ? 'brand-arc-bottom' : undefined}
           d="M19.5 41.2C22.7 45.4 27.6 48 33.2 48C42.4 48 49.5 40.9 49.5 31.9C49.5 29.6 49 27.4 48.1 25.4L38.6 34.9C37.3 36.2 35.4 37 33.2 37C30.9 37 28.9 36 27.5 34.4L19.5 41.2Z"
           fill={`url(#cn-bot-${uid})`}
         />
 
-        {/* Center geometric split diamond */}
         <path
           className={animated ? 'brand-core-diamond' : undefined}
           d="M32 28.6L35.4 32L32 35.4L28.6 32L32 28.6Z"
@@ -96,7 +91,6 @@ export function CuteBrandMark({ size = 'md', animated = false, className = '' }:
         />
       </svg>
 
-      {/* Diagonal glossy shimmer sweep when animated */}
       {animated && <span className="brand-mark-glint" />}
     </span>
   );

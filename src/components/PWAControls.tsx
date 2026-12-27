@@ -18,7 +18,6 @@ export function PWAInstallButton({
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
 
-  // Already running as an installed standalone app
   if (isInstalled) {
     return null;
   }
@@ -65,7 +64,7 @@ export function PWAInstallButton({
         type="button"
         disabled={installing}
         onClick={handleClick}
-        className={`h-12 px-5 rounded-2xl border border-rose-200/85 dark:border-[#342942] bg-white/90 dark:bg-[#211A2B] text-[#4C3D58] dark:text-[#E5DAF0] hover:bg-rose-50/70 dark:hover:bg-[#2A2237] active:scale-[0.98] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-200 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${className}`}
+        className={`h-12 px-5 rounded-2xl border border-rose-200/85 dark:border-[#342942] bg-white/90 dark:bg-[#211A2B] text-[#4C3D58] dark:text-[#E5DAF0] hover:bg-rose-50/75 dark:hover:bg-[#2A2237] active:scale-[0.98] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${className}`}
       >
         <Download className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
         <span>{installing ? 'Đang mở cài đặt...' : 'Tải xuống như app'}</span>
@@ -78,7 +77,7 @@ export function PWAInstallButton({
 
       {showGuide && (
         <div
-          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-black/50 backdrop-blur-xs p-4"
+          className="fixed inset-0 z-[70] flex items-end sm:items-center justify-center bg-[#16121C]/55 backdrop-blur-xs p-4"
           onClick={() => {
             setShowGuide(false);
             onActionDone?.();
@@ -92,7 +91,7 @@ export function PWAInstallButton({
               <div className="flex items-center gap-3 min-w-0">
                 <CuteBrandMark size="md" />
                 <div className="min-w-0">
-                  <h3 className="text-base font-display font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
+                  <h3 className="text-base font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                     Cài ChiaNhanh về máy
                   </h3>
                   <p className="text-xs text-[#847292] dark:text-[#A495B5]">
@@ -167,7 +166,7 @@ export function PWAInstallButton({
                 setShowGuide(false);
                 onActionDone?.();
               }}
-              className="w-full h-11 rounded-2xl bg-[#2D2235] dark:bg-rose-500 hover:bg-[#1E1624] dark:hover:bg-rose-600 text-white text-sm font-display font-bold transition-colors cursor-pointer"
+              className="w-full h-11 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-sm font-display font-bold transition-colors cursor-pointer"
             >
               Đã hiểu
             </button>

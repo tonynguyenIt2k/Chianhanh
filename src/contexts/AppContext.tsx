@@ -35,15 +35,40 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [signingIn, setSigningIn] = useState(false);
   const [toasts, setToasts] = useState<ToastItem[]>([]);
 
-  const [theme, setTheme] = useState<'light' | 'dark'>(() => {
+  const getSystemTheme = (): 'light' | 'dark' => {
+    if (typeof window !== 'undefined' && window.matchMedia) {
+      return window.matchMedia('(prefers-color-scheme: dark)').matches ? 'dark' : 'light';
+    }
+    return 'light';
+  };
+
+  const [themeOverride, setThemeOverride] = useState<'light' | 'dark' | null>(() => {
     try {
-      const saved = localStorage.getItem('chianhanh_theme');
+      const saved = localStorage.getItem('chianhanh_theme_override');
       if (saved === 'dark' || saved === 'light') return saved;
     } catch {
       // ignore storage errors
     }
-    return 'light';
+    return null;
   });
+
+  const [systemTheme, setSystemTheme] = useState<'light' | 'dark'>(getSystemTheme);
+  const theme: 'light' | 'dark' = themeOverride ?? systemTheme;
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || !window.matchMedia) return;
+    const media = window.matchMedia('(prefers-color-scheme: dark)');
+    const handleChange = (e: MediaQueryListEvent) => {
+      setSystemTheme(e.matches ? 'dark' : 'light');
+    };
+    setSystemTheme(media.matches ? 'dark' : 'light');
+    if (media.addEventListener) {
+      media.addEventListener('change', handleChange);
+      return () => media.removeEventListener('change', handleChange);
+    }
+    media.addListener(handleChange);
+    return () => media.removeListener(handleChange);
+  }, []);
 
   useEffect(() => {
     const root = document.documentElement;
@@ -52,16 +77,31 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     } else {
       root.classList.remove('dark');
     }
-    try {
-      localStorage.setItem('chianhanh_theme', theme);
-    } catch {
-      // ignore storage errors
+    const metaTheme = document.querySelector('meta[name="theme-color"]');
+    if (metaTheme) {
+      metaTheme.setAttribute('content', theme === 'dark' ? '#16121C' : '#FFF9F5');
     }
   }, [theme]);
 
   const toggleTheme = useCallback(() => {
-    setTheme((prev) => (prev === 'light' ? 'dark' : 'light'));
-  }, []);
+    const currentSystem = getSystemTheme();
+    const next: 'light' | 'dark' = theme === 'light' ? 'dark' : 'light';
+    if (next === currentSystem) {
+      setThemeOverride(null);
+      try {
+        localStorage.removeItem('chianhanh_theme_override');
+      } catch {
+        // ignore storage errors
+      }
+    } else {
+      setThemeOverride(next);
+      try {
+        localStorage.setItem('chianhanh_theme_override', next);
+      } catch {
+        // ignore storage errors
+      }
+    }
+  }, [theme]);
 
   const dismissToast = useCallback((id: string) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
@@ -76,21 +116,51 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   }, []);
 
   useEffect(() => {
-    const unsubscribe = onAuthStateChanged(auth, async (nextUser) => {
+    let active = true;
+    const syncProfile = async (targetUser: User) => {
+      try {
+        const prof = await ensureUserProfile(targetUser);
+        if (active) setProfile(prof);
+      } catch (err) {
+        console.warn('Tạm thời chưa đồng bộ được hồ sơ (sẽ tự thử lại khi có mạng):', err);
+      }
+    };
+
+    const unsubscribe = onAuthStateChanged(auth, (nextUser) => {
       setUser(nextUser);
+      setAuthReady(true);
       if (nextUser) {
-        try {
-          const prof = await ensureUserProfile(nextUser);
-          setProfile(prof);
-        } catch (err) {
-          console.error('Failed to sync profile:', err);
-        }
+        setProfile((prev) =>
+          prev && prev.uid === nextUser.uid
+            ? prev
+            : {
+                uid: nextUser.uid,
+                displayName:
+                  nextUser.displayName || nextUser.email?.split('@')[0] || 'Người dùng',
+                email: nextUser.email || '',
+                bankCode: '',
+                bankAccount: '',
+                bankAccountName: '',
+              }
+        );
+        void syncProfile(nextUser);
       } else {
         setProfile(null);
       }
-      setAuthReady(true);
     });
-    return unsubscribe;
+
+    const handleOnline = () => {
+      if (auth.currentUser) {
+        void syncProfile(auth.currentUser);
+      }
+    };
+    window.addEventListener('online', handleOnline);
+
+    return () => {
+      active = false;
+      window.removeEventListener('online', handleOnline);
+      unsubscribe();
+    };
   }, []);
 
   const signInWithGoogle = useCallback(async () => {

@@ -2,7 +2,7 @@
 @custom-variant dark (&:where(.dark, .dark *));
 
 @theme {
-  --font-display: "Nunito", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Bricolage Grotesque", "Plus Jakarta Sans", ui-sans-serif, system-ui, sans-serif;
   --font-sans: "Plus Jakarta Sans", ui-sans-serif, system-ui, -apple-system, sans-serif;
   --font-mono: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
 }
@@ -32,6 +32,7 @@
 
   h1, h2, h3, h4 {
     font-family: var(--font-display);
+    letter-spacing: -0.02em;
   }
 }
 
@@ -56,12 +57,13 @@
   display: none;
 }
 
+/* Tactile Cute-Pro Card Elevation */
 .cute-card {
-  box-shadow: 0 8px 24px -10px rgba(244, 114, 182, 0.14), 0 2px 6px -2px rgba(45, 34, 53, 0.04);
+  box-shadow: 0 2px 0 rgba(45, 34, 53, 0.03), 0 10px 26px -10px rgba(244, 114, 182, 0.16), 0 2px 6px -2px rgba(45, 34, 53, 0.04);
 }
 
 .dark .cute-card {
-  box-shadow: 0 10px 26px -12px rgba(0, 0, 0, 0.5);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, 0.04), 0 10px 28px -12px rgba(0, 0, 0, 0.52);
 }
 
 /* Real Optical Liquid Glass Floating Dock */
@@ -409,7 +411,7 @@
   animation: brandProgressSlide 1.35s cubic-bezier(0.4, 0, 0.2, 1) infinite;
 }
 
-/* Shimmer wave skeleton bone (light & dark mode tuned) */
+/* Shimmer wave skeleton bone (warm pastel light & dark tuned) */
 .shimmer-bone {
   position: relative;
   overflow: hidden;

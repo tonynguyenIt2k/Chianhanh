@@ -10,7 +10,7 @@ import {
   updateDoc,
   writeBatch,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from './firebase';
+import { db, handleFirestoreError, isTransientNetworkError, OperationType } from './firebase';
 import { formatVND } from './splitting';
 import {
   EXPENSE_CATEGORY_LABELS,
@@ -120,6 +120,19 @@ export async function ensureUserProfile(user: User): Promise<UserProfile> {
       bankAccountName: '',
     };
   } catch (error) {
+    if (isTransientNetworkError(error)) {
+      return {
+        uid: user.uid,
+        displayName: sanitizeStr(
+          user.displayName || user.email?.split('@')[0] || 'Người dùng',
+          SCHEMA_LIMITS.MEMBER_NAME_MAX
+        ),
+        email: sanitizeStr(user.email || 'user@example.com', 160),
+        bankCode: '',
+        bankAccount: '',
+        bankAccountName: '',
+      };
+    }
     handleFirestoreError(error, OperationType.WRITE, path);
   }
 }

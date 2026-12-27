@@ -195,7 +195,7 @@ export function MembersAndRolesPanel({
             <button
               type="button"
               onClick={() => setShowAddForm(false)}
-              className="p-1 text-[#9A89A8] hover:text-[#2D2235] dark:hover:text-white"
+              className="p-1 text-[#8C7B9B] hover:text-[#2D2235] dark:hover:text-white"
             >
               <X className="w-4 h-4" />
             </button>
@@ -209,12 +209,12 @@ export function MembersAndRolesPanel({
               value={newName}
               onChange={(e) => setNewName(e.target.value)}
               placeholder="Tên thành viên..."
-              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
+              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
             <select
               value={newRole}
               onChange={(e) => setNewRole(e.target.value as Exclude<MemberRole, 'owner'>)}
-              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB]"
+              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB]"
             >
               {ASSIGNABLE_ROLES.map((r) => (
                 <option key={r} value={r}>
@@ -228,7 +228,7 @@ export function MembersAndRolesPanel({
             <select
               value={newBankCode}
               onChange={(e) => setNewBankCode(e.target.value)}
-              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
             >
               <option value="">Ngân hàng (tùy chọn)</option>
               {VIETNAM_BANKS.map((b) => (
@@ -242,14 +242,14 @@ export function MembersAndRolesPanel({
               value={newBankAccount}
               onChange={(e) => setNewBankAccount(e.target.value)}
               placeholder="Số TK (tùy chọn)"
-              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
+              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
             />
             <input
               type="text"
               value={newBankAccountName}
               onChange={(e) => setNewBankAccountName(e.target.value)}
               placeholder="Tên chủ TK"
-              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+              className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
             />
           </div>
 
@@ -375,7 +375,7 @@ export function MembersAndRolesPanel({
                           ? formatVND(bal.netBalance)
                           : '0 ₫'}
                       </div>
-                      <div className="text-[11px] font-mono tabular-nums text-[#9A89A8] whitespace-nowrap">
+                      <div className="text-[11px] font-mono tabular-nums text-[#8C7B9B] whitespace-nowrap">
                         Chi {formatCompactVND(bal.totalPaid)}
                       </div>
                     </div>
@@ -385,19 +385,19 @@ export function MembersAndRolesPanel({
 
               {/* Inline Bank Editor */}
               {isEditingBank && (
-                <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] p-3.5 space-y-2.5">
+                <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] p-3.5 space-y-2.5">
                   <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
                     <input
                       type="text"
                       value={bankDraft.name}
                       onChange={(e) => setBankDraft((d) => ({ ...d, name: e.target.value }))}
                       placeholder="Tên hiển thị"
-                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                     />
                     <select
                       value={bankDraft.bankCode}
                       onChange={(e) => setBankDraft((d) => ({ ...d, bankCode: e.target.value }))}
-                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                     >
                       {VIETNAM_BANKS.map((b) => (
                         <option key={b.code} value={b.code}>
@@ -410,21 +410,21 @@ export function MembersAndRolesPanel({
                       value={bankDraft.bankAccount}
                       onChange={(e) => setBankDraft((d) => ({ ...d, bankAccount: e.target.value }))}
                       placeholder="Số tài khoản"
-                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
+                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
                     />
                     <input
                       type="text"
                       value={bankDraft.bankAccountName}
                       onChange={(e) => setBankDraft((d) => ({ ...d, bankAccountName: e.target.value }))}
                       placeholder="Tên chủ TK"
-                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                      className="h-9 px-3 rounded-xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                     />
                   </div>
                   <div className="flex items-center justify-end gap-2">
                     <button
                       type="button"
                       onClick={() => setEditingBankId(null)}
-                      className="h-8 px-3 rounded-xl text-xs text-[#7C6A8B]"
+                      className="h-8 px-3 rounded-xl text-xs text-[#564664]"
                     >
                       Hủy
                     </button>
@@ -443,7 +443,7 @@ export function MembersAndRolesPanel({
 
               {/* Granular Permissions Drawer */}
               {isExpanded && !isOwner && (
-                <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] p-3.5 space-y-2.5">
+                <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] p-3.5 space-y-2.5">
                   {canManageMembers && (
                     <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
                       {ASSIGNABLE_ROLES.map((role) => (
@@ -454,8 +454,8 @@ export function MembersAndRolesPanel({
                           onClick={() => handlePresetRole(member, role)}
                           className={`h-8 px-3 rounded-xl text-xs font-display font-bold whitespace-nowrap shrink-0 transition-colors ${
                             member.role === role
-                              ? 'bg-[#2D2235] dark:bg-[#FFF8FB] text-white dark:text-[#2D2235]'
-                              : 'bg-rose-50 dark:bg-[#282035] text-[#7C6A8B] dark:text-[#C5B7D6]'
+                              ? 'bg-[#201A29] dark:bg-[#FFF8FB] text-white dark:text-[#2D2235]'
+                              : 'bg-rose-50 dark:bg-[#282035] text-[#564664] dark:text-[#C5B7D6]'
                           }`}
                         >
                           {ROLE_LABELS[role]}
@@ -464,7 +464,7 @@ export function MembersAndRolesPanel({
                     </div>
                   )}
 
-                  <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B]">
+                  <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236]">
                     {PERMISSION_DESCRIPTIONS.map((perm) => {
                       const enabled = member.permissions[perm.key];
                       return (
@@ -472,7 +472,7 @@ export function MembersAndRolesPanel({
                           key={perm.key}
                           className="py-2 flex items-center justify-between gap-3"
                         >
-                          <span className="text-xs font-medium text-[#2D2235] dark:text-[#F8F3FC] truncate">
+                          <span className="text-xs font-medium text-[#2D2235] dark:text-[#FFF8FB] truncate">
                             {perm.label}
                           </span>
                           <button

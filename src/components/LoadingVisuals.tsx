@@ -11,7 +11,7 @@ interface SplashProps {
 }
 
 /**
- * Branded high-craft page loading splash with animated ChiaNhanh geometric mark,
+ * Branded high-craft page loading splash with animated ChiaNhanh rose-coral-amber mark,
  * orbital specular halo, and fluid progress rail.
  */
 export function AppSplashLoader({
@@ -27,7 +27,6 @@ export function AppSplashLoader({
 
   return (
     <div className={wrapperClass} role="status" aria-live="polite" aria-label="Đang tải ChiaNhanh">
-      {/* Ambient soft radial aura */}
       {fullScreen && (
         <div
           aria-hidden="true"
@@ -36,9 +35,7 @@ export function AppSplashLoader({
       )}
 
       <div className="relative flex flex-col items-center gap-4">
-        {/* Orbital ring + animated geometric icon */}
         <div className="relative flex items-center justify-center p-2.5">
-          {/* Outer delicate rotating specular arc */}
           <svg
             viewBox="0 0 108 108"
             fill="none"
@@ -48,7 +45,7 @@ export function AppSplashLoader({
             <defs>
               <linearGradient id="cn-orbit-grad" x1="0" y1="0" x2="108" y2="108" gradientUnits="userSpaceOnUse">
                 <stop offset="0%" stopColor="#FB7185" stopOpacity="0.9" />
-                <stop offset="50%" stopColor="#F59E0B" stopOpacity="0.35" />
+                <stop offset="50%" stopColor="#F59E0B" stopOpacity="0.4" />
                 <stop offset="100%" stopColor="#FB7185" stopOpacity="0" />
               </linearGradient>
             </defs>
@@ -63,19 +60,16 @@ export function AppSplashLoader({
             />
           </svg>
 
-          {/* Subtle frosted inner cradle */}
-          <div className="rounded-[28px] p-1.5 bg-white/75 dark:bg-[#241C30]/80 border border-rose-200/70 dark:border-white/10 shadow-[0_12px_30px_-10px_rgba(244,63,94,0.22)]">
+          <div className="rounded-[28px] p-1.5 bg-white/80 dark:bg-[#241C30]/85 border border-rose-200/75 dark:border-white/10 shadow-[0_12px_30px_-10px_rgba(244,63,94,0.24)]">
             <CuteBrandMark size={fullScreen ? 'xl' : 'lg'} animated />
           </div>
         </div>
 
-        {/* Crisp Brand Wordmark */}
         <div className="flex flex-col items-center gap-2.5">
           <div className="font-display text-xl font-extrabold tracking-tight text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap">
             ChiaNhanh
           </div>
 
-          {/* Sleek indeterminate progress rail */}
           <div className="w-36 h-1.5 rounded-full bg-rose-100/90 dark:bg-[#2A2236] overflow-hidden">
             <div className="brand-progress-bar h-full rounded-full bg-gradient-to-r from-rose-500 via-pink-500 to-amber-400" />
           </div>
@@ -105,7 +99,7 @@ interface ListSkeletonProps {
 }
 
 /**
- * High-craft shimmer-wave skeleton loaders matched to every list layout in ChiaNhanh.
+ * Shimmer-wave skeleton loaders matched to every list layout in ChiaNhanh.
  */
 export function ListLoadingSkeleton({ variant, count }: ListSkeletonProps) {
   if (variant === 'sidebar') {
@@ -263,7 +257,6 @@ export function ListLoadingSkeleton({ variant, count }: ListSkeletonProps) {
     );
   }
 
-  // variant === 'group-detail'
   return (
     <div className="space-y-4" role="status" aria-label="Đang tải nhóm">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">

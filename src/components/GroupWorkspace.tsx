@@ -436,7 +436,7 @@ export function GroupWorkspace({
 
   const renderSidebarContent = () => (
     <div className="flex flex-col h-full">
-      <div className="h-15 px-4 flex items-center justify-between border-b border-rose-100/80 dark:border-[#2E243B] shrink-0">
+      <div className="h-15 px-4 flex items-center justify-between border-b border-rose-100/90 dark:border-[#2A2236] shrink-0">
         <div className="flex items-center gap-2.5 min-w-0">
           <CuteBrandMark size="sm" />
           <span className="text-base font-display font-extrabold tracking-tight text-[#2D2235] dark:text-[#FFF8FB] truncate">
@@ -455,8 +455,8 @@ export function GroupWorkspace({
 
       <div className="flex-1 overflow-y-auto p-3 space-y-1">
         {/* Personal Running Debt Ledger Entry */}
-        <div className="pb-2.5 mb-2.5 border-b border-rose-100/80 dark:border-[#2E243B]">
-          <div className="px-2 py-1 text-[11px] font-display font-bold text-[#9A89A8] dark:text-[#8E7EA0]">
+        <div className="pb-2.5 mb-2.5 border-b border-rose-100/90 dark:border-[#2A2236]">
+          <div className="px-2 py-1 text-[11px] font-display font-bold text-[#8C7B9B] dark:text-[#8E7EA0]">
             Cá nhân
           </div>
           <button
@@ -512,7 +512,7 @@ export function GroupWorkspace({
           className={`w-full text-left px-2 py-1.5 rounded-xl text-[11px] font-display font-bold flex items-center justify-between transition-colors ${
             showGroupList
               ? 'text-rose-600 dark:text-rose-300 bg-rose-50/70 dark:bg-rose-500/10'
-              : 'text-[#9A89A8] dark:text-[#8E7EA0] hover:text-rose-600 dark:hover:text-rose-300'
+              : 'text-[#8C7B9B] dark:text-[#8E7EA0] hover:text-rose-600 dark:hover:text-rose-300'
           }`}
         >
           <span>Danh sách nhóm ({memberships.length})</span>
@@ -560,7 +560,7 @@ export function GroupWorkspace({
       </div>
 
       {/* Account & Preferences Footer */}
-      <div className="p-3 border-t border-rose-100/80 dark:border-[#2E243B] space-y-1.5 shrink-0">
+      <div className="p-3 border-t border-rose-100/90 dark:border-[#2A2236] space-y-1.5 shrink-0">
         <button
           type="button"
           onClick={() => setShowBankSettings(true)}
@@ -587,7 +587,7 @@ export function GroupWorkspace({
 
         <PWAInstallButton variant="menu-item" className="h-10" />
 
-        <div className="pt-2 mt-1 border-t border-rose-100/70 dark:border-[#2E243B] flex items-center justify-between px-2">
+        <div className="pt-2 mt-1 border-t border-rose-100/80 dark:border-[#2A2236] flex items-center justify-between px-2">
           <div className="min-w-0 pr-2">
             <div className="text-xs font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
               {profile?.displayName || user?.displayName}
@@ -599,7 +599,7 @@ export function GroupWorkspace({
             onClick={logout}
             title="Đăng xuất"
             aria-label="Đăng xuất"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#9A89A8] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-[#2A2236] transition-colors shrink-0"
+            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#8C7B9B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-[#2A2236] transition-colors shrink-0"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -627,10 +627,10 @@ export function GroupWorkspace({
     : '';
 
   return (
-    <div className="min-h-dvh text-[#2D2235] dark:text-[#F8F3FC] flex">
+    <div className="min-h-dvh text-[#2D2235] dark:text-[#FFF8FB] flex">
       {/* Desktop Sidebar (Authenticated users only) */}
       {!isGuestMode && (
-        <aside className="hidden lg:flex lg:w-68 lg:flex-col lg:fixed lg:inset-y-0 bg-white/95 dark:bg-[#1E1828]/95 backdrop-blur-md border-r border-rose-100/90 dark:border-[#2E243B] z-30">
+        <aside className="hidden lg:flex lg:w-68 lg:flex-col lg:fixed lg:inset-y-0 bg-white/95 dark:bg-[#201A29]/95 backdrop-blur-md border-r border-rose-100/90 dark:border-[#2A2236] z-30">
           {renderSidebarContent()}
         </aside>
       )}
@@ -638,7 +638,7 @@ export function GroupWorkspace({
       {/* Main Content Area */}
       <div className={`flex-1 ${isGuestMode ? '' : 'lg:pl-68'} flex flex-col min-w-0`}>
         {/* Compact Sticky Top Bar */}
-        <header className="sticky top-0 z-20 h-14 bg-[#FFF9F5]/88 dark:bg-[#16121C]/88 backdrop-blur-md border-b border-rose-100/90 dark:border-[#2E243B] px-3 sm:px-6 flex items-center justify-between gap-2.5">
+        <header className="sticky top-0 z-20 h-14 bg-[#FFF9F5]/88 dark:bg-[#16121C]/88 backdrop-blur-md border-b border-rose-100/90 dark:border-[#2A2236] px-3 sm:px-6 flex items-center justify-between gap-2.5">
           <div className="flex items-center gap-2 min-w-0">
             {isGuestMode ? (
               <button
@@ -804,7 +804,7 @@ export function GroupWorkspace({
                   <button
                     type="button"
                     onClick={() => setShowShareModal(true)}
-                    className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-2xl border border-rose-200/80 dark:border-[#342942] bg-white dark:bg-[#221B2D] text-[#564664] dark:text-[#E5DAF0] hover:bg-rose-50 dark:hover:bg-[#2C233A] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                    className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-2xl border border-rose-200/80 dark:border-[#342942] bg-white dark:bg-[#221B2D] text-[#564664] dark:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#332842] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
                   >
                     <Link2 className="w-4 h-4 text-violet-500 dark:text-violet-400" />
                     <span className="hidden md:inline">Gửi link</span>
@@ -850,8 +850,8 @@ export function GroupWorkspace({
                       className="fixed inset-0 z-20"
                       onClick={() => setAccountMenuOpen(false)}
                     />
-                    <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#342942] shadow-xl z-30 p-2 space-y-1">
-                      <div className="px-3 py-2 border-b border-rose-100/80 dark:border-[#2E243B]">
+                    <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#342942] shadow-xl z-30 p-2 space-y-1">
+                      <div className="px-3 py-2 border-b border-rose-100/90 dark:border-[#2A2236]">
                         <div className="text-xs font-display font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                           {profile?.displayName || user?.displayName || 'Tài khoản'}
                         </div>
@@ -895,7 +895,7 @@ export function GroupWorkspace({
                         onActionDone={() => setAccountMenuOpen(false)}
                       />
 
-                      <div className="pt-1 border-t border-rose-100/80 dark:border-[#2E243B]">
+                      <div className="pt-1 border-t border-rose-100/90 dark:border-[#2A2236]">
                         <button
                           type="button"
                           onClick={() => {
@@ -918,7 +918,7 @@ export function GroupWorkspace({
 
         {/* Group Sub-Navigation Tabs (only in Group Detail view) */}
         {!isPersonalMode && !showGroupList && group && !accessDenied && (
-          <div className="bg-white/85 dark:bg-[#1E1828]/85 backdrop-blur-sm border-b border-rose-100/90 dark:border-[#2E243B] px-3 sm:px-6">
+          <div className="bg-white/85 dark:bg-[#201A29]/85 backdrop-blur-sm border-b border-rose-100/90 dark:border-[#2A2236] px-3 sm:px-6">
             <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
               <div className="flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar">
                 {(
@@ -942,7 +942,7 @@ export function GroupWorkspace({
                     className={`py-3 sm:py-3.5 text-xs sm:text-sm font-display font-bold border-b-2 transition-colors whitespace-nowrap shrink-0 ${
                       tab === key
                         ? 'border-rose-500 text-rose-600 dark:text-rose-300'
-                        : 'border-transparent text-[#7C6A8B] dark:text-[#A495B5] hover:text-[#2D2235] dark:hover:text-white'
+                        : 'border-transparent text-[#564664] dark:text-[#A495B5] hover:text-[#2D2235] dark:hover:text-white'
                     }`}
                   >
                     {label}
@@ -982,20 +982,20 @@ export function GroupWorkspace({
                 {/* Search + Category Filter Funnel */}
                 <div className="flex items-center gap-2">
                   <div className="relative flex-1 min-w-0">
-                    <Search className="w-4 h-4 text-[#9A89A8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                    <Search className="w-4 h-4 text-[#8C7B9B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                     <input
                       type="text"
                       value={groupSearch}
                       onChange={(e) => setGroupSearch(e.target.value)}
                       placeholder="Tìm tên nhóm..."
-                      className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                      className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                     />
                     {groupSearch && (
                       <button
                         type="button"
                         onClick={() => setGroupSearch('')}
                         aria-label="Xóa tìm kiếm"
-                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#9A89A8]"
+                        className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#8C7B9B]"
                       >
                         <X className="w-3.5 h-3.5" />
                       </button>
@@ -1010,7 +1010,7 @@ export function GroupWorkspace({
                       className={`h-11 px-3.5 rounded-2xl border cute-card inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
                         groupCategoryFilter !== 'all' || groupFilterOpen
                           ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-500/60 text-rose-600 dark:text-rose-300'
-                          : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#7C6A8B] dark:text-[#C5B7D6]'
+                          : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#C5B7D6]'
                       }`}
                     >
                       <Filter className="w-4 h-4 shrink-0" />
@@ -1022,7 +1022,7 @@ export function GroupWorkspace({
                     </button>
 
                     {groupFilterOpen && (
-                      <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-xl p-1.5 z-30">
+                      <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-xl p-1.5 z-30">
                         {(
                           [
                             ['all', 'Tất cả'],
@@ -1044,7 +1044,7 @@ export function GroupWorkspace({
                               className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center gap-2 whitespace-nowrap ${
                                 active
                                   ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
-                                  : 'text-[#2D2235] dark:text-[#F8F3FC] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
+                                  : 'text-[#2D2235] dark:text-[#FFF8FB] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
                               }`}
                             >
                               {active ? (
@@ -1064,7 +1064,7 @@ export function GroupWorkspace({
                 {/* Compact 2-Column Group Summary */}
                 <div className="grid grid-cols-2 gap-2.5">
                   <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-3.5">
-                    <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                    <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                       Tổng nhóm
                     </div>
                     <div className="text-lg sm:text-xl font-bold font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] mt-0.5">
@@ -1073,7 +1073,7 @@ export function GroupWorkspace({
                   </div>
 
                   <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-3.5">
-                    <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                    <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                       Bạn quản lý
                     </div>
                     <div className="text-lg sm:text-xl font-bold font-mono tabular-nums text-rose-500 dark:text-rose-400 mt-0.5">
@@ -1103,7 +1103,7 @@ export function GroupWorkspace({
                     </button>
                   </div>
                 ) : filteredMemberships.length === 0 ? (
-                  <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-6 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+                  <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-6 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                     Không tìm thấy nhóm phù hợp.
                   </div>
                 ) : (
@@ -1167,7 +1167,7 @@ export function GroupWorkspace({
                                 </div>
                               </div>
 
-                              <ChevronRight className="w-4 h-4 text-[#9A89A8] shrink-0" />
+                              <ChevronRight className="w-4 h-4 text-[#8C7B9B] shrink-0" />
                             </div>
                           </SwipeableListItem>
                         </div>
@@ -1290,7 +1290,7 @@ export function GroupWorkspace({
                   <div className="space-y-5">
                     {/* Compact 1-Line Group Context */}
                     <div className="flex items-center justify-between gap-2">
-                      <div className="text-xs text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                      <div className="text-xs text-[#564664] dark:text-[#A495B5] truncate">
                         <span className="font-semibold text-[#2D2235] dark:text-[#FFF8FB]">
                           {GROUP_CATEGORY_LABELS[group.category]}
                         </span>
@@ -1312,7 +1312,7 @@ export function GroupWorkspace({
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
                       <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-4">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                          <span className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                             Tổng chi
                           </span>
                           <Wallet className="w-3.5 h-3.5 text-rose-500 shrink-0" />
@@ -1320,14 +1320,14 @@ export function GroupWorkspace({
                         <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] truncate mt-1">
                           {formatVND(totalExpenseAmount)}
                         </div>
-                        <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+                        <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
                           {expenses.length} khoản
                         </div>
                       </div>
 
                       <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-4">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                          <span className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                             Mỗi người
                           </span>
                           <Users className="w-3.5 h-3.5 text-violet-500 shrink-0" />
@@ -1335,14 +1335,14 @@ export function GroupWorkspace({
                         <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] truncate mt-1">
                           {formatVND(perPersonAverage)}
                         </div>
-                        <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+                        <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
                           {members.length} thành viên
                         </div>
                       </div>
 
                       <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-4">
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                          <span className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                             Đóng thêm
                           </span>
                           <QrCode className="w-3.5 h-3.5 text-amber-500 shrink-0" />
@@ -1356,7 +1356,7 @@ export function GroupWorkspace({
                         >
                           {totalUnsettledAmount > 0 ? formatVND(totalUnsettledAmount) : '0 ₫'}
                         </div>
-                        <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+                        <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
                           {oweMemberCount > 0 ? `${oweMemberCount} người thiếu` : 'Cân bằng'}
                         </div>
                       </div>
@@ -1367,7 +1367,7 @@ export function GroupWorkspace({
                         className="text-left rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] hover:border-teal-300 dark:hover:border-teal-500/60 cute-card p-3 sm:p-4 transition-colors"
                       >
                         <div className="flex items-center justify-between gap-1.5">
-                          <span className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                          <span className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                             Hoàn lại
                           </span>
                           <Scale className="w-3.5 h-3.5 text-teal-500 shrink-0" />
@@ -1375,7 +1375,7 @@ export function GroupWorkspace({
                         <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-teal-600 dark:text-teal-400 truncate mt-1">
                           {formatVND(totalUnsettledAmount)}
                         </div>
-                        <div className="text-[11px] text-[#9A89A8] mt-0.5 flex items-center justify-between gap-1">
+                        <div className="text-[11px] text-[#8C7B9B] mt-0.5 flex items-center justify-between gap-1">
                           <span className="truncate">
                             {refundMemberCount > 0 ? `${refundMemberCount} người thừa` : 'Tổng kết'}
                           </span>
@@ -1391,7 +1391,7 @@ export function GroupWorkspace({
                           <h2 className="text-xs font-display font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                             Cơ cấu chi tiêu
                           </h2>
-                          <span className="text-[11px] font-mono text-[#9A89A8] whitespace-nowrap shrink-0">
+                          <span className="text-[11px] font-mono text-[#8C7B9B] whitespace-nowrap shrink-0">
                             {categoryBreakdown.length} mục
                           </span>
                         </div>
@@ -1410,7 +1410,7 @@ export function GroupWorkspace({
                         <div className="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-6 gap-2">
                           {categoryBreakdown.map((item) => (
                             <div key={item.category} className="min-w-0">
-                              <div className="flex items-center gap-1.5 text-[11px] text-[#7C6A8B] dark:text-[#C5B7D6]">
+                              <div className="flex items-center gap-1.5 text-[11px] text-[#564664] dark:text-[#C5B7D6]">
                                 <span
                                   className={`w-2 h-2 rounded-full shrink-0 ${CATEGORY_BAR_COLORS[item.category]}`}
                                 />
@@ -1418,7 +1418,7 @@ export function GroupWorkspace({
                               </div>
                               <div className="text-xs font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] font-bold mt-0.5 pl-3.5 truncate">
                                 {formatCompactVND(item.amount)}{' '}
-                                <span className="text-[#9A89A8] font-normal">{item.pct}%</span>
+                                <span className="text-[#8C7B9B] font-normal">{item.pct}%</span>
                               </div>
                             </div>
                           ))}
@@ -1433,7 +1433,7 @@ export function GroupWorkspace({
                           Hoàn tiền ({transfers.length})
                         </h2>
                         {transfers.length > 0 && (
-                          <span className="text-[11px] text-[#9A89A8] whitespace-nowrap shrink-0">
+                          <span className="text-[11px] text-[#8C7B9B] whitespace-nowrap shrink-0">
                             Kéo trái để thao tác
                           </span>
                         )}
@@ -1461,7 +1461,7 @@ export function GroupWorkspace({
                           )}
                         </div>
                       ) : (
-                        <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+                        <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                           {transfers.map((tr) => {
                             const actions: SwipeAction[] = [
                               {
@@ -1496,7 +1496,7 @@ export function GroupWorkspace({
                                     <span className="text-sm font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                                       {tr.fromMemberName}
                                     </span>
-                                    <ArrowRight className="w-3.5 h-3.5 text-[#9A89A8] shrink-0" />
+                                    <ArrowRight className="w-3.5 h-3.5 text-[#8C7B9B] shrink-0" />
                                     <span className="text-sm font-display font-bold text-teal-700 dark:text-teal-300 truncate">
                                       {tr.toMemberName}
                                     </span>
@@ -1528,7 +1528,7 @@ export function GroupWorkspace({
                             Chi tiết
                           </button>
                         </div>
-                        <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+                        <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                           {balances.map((b) => (
                             <div
                               key={b.memberId}
@@ -1587,11 +1587,11 @@ export function GroupWorkspace({
                         </div>
 
                         {expenses.length === 0 ? (
-                          <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+                          <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                             Chưa có khoản chi nào.
                           </div>
                         ) : (
-                          <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+                          <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                             {expenses.slice(0, 5).map((exp) => {
                               const actions: SwipeAction[] = [
                                 ...(myPermissions.canEditExpense
@@ -1641,7 +1641,7 @@ export function GroupWorkspace({
                                       <span className="text-sm font-mono font-bold tabular-nums text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap">
                                         {formatVND(exp.amount)}
                                       </span>
-                                      <ChevronRight className="w-4 h-4 text-[#9A89A8]" />
+                                      <ChevronRight className="w-4 h-4 text-[#8C7B9B]" />
                                     </div>
                                   </div>
                                 </SwipeableListItem>
@@ -1680,20 +1680,20 @@ export function GroupWorkspace({
                     {/* Search + Filter Funnel */}
                     <div className="flex items-center gap-2">
                       <div className="relative flex-1 min-w-0">
-                        <Search className="w-4 h-4 text-[#9A89A8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+                        <Search className="w-4 h-4 text-[#8C7B9B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
                         <input
                           type="text"
                           value={txSearch}
                           onChange={(e) => setTxSearch(e.target.value)}
                           placeholder="Tìm khoản chi, người trả..."
-                          className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                          className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                         />
                         {txSearch && (
                           <button
                             type="button"
                             onClick={() => setTxSearch('')}
                             aria-label="Xóa tìm kiếm"
-                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#9A89A8]"
+                            className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#8C7B9B]"
                           >
                             <X className="w-3.5 h-3.5" />
                           </button>
@@ -1708,7 +1708,7 @@ export function GroupWorkspace({
                           className={`h-11 px-3.5 rounded-2xl border cute-card inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap ${
                             txFilter !== 'all' || txFilterOpen
                               ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-500/60 text-rose-600 dark:text-rose-300'
-                              : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#7C6A8B] dark:text-[#C5B7D6]'
+                              : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#C5B7D6]'
                           }`}
                         >
                           <Filter className="w-4 h-4 shrink-0" />
@@ -1722,7 +1722,7 @@ export function GroupWorkspace({
                         </button>
 
                         {txFilterOpen && (
-                          <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-xl p-1.5 z-30">
+                          <div className="absolute right-0 mt-2 w-44 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-xl p-1.5 z-30">
                             {(
                               [
                                 ['all', 'Tất cả', expenses.length + settlements.length],
@@ -1742,7 +1742,7 @@ export function GroupWorkspace({
                                   className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 whitespace-nowrap ${
                                     active
                                       ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
-                                      : 'text-[#2D2235] dark:text-[#F8F3FC] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
+                                      : 'text-[#2D2235] dark:text-[#FFF8FB] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
                                   }`}
                                 >
                                   <span className="inline-flex items-center gap-2 truncate">
@@ -1753,7 +1753,7 @@ export function GroupWorkspace({
                                     )}
                                     <span className="truncate">{label}</span>
                                   </span>
-                                  <span className="text-[11px] font-mono text-[#9A89A8] shrink-0">
+                                  <span className="text-[11px] font-mono text-[#8C7B9B] shrink-0">
                                     {count}
                                   </span>
                                 </button>
@@ -1767,15 +1767,15 @@ export function GroupWorkspace({
                     {/* Expenses List (Swipe left for Sửa / Xóa) */}
                     {(txFilter === 'all' || txFilter === 'expenses') && (
                       <div className="space-y-2">
-                        <h3 className="text-xs font-display font-bold text-[#7C6A8B] dark:text-[#A495B5]">
+                        <h3 className="text-xs font-display font-bold text-[#564664] dark:text-[#A495B5]">
                           Khoản chi ({filteredExpenses.length})
                         </h3>
                         {filteredExpenses.length === 0 ? (
-                          <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+                          <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                             Chưa có khoản chi nào.
                           </div>
                         ) : (
-                          <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+                          <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                             {filteredExpenses.map((exp) => {
                               const actions: SwipeAction[] = [
                                 ...(myPermissions.canEditExpense
@@ -1827,7 +1827,7 @@ export function GroupWorkspace({
                                       <span className="text-sm font-mono font-bold tabular-nums text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap">
                                         {formatVND(exp.amount)}
                                       </span>
-                                      <ChevronRight className="w-4 h-4 text-[#9A89A8]" />
+                                      <ChevronRight className="w-4 h-4 text-[#8C7B9B]" />
                                     </div>
                                   </div>
                                 </SwipeableListItem>
@@ -1841,15 +1841,15 @@ export function GroupWorkspace({
                     {/* Settlements List (Swipe left for Hủy) */}
                     {(txFilter === 'all' || txFilter === 'settlements') && (
                       <div className="space-y-2 pt-1">
-                        <h3 className="text-xs font-display font-bold text-[#7C6A8B] dark:text-[#A495B5]">
+                        <h3 className="text-xs font-display font-bold text-[#564664] dark:text-[#A495B5]">
                           Đã hoàn tiền ({filteredSettlements.length})
                         </h3>
                         {filteredSettlements.length === 0 ? (
-                          <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+                          <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                             Chưa có lượt hoàn tiền nào.
                           </div>
                         ) : (
-                          <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+                          <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                             {filteredSettlements.map((st) => {
                               const actions: SwipeAction[] =
                                 isOwner || myPermissions.canDeleteExpense
@@ -1878,7 +1878,7 @@ export function GroupWorkspace({
                                     <div className="min-w-0">
                                       <div className="flex items-center gap-1.5 text-sm font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] min-w-0">
                                         <span className="truncate">{st.fromMemberName}</span>
-                                        <ArrowRight className="w-3.5 h-3.5 text-[#9A89A8] shrink-0" />
+                                        <ArrowRight className="w-3.5 h-3.5 text-[#8C7B9B] shrink-0" />
                                         <span className="text-teal-700 dark:text-teal-300 truncate">
                                           {st.toMemberName}
                                         </span>
@@ -1994,9 +1994,9 @@ export function GroupWorkspace({
           aria-modal="true"
           aria-label="Sửa thông tin nhóm"
         >
-          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-2xl overflow-hidden">
+          <div className="w-full sm:max-w-sm rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-2xl overflow-hidden">
             <div className="sm:hidden w-10 h-1.5 bg-rose-200 dark:bg-[#3B2E4E] rounded-full mx-auto mt-3" />
-            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-rose-100/80 dark:border-[#332842]">
+            <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-rose-100/90 dark:border-[#332842]">
               <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
                 Sửa nhóm
               </h3>
@@ -2004,14 +2004,14 @@ export function GroupWorkspace({
                 type="button"
                 onClick={() => setEditingListGroup(null)}
                 aria-label="Đóng"
-                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#7C6A8B]"
+                className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#564664]"
               >
                 <X className="w-5 h-5" />
               </button>
             </div>
             <form onSubmit={saveQuickListGroup} className="p-5 space-y-3.5">
               <div>
-                <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1">
+                <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1">
                   Tên nhóm
                 </label>
                 <input
@@ -2021,11 +2021,11 @@ export function GroupWorkspace({
                   maxLength={80}
                   value={listGroupDraft.name}
                   onChange={(e) => setListGroupDraft((d) => ({ ...d, name: e.target.value }))}
-                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
                 />
               </div>
               <div>
-                <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1">
+                <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1">
                   Phân loại
                 </label>
                 <select
@@ -2033,7 +2033,7 @@ export function GroupWorkspace({
                   onChange={(e) =>
                     setListGroupDraft((d) => ({ ...d, category: e.target.value as GroupCategory }))
                   }
-                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB]"
+                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB]"
                 >
                   {(['an_uong', 'du_lich', 'vui_choi', 'khac'] as GroupCategory[]).map((c) => (
                     <option key={c} value={c}>

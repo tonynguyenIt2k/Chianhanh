@@ -69,10 +69,10 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
       aria-modal="true"
       aria-label="Tạo nhóm chia tiền mới"
     >
-      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-2xl">
+      <div className="w-full sm:max-w-md max-h-[92dvh] overflow-y-auto rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-2xl">
         <div className="sm:hidden w-10 h-1.5 bg-rose-200 dark:bg-[#3B2E4E] rounded-full mx-auto mt-3" />
 
-        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-rose-100/80 dark:border-[#332842]">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3 border-b border-rose-100/90 dark:border-[#332842]">
           <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
             Tạo nhóm chia tiền mới
           </h3>
@@ -80,7 +80,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#7C6A8B] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B]"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#564664] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B]"
           >
             <X className="w-5 h-5" />
           </button>
@@ -88,7 +88,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
 
         <form onSubmit={handleSubmit} className="p-5 space-y-4">
           <div>
-            <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+            <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
               Tên sự kiện / chuyến đi
             </label>
             <input
@@ -98,12 +98,12 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
               value={name}
               onChange={(e) => setName(e.target.value)}
               placeholder="Ví dụ: Du lịch Đà Lạt 3N2Đ, Liên hoan cuối năm..."
-              className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+              className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+            <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
               Phân loại
             </label>
             <div className="grid grid-cols-2 gap-2">
@@ -115,7 +115,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
                   className={`h-10 px-3 rounded-2xl text-xs font-display font-bold border transition-all whitespace-nowrap ${
                     category === cat
                       ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300 border-rose-400 dark:border-rose-400/70'
-                      : 'bg-white dark:bg-[#191423] text-[#7C6A8B] dark:text-[#A495B5] border-rose-100 dark:border-[#332842] hover:bg-rose-50/50 dark:hover:bg-[#282035]'
+                      : 'bg-white dark:bg-[#191423] text-[#564664] dark:text-[#A495B5] border-rose-100/90 dark:border-[#332842] hover:bg-rose-50/50 dark:hover:bg-[#282035]'
                   }`}
                 >
                   {GROUP_CATEGORY_LABELS[cat]}
@@ -125,7 +125,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+            <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
               Thêm nhanh bạn bè tham gia (tùy chọn)
             </label>
             <div className="flex gap-2">
@@ -140,7 +140,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
                   }
                 }}
                 placeholder="Nhập tên, cách nhau bằng dấu phẩy..."
-                className="flex-1 h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                className="flex-1 h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
               />
               <button
                 type="button"
@@ -169,7 +169,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
           </div>
 
           <div>
-            <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+            <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
               Mô tả ngắn (không bắt buộc)
             </label>
             <input
@@ -178,7 +178,7 @@ export function CreateGroupModal({ onCreated, onClose }: Props) {
               value={description}
               onChange={(e) => setDescription(e.target.value)}
               placeholder="Ví dụ: Quỹ chung đi chơi cuối tuần..."
-              className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+              className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
           </div>
 

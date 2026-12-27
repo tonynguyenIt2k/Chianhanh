@@ -136,8 +136,8 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
   const canDebtorAdd = Boolean(slip?.active && slip?.allowDebtorAdd);
 
   return (
-    <div className="min-h-dvh bg-[#FFF9F5] dark:bg-[#16121C] text-[#2D2235] dark:text-[#F8F3FC] flex flex-col">
-      <header className="sticky top-0 z-20 h-14 bg-[#FFF9F5]/88 dark:bg-[#16121C]/88 backdrop-blur-md border-b border-rose-100/80 dark:border-[#332842] px-4 sm:px-6 flex items-center justify-between">
+    <div className="min-h-dvh bg-[#FFF9F5] dark:bg-[#16121C] text-[#2D2235] dark:text-[#FFF8FB] flex flex-col">
+      <header className="sticky top-0 z-20 h-14 bg-[#FFF9F5]/88 dark:bg-[#16121C]/88 backdrop-blur-md border-b border-rose-100/90 dark:border-[#332842] px-4 sm:px-6 flex items-center justify-between">
         {slip ? (
           <div className="inline-flex items-center gap-2.5 font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
             <CuteBrandMark size="sm" />
@@ -158,7 +158,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
           type="button"
           onClick={toggleTheme}
           aria-label="Đổi chế độ sáng tối"
-          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#7C6A8B] dark:text-[#C5B7D6] hover:bg-rose-50 dark:hover:bg-[#282035]"
+          className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#564664] dark:text-[#C5B7D6] hover:bg-rose-50 dark:hover:bg-[#282035]"
         >
           {theme === 'light' ? <Moon className="w-4.5 h-4.5" /> : <Sun className="w-4.5 h-4.5" />}
         </button>
@@ -173,7 +173,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
               <h2 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
                 Link sổ nợ không tồn tại hoặc đã bị tắt
               </h2>
-              <p className="text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+              <p className="text-xs text-[#564664] dark:text-[#A495B5]">
                 Chủ sổ đã tắt quyền chia sẻ công khai hoặc đường dẫn đã thay đổi.
               </p>
               <button
@@ -197,7 +197,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                     {getAvatarInitials(slip.personName)}
                   </div>
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                    <div className="text-xs font-medium text-[#564664] dark:text-[#A495B5] truncate">
                       Sổ nợ · {slip.ownerName}
                     </div>
                     <h1 className="font-display text-2xl font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
@@ -209,7 +209,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                 {/* Current Balance Highlight */}
                 <div className="rounded-3xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] p-4 flex items-center justify-between gap-3">
                   <div className="min-w-0">
-                    <div className="text-xs font-medium text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                    <div className="text-xs font-medium text-[#564664] dark:text-[#A495B5] truncate">
                       {slip.currentBalance <= 0
                         ? 'Trạng thái'
                         : slip.direction === 'they_owe_me'
@@ -255,7 +255,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                             key={amt}
                             type="button"
                             onClick={() => setAmountRaw(formatShortK(amt))}
-                            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#261F33] border border-amber-200/80 dark:border-[#3B2E4E] hover:bg-amber-50 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#F8F3FC] whitespace-nowrap shrink-0 transition-colors"
+                            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#261F33] border border-amber-200/80 dark:border-[#3B2E4E] hover:bg-amber-50 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap shrink-0 transition-colors"
                           >
                             +{formatShortK(amt)}
                           </button>
@@ -269,7 +269,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                           value={amountRaw}
                           onChange={(e) => setAmountRaw(e.target.value)}
                           placeholder="VD: 25k, 50.000..."
-                          className="flex-1 min-w-0 h-10 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-amber-200/80 dark:border-[#3B2E4E] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          className="flex-1 min-w-0 h-10 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-amber-200/80 dark:border-[#3B2E4E] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-amber-400"
                         />
                         <button
                           type="submit"
@@ -287,7 +287,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                         value={noteRaw}
                         onChange={(e) => setNoteRaw(e.target.value)}
                         placeholder="Ghi chú (VD: Cà phê, ăn trưa...)"
-                        className="w-full h-9 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-amber-200/70 dark:border-[#3B2E4E] text-xs text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        className="w-full h-9 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-amber-200/70 dark:border-[#3B2E4E] text-xs text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-amber-400"
                       />
                     </form>
                   </div>
@@ -303,7 +303,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                       <QrCode className="w-4 h-4 shrink-0" />
                       <span className="truncate">VietQR · {formatVND(slip.currentBalance)}</span>
                     </div>
-                    <div className="mx-auto w-fit p-3.5 bg-white rounded-3xl border border-rose-100 shadow-xs">
+                    <div className="mx-auto w-fit p-3.5 bg-white rounded-3xl border border-rose-100/90 shadow-xs">
                       <QRCodeCanvas value={qrPayload} size={196} level="M" includeMargin={false} />
                     </div>
                     <div className="space-y-0.5 text-xs">
@@ -312,7 +312,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                         <span className="font-mono">{slip.bankAccount}</span>
                       </div>
                       {slip.bankAccountName && (
-                        <div className="text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                        <div className="text-[#564664] dark:text-[#A495B5] truncate">
                           {slip.bankAccountName}
                         </div>
                       )}
@@ -340,15 +340,15 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
 
                 {/* Running Timeline */}
                 <div ref={historySectionRef} className="scroll-mt-20 space-y-2.5">
-                  <div className="text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+                  <div className="text-xs font-semibold text-[#564664] dark:text-[#A495B5] truncate">
                     Lịch sử ({slip.recentEntries.length})
                   </div>
                   {slip.recentEntries.length === 0 ? (
-                    <div className="text-xs text-[#9A89A8] py-4 text-center">
+                    <div className="text-xs text-[#8C7B9B] py-4 text-center">
                       Chưa có dòng ghi chép nào.
                     </div>
                   ) : (
-                    <div className="divide-y divide-rose-100/70 dark:divide-[#332842] rounded-2xl border border-rose-100/90 dark:border-[#332842] overflow-hidden">
+                    <div className="divide-y divide-rose-100/80 dark:divide-[#332842] rounded-2xl border border-rose-100/90 dark:border-[#332842] overflow-hidden">
                       {[...slip.recentEntries].reverse().map((item) => {
                         const isAdd = item.type === 'add';
                         return (
@@ -382,13 +382,13 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                                     {isAdd ? '+' : '-'}
                                     {formatVND(item.amount)}
                                   </span>
-                                  <span className="font-mono text-[#9A89A8] dark:text-[#8E7EA3] whitespace-nowrap truncate">
+                                  <span className="font-mono text-[#8C7B9B] dark:text-[#8E7EA3] whitespace-nowrap truncate">
                                     · {formatFullDate(item.entryDate)}
                                     {item.addedBy === 'debtor' ? ' · Tự ghi' : ''}
                                   </span>
                                 </div>
                                 {item.note && (
-                                  <div className="text-[#7C6A8B] dark:text-[#C5B7D6] truncate">
+                                  <div className="text-[#564664] dark:text-[#C5B7D6] truncate">
                                     {item.note}
                                   </div>
                                 )}
@@ -406,7 +406,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
 
                   {/* Compact Note-style footer */}
                   {slip.recentEntries.length > 0 && (
-                    <div className="rounded-2xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/70 dark:border-[#332842] px-3.5 py-2.5 font-mono text-[11px] text-[#7C6A8B] dark:text-[#A495B5] space-y-0.5">
+                    <div className="rounded-2xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/80 dark:border-[#332842] px-3.5 py-2.5 font-mono text-[11px] text-[#564664] dark:text-[#A495B5] space-y-0.5">
                       {slip.recentEntries.slice(-4).map((e) => (
                         <div key={`mini_${e.id}`} className="truncate">
                           {formatShortDate(e.entryDate)}: {e.type === 'add' ? '+' : '-'}

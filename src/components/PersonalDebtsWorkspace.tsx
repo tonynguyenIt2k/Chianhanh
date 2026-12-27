@@ -407,20 +407,20 @@ export function PersonalDebtsWorkspace({
         {/* Search Bar + Filter Funnel Button */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
-            <Search className="w-4 h-4 text-[#9A89A8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+            <Search className="w-4 h-4 text-[#8C7B9B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
             <input
               type="text"
               value={search}
               onChange={(e) => setSearch(e.target.value)}
               placeholder="Tìm tên người hoặc ghi chú..."
-              className="w-full h-11 pl-10 pr-9 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+              className="w-full h-11 pl-10 pr-9 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
             {search && (
               <button
                 type="button"
                 onClick={() => setSearch('')}
                 aria-label="Xóa tìm kiếm"
-                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#9A89A8] hover:text-[#2D2235] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B]"
+                className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#8C7B9B] hover:text-[#2D2235] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B]"
               >
                 <X className="w-3.5 h-3.5" />
               </button>
@@ -437,7 +437,7 @@ export function PersonalDebtsWorkspace({
               className={`h-11 px-3.5 rounded-2xl border cute-card inline-flex items-center justify-center gap-1.5 text-xs font-semibold transition-all ${
                 filter !== 'open' || filterMenuOpen
                   ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-500/60 text-rose-600 dark:text-rose-300'
-                  : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#7C6A8B] dark:text-[#C5B7D6] hover:text-rose-600 dark:hover:text-rose-300'
+                  : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#C5B7D6] hover:text-rose-600 dark:hover:text-rose-300'
               }`}
             >
               <Filter className="w-4 h-4 shrink-0" />
@@ -448,8 +448,8 @@ export function PersonalDebtsWorkspace({
             </button>
 
             {filterMenuOpen && (
-              <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-xl p-1.5 z-30">
-                <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[#9A89A8] dark:text-[#8E7EA3]">
+              <div className="absolute right-0 mt-2 w-52 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-xl p-1.5 z-30">
+                <div className="px-2.5 py-1.5 text-[11px] font-semibold text-[#8C7B9B] dark:text-[#8E7EA3]">
                   Lọc theo trạng thái
                 </div>
                 {filterOptions.map((opt) => {
@@ -465,7 +465,7 @@ export function PersonalDebtsWorkspace({
                       className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 transition-colors ${
                         active
                           ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
-                          : 'text-[#2D2235] dark:text-[#F8F3FC] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
+                          : 'text-[#2D2235] dark:text-[#FFF8FB] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
                       }`}
                     >
                       <span className="inline-flex items-center gap-2 truncate">
@@ -476,7 +476,7 @@ export function PersonalDebtsWorkspace({
                         )}
                         <span className="truncate">{opt.label}</span>
                       </span>
-                      <span className="text-[11px] font-mono text-[#9A89A8] dark:text-[#8E7EA3] shrink-0">
+                      <span className="text-[11px] font-mono text-[#8C7B9B] dark:text-[#8E7EA3] shrink-0">
                         {opt.count}
                       </span>
                     </button>
@@ -498,7 +498,7 @@ export function PersonalDebtsWorkspace({
                 : 'border-rose-100/90 dark:border-[#332842] hover:border-rose-200 dark:hover:border-[#493A5E]'
             }`}
           >
-            <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+            <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
               Họ nợ mình
             </div>
             <div
@@ -510,7 +510,7 @@ export function PersonalDebtsWorkspace({
             >
               {formatVND(totalTheyOweMe)}
             </div>
-            <div className="text-[11px] text-[#9A89A8] dark:text-[#8E7EA3] mt-0.5 truncate">
+            <div className="text-[11px] text-[#8C7B9B] dark:text-[#8E7EA3] mt-0.5 truncate">
               {countTheyOweMe} người
             </div>
           </button>
@@ -524,7 +524,7 @@ export function PersonalDebtsWorkspace({
                 : 'border-rose-100/90 dark:border-[#332842] hover:border-rose-200 dark:hover:border-[#493A5E]'
             }`}
           >
-            <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+            <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
               Mình nợ họ
             </div>
             <div
@@ -536,7 +536,7 @@ export function PersonalDebtsWorkspace({
             >
               {formatVND(totalIOweThem)}
             </div>
-            <div className="text-[11px] text-[#9A89A8] dark:text-[#8E7EA3] mt-0.5 truncate">
+            <div className="text-[11px] text-[#8C7B9B] dark:text-[#8E7EA3] mt-0.5 truncate">
               {countIOweThem} sổ
             </div>
           </button>
@@ -550,13 +550,13 @@ export function PersonalDebtsWorkspace({
                 : 'border-rose-100/90 dark:border-[#332842] hover:border-rose-200 dark:hover:border-[#493A5E]'
             }`}
           >
-            <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+            <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
               Tổng sổ
             </div>
             <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] mt-0.5">
               {ledgers.length}
             </div>
-            <div className="text-[11px] text-[#9A89A8] dark:text-[#8E7EA3] mt-0.5 truncate">
+            <div className="text-[11px] text-[#8C7B9B] dark:text-[#8E7EA3] mt-0.5 truncate">
               {countOpen} đang mở
             </div>
           </button>
@@ -570,13 +570,13 @@ export function PersonalDebtsWorkspace({
                 : 'border-rose-100/90 dark:border-[#332842] hover:border-rose-200 dark:hover:border-[#493A5E]'
             }`}
           >
-            <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+            <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
               Tất toán
             </div>
             <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-teal-600 dark:text-teal-400 mt-0.5">
               {countSettled}
             </div>
-            <div className="text-[11px] text-[#9A89A8] dark:text-[#8E7EA3] mt-0.5 truncate">
+            <div className="text-[11px] text-[#8C7B9B] dark:text-[#8E7EA3] mt-0.5 truncate">
               Đã xong
             </div>
           </button>
@@ -613,7 +613,7 @@ export function PersonalDebtsWorkspace({
             {loadingLedgers ? (
               <ListLoadingSkeleton variant="personal" count={4} />
             ) : filteredLedgers.length === 0 ? (
-              <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-6 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+              <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-6 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                 Không có sổ nào phù hợp.
               </div>
             ) : (
@@ -674,11 +674,11 @@ export function PersonalDebtsWorkspace({
                               <span className="font-display text-sm font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                                 {item.personName}
                               </span>
-                              <span className="text-[11px] font-medium text-[#9A89A8] dark:text-[#8E7EA3] whitespace-nowrap shrink-0">
+                              <span className="text-[11px] font-medium text-[#8C7B9B] dark:text-[#8E7EA3] whitespace-nowrap shrink-0">
                                 · {isTheyOwe ? 'Nợ mình' : 'Mình nợ'}
                               </span>
                             </div>
-                            <div className="text-xs font-mono text-[#7C6A8B] dark:text-[#A495B5] truncate mt-0.5">
+                            <div className="text-xs font-mono text-[#564664] dark:text-[#A495B5] truncate mt-0.5">
                               {item.lastEntrySummary || 'Chưa có ghi chép'}
                             </div>
                           </div>
@@ -697,7 +697,7 @@ export function PersonalDebtsWorkspace({
                             {isSettled ? '0 ₫' : formatVND(item.currentBalance)}
                           </div>
                           {!isSettled && (
-                            <div className="text-[11px] font-mono text-[#9A89A8] whitespace-nowrap">
+                            <div className="text-[11px] font-mono text-[#8C7B9B] whitespace-nowrap">
                               {item.entryCount} dòng
                             </div>
                           )}
@@ -718,13 +718,13 @@ export function PersonalDebtsWorkspace({
             }`}
           >
             {!activeLedger ? (
-              <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-10 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+              <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-10 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                 Chọn một người ở danh sách bên trái để xem chi tiết sổ nợ và ghi thêm / trừ nợ.
               </div>
             ) : (
               <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                 {/* Notebook Header */}
-                <div className="p-4 sm:p-5 border-b border-rose-100/80 dark:border-[#332842] space-y-3">
+                <div className="p-4 sm:p-5 border-b border-rose-100/90 dark:border-[#332842] space-y-3">
                   <div className="flex items-start justify-between gap-3">
                     <div className="flex items-center gap-3 min-w-0">
                       <div
@@ -740,7 +740,7 @@ export function PersonalDebtsWorkspace({
                           <h3 className="font-display text-lg font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                             {activeLedger.personName}
                           </h3>
-                          <span className="text-xs font-medium text-[#7C6A8B] dark:text-[#A495B5]">
+                          <span className="text-xs font-medium text-[#564664] dark:text-[#A495B5]">
                             ·{' '}
                             {activeLedger.direction === 'they_owe_me'
                               ? 'Họ đang nợ mình'
@@ -748,7 +748,7 @@ export function PersonalDebtsWorkspace({
                           </span>
                         </div>
                         {activeLedger.note && (
-                          <p className="text-xs text-[#7C6A8B] dark:text-[#A495B5] mt-0.5">
+                          <p className="text-xs text-[#564664] dark:text-[#A495B5] mt-0.5">
                             {activeLedger.note}
                           </p>
                         )}
@@ -765,7 +765,7 @@ export function PersonalDebtsWorkspace({
                           setEditingMeta((v) => !v);
                         }}
                         aria-label="Sửa tên hoặc ghi chú"
-                        className="h-9 w-9 rounded-xl text-[#7C6A8B] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B] flex items-center justify-center transition-colors"
+                        className="h-9 w-9 rounded-xl text-[#564664] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B] flex items-center justify-center transition-colors"
                       >
                         <Pencil className="w-4 h-4" />
                       </button>
@@ -773,7 +773,7 @@ export function PersonalDebtsWorkspace({
                         type="button"
                         onClick={() => handleDeleteLedger()}
                         aria-label="Xóa sổ nợ"
-                        className="h-9 w-9 rounded-xl text-[#9A89A8] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
+                        className="h-9 w-9 rounded-xl text-[#8C7B9B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
                       >
                         <Trash2 className="w-4 h-4" />
                       </button>
@@ -784,7 +784,7 @@ export function PersonalDebtsWorkspace({
                   {editingMeta && (
                     <form
                       onSubmit={handleSaveMeta}
-                      className="rounded-2xl bg-[#FFF9F5] dark:bg-[#191322] border border-rose-100 dark:border-[#332842] p-3 space-y-2.5"
+                      className="rounded-2xl bg-[#FFF9F5] dark:bg-[#191322] border border-rose-100/90 dark:border-[#332842] p-3 space-y-2.5"
                     >
                       <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                         <input
@@ -793,12 +793,12 @@ export function PersonalDebtsWorkspace({
                           value={editName}
                           onChange={(e) => setEditName(e.target.value)}
                           placeholder="Tên người"
-                          className="h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                          className="h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                         />
                         <select
                           value={editDirection}
                           onChange={(e) => setEditDirection(e.target.value as PersonalDebtDirection)}
-                          className="h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                          className="h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                         >
                           <option value="they_owe_me">Họ nợ mình</option>
                           <option value="i_owe_them">Mình nợ họ</option>
@@ -809,13 +809,13 @@ export function PersonalDebtsWorkspace({
                         value={editNote}
                         onChange={(e) => setEditNote(e.target.value)}
                         placeholder="Ghi chú chung (tùy chọn)"
-                        className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                        className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                       />
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
                           onClick={() => setEditingMeta(false)}
-                          className="h-8 px-3 rounded-xl text-xs text-[#7C6A8B] hover:text-[#2D2235] dark:hover:text-[#FFF8FB]"
+                          className="h-8 px-3 rounded-xl text-xs text-[#564664] hover:text-[#2D2235] dark:hover:text-[#FFF8FB]"
                         >
                           Hủy
                         </button>
@@ -832,7 +832,7 @@ export function PersonalDebtsWorkspace({
                   {/* Big Current Running Balance + Share Bar */}
                   <div className="flex flex-col sm:flex-row sm:items-end justify-between gap-3 pt-1">
                     <div>
-                      <div className="text-xs font-medium text-[#7C6A8B] dark:text-[#A495B5]">
+                      <div className="text-xs font-medium text-[#564664] dark:text-[#A495B5]">
                         {displayBalance <= 0
                           ? 'Đã thanh toán hết'
                           : activeLedger.direction === 'they_owe_me'
@@ -852,7 +852,7 @@ export function PersonalDebtsWorkspace({
                           {formatVND(displayBalance)}
                         </span>
                         {displayBalance > 0 && (
-                          <span className="text-sm font-mono font-semibold text-[#9A89A8] dark:text-[#8E7EA3]">
+                          <span className="text-sm font-mono font-semibold text-[#8C7B9B] dark:text-[#8E7EA3]">
                             ({formatShortK(displayBalance)})
                           </span>
                         )}
@@ -888,7 +888,7 @@ export function PersonalDebtsWorkspace({
                 {/* QUICK ONE-TAP +/- ENTRY COMPOSER (Like MIUI Notes, but automatic!) */}
                 <form
                   onSubmit={handleAddEntry}
-                  className="p-4 sm:p-5 bg-[#FFF7F3] dark:bg-[#191423] border-b border-rose-100/80 dark:border-[#332842] space-y-3"
+                  className="p-4 sm:p-5 bg-[#FFF7F3] dark:bg-[#191423] border-b border-rose-100/90 dark:border-[#332842] space-y-3"
                 >
                   <div className="flex items-center justify-between gap-2 flex-wrap">
                     {/* Mobile active-mode indicator (mode switching lives on the FloatingDock) */}
@@ -908,14 +908,14 @@ export function PersonalDebtsWorkspace({
                     </div>
 
                     {/* Desktop +/- mode toggle */}
-                    <div className="hidden lg:grid grid-cols-2 gap-1 p-1 rounded-2xl bg-rose-100/60 dark:bg-[#231B2F] border border-rose-100 dark:border-[#332842]">
+                    <div className="hidden lg:grid grid-cols-2 gap-1 p-1 rounded-2xl bg-rose-100/60 dark:bg-[#231B2F] border border-rose-100/90 dark:border-[#332842]">
                       <button
                         type="button"
                         onClick={() => setEntryType('add')}
                         className={`h-9 px-3 rounded-xl text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
                           entryType === 'add'
                             ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs'
-                            : 'text-[#7C6A8B] dark:text-[#A495B5] hover:text-[#2D2235] dark:hover:text-[#FFF8FB]'
+                            : 'text-[#564664] dark:text-[#A495B5] hover:text-[#2D2235] dark:hover:text-[#FFF8FB]'
                         }`}
                       >
                         <Plus className="w-3.5 h-3.5" />
@@ -927,7 +927,7 @@ export function PersonalDebtsWorkspace({
                         className={`h-9 px-3 rounded-xl text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 transition-all whitespace-nowrap ${
                           entryType === 'subtract'
                             ? 'bg-gradient-to-r from-teal-500 to-emerald-500 text-white shadow-xs'
-                            : 'text-[#7C6A8B] dark:text-[#A495B5] hover:text-[#2D2235] dark:hover:text-[#FFF8FB]'
+                            : 'text-[#564664] dark:text-[#A495B5] hover:text-[#2D2235] dark:hover:text-[#FFF8FB]'
                         }`}
                       >
                         <Minus className="w-3.5 h-3.5" />
@@ -936,13 +936,13 @@ export function PersonalDebtsWorkspace({
                     </div>
 
                     <div className="flex items-center gap-1.5">
-                      <Calendar className="w-3.5 h-3.5 text-[#9A89A8] shrink-0" />
+                      <Calendar className="w-3.5 h-3.5 text-[#8C7B9B] shrink-0" />
                       <input
                         type="date"
                         required
                         value={entryDate}
                         onChange={(e) => setEntryDate(e.target.value)}
-                        className="h-9 px-2.5 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                        className="h-9 px-2.5 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
                       />
                     </div>
                   </div>
@@ -961,7 +961,7 @@ export function PersonalDebtsWorkspace({
                             ? 'VD: 15k hoặc 15000'
                             : 'VD: 50k hoặc 50 - 5 - 55'
                         }
-                        className="w-full h-11 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                        className="w-full h-11 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                       />
                     </div>
                     <div className="sm:col-span-6">
@@ -975,7 +975,7 @@ export function PersonalDebtsWorkspace({
                             ? 'Lý do (VD: bánh mỳ, cà phê...)'
                             : 'Ghi chú (VD: chuyển khoản, tiền mặt...)'
                         }
-                        className="w-full h-11 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                        className="w-full h-11 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                       />
                     </div>
                   </div>
@@ -987,7 +987,7 @@ export function PersonalDebtsWorkspace({
                         key={val}
                         type="button"
                         onClick={() => appendChipAmount(val)}
-                        className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#261F33] border border-rose-100 dark:border-[#3B2E4E] hover:bg-rose-50 dark:hover:bg-[#322742] hover:border-rose-200 text-xs font-mono font-semibold text-[#2D2235] dark:text-[#F8F3FC] whitespace-nowrap shrink-0 transition-colors"
+                        className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#261F33] border border-rose-100/90 dark:border-[#3B2E4E] hover:bg-rose-50 dark:hover:bg-[#322742] hover:border-rose-200 text-xs font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap shrink-0 transition-colors"
                       >
                         {entryType === 'add' ? '+' : '-'}
                         {val / 1000}k
@@ -1006,7 +1006,7 @@ export function PersonalDebtsWorkspace({
                       <button
                         type="button"
                         onClick={() => setAmountInput('')}
-                        className="h-8 px-2 text-xs text-[#9A89A8] hover:text-[#2D2235] dark:hover:text-[#FFF8FB] shrink-0"
+                        className="h-8 px-2 text-xs text-[#8C7B9B] hover:text-[#2D2235] dark:hover:text-[#FFF8FB] shrink-0"
                       >
                         Xóa
                       </button>
@@ -1015,10 +1015,10 @@ export function PersonalDebtsWorkspace({
 
                   {/* Live Math Equation Preview + Submit */}
                   <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 pt-0.5">
-                    <div className="text-xs font-mono text-[#7C6A8B] dark:text-[#C5B7D6] min-w-0">
+                    <div className="text-xs font-mono text-[#564664] dark:text-[#C5B7D6] min-w-0">
                       {parsedInput.items.length > 0 ? (
                         <span className="inline-flex items-center flex-wrap gap-1">
-                          <span className="text-[#9A89A8]">{formatShortK(displayBalance)}</span>
+                          <span className="text-[#8C7B9B]">{formatShortK(displayBalance)}</span>
                           {parsedInput.items.map((v, i) => (
                             <span
                               key={i}
@@ -1035,13 +1035,13 @@ export function PersonalDebtsWorkspace({
                             = {formatShortK(previewNextBalance)}
                           </span>
                           {parsedInput.items.length > 1 && (
-                            <span className="text-[11px] font-sans text-[#9A89A8]">
+                            <span className="text-[11px] font-sans text-[#8C7B9B]">
                               ({parsedInput.items.length} khoản)
                             </span>
                           )}
                         </span>
                       ) : (
-                        <span className="font-sans text-[#9A89A8] dark:text-[#8E7EA3] truncate block">
+                        <span className="font-sans text-[#8C7B9B] dark:text-[#8E7EA3] truncate block">
                           VD: <span className="font-mono">50 - 5 - 55</span> hoặc <span className="font-mono">15k</span>
                         </span>
                       )}
@@ -1071,17 +1071,17 @@ export function PersonalDebtsWorkspace({
 
                 {/* View Mode Switcher (Structured Ledger vs Note Mode) */}
                 <div className="px-4 sm:px-5 pt-3.5 pb-2 flex items-center justify-between gap-2">
-                  <span className="text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5]">
+                  <span className="text-xs font-semibold text-[#564664] dark:text-[#A495B5]">
                     Lịch sử ghi chép ({entries.length})
                   </span>
-                  <div className="inline-flex rounded-xl bg-rose-50/80 dark:bg-[#191423] p-0.5 border border-rose-100/70 dark:border-[#332842]">
+                  <div className="inline-flex rounded-xl bg-rose-50/80 dark:bg-[#191423] p-0.5 border border-rose-100/80 dark:border-[#332842]">
                     <button
                       type="button"
                       onClick={() => setViewStyle('ledger')}
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
                         viewStyle === 'ledger'
                           ? 'bg-white dark:bg-[#2D243B] text-rose-600 dark:text-rose-300 shadow-xs'
-                          : 'text-[#7C6A8B] dark:text-[#A495B5]'
+                          : 'text-[#564664] dark:text-[#A495B5]'
                       }`}
                     >
                       Bảng chi tiết
@@ -1092,7 +1092,7 @@ export function PersonalDebtsWorkspace({
                       className={`px-2.5 py-1 rounded-lg text-[11px] font-semibold transition-colors ${
                         viewStyle === 'note'
                           ? 'bg-white dark:bg-[#2D243B] text-rose-600 dark:text-rose-300 shadow-xs'
-                          : 'text-[#7C6A8B] dark:text-[#A495B5]'
+                          : 'text-[#564664] dark:text-[#A495B5]'
                       }`}
                     >
                       Dạng ghi chú
@@ -1105,12 +1105,12 @@ export function PersonalDebtsWorkspace({
                   {loadingEntries ? (
                     <ListLoadingSkeleton variant="entries" count={4} />
                   ) : entries.length === 0 ? (
-                    <div className="py-8 text-center text-xs text-[#9A89A8] dark:text-[#8E7EA3]">
+                    <div className="py-8 text-center text-xs text-[#8C7B9B] dark:text-[#8E7EA3]">
                       Chưa có dòng ghi chép nào. Nhập số tiền ở khung phía trên để bắt đầu.
                     </div>
                   ) : viewStyle === 'note' ? (
                     /* Cozy Plum Note-Style View (Inspired directly by user's MIUI Notes workflow!) */
-                    <div className="rounded-3xl bg-[#20182B] text-[#F8F3FC] p-4 sm:p-5 font-mono text-sm leading-relaxed space-y-1.5 border border-[#3B2E4E]">
+                    <div className="rounded-3xl bg-[#20182B] text-[#FFF8FB] p-4 sm:p-5 font-mono text-sm leading-relaxed space-y-1.5 border border-[#3B2E4E]">
                       <div className="font-display text-base font-extrabold text-rose-200 pb-1">
                         {activeLedger.personName}
                       </div>
@@ -1161,7 +1161,7 @@ export function PersonalDebtsWorkspace({
                     </div>
                   ) : (
                     /* Structured Running-Balance Ledger (Swipe left to delete) */
-                    <div className="divide-y divide-rose-100/70 dark:divide-[#332842] rounded-2xl border border-rose-100/90 dark:border-[#332842] overflow-hidden">
+                    <div className="divide-y divide-rose-100/80 dark:divide-[#332842] rounded-2xl border border-rose-100/90 dark:border-[#332842] overflow-hidden">
                       {[...entries].reverse().map((item) => {
                         const isAdd = item.type === 'add';
                         return (
@@ -1208,13 +1208,13 @@ export function PersonalDebtsWorkspace({
                                       {isAdd ? '+' : '-'}
                                       {formatVND(item.amount)}
                                     </span>
-                                    <span className="text-[11px] font-mono text-[#9A89A8] whitespace-nowrap truncate">
+                                    <span className="text-[11px] font-mono text-[#8C7B9B] whitespace-nowrap truncate">
                                       · {formatShortDate(item.entryDate)}
                                       {item.addedBy === 'debtor' ? ' · Tự ghi' : ''}
                                     </span>
                                   </div>
                                   {item.note && (
-                                    <div className="text-xs text-[#7C6A8B] dark:text-[#C5B7D6] truncate mt-0.5">
+                                    <div className="text-xs text-[#564664] dark:text-[#C5B7D6] truncate mt-0.5">
                                       {item.note}
                                     </div>
                                   )}
@@ -1222,7 +1222,7 @@ export function PersonalDebtsWorkspace({
                               </div>
 
                               <div className="text-right shrink-0">
-                                <div className="text-[10px] text-[#9A89A8] whitespace-nowrap">Còn</div>
+                                <div className="text-[10px] text-[#8C7B9B] whitespace-nowrap">Còn</div>
                                 <div className="text-xs font-mono font-bold tabular-nums text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap">
                                   {formatShortK(item.balanceAfter)}
                                 </div>
@@ -1248,14 +1248,14 @@ export function PersonalDebtsWorkspace({
           aria-modal="true"
           aria-label="Tạo sổ ghi nợ cá nhân mới"
         >
-          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-2xl overflow-hidden">
+          <div className="w-full sm:max-w-md rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-2xl overflow-hidden">
             <div className="sm:hidden w-10 h-1.5 bg-rose-200 dark:bg-[#3B2E4E] rounded-full mx-auto mt-3" />
-            <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/80 dark:border-[#332842]">
+            <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/90 dark:border-[#332842]">
               <div>
                 <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB]">
                   Mở sổ nợ cá nhân mới
                 </h3>
-                <p className="text-xs text-[#7C6A8B] dark:text-[#A495B5] mt-0.5">
+                <p className="text-xs text-[#564664] dark:text-[#A495B5] mt-0.5">
                   Theo dõi riêng mọi khoản vay / mượn của một người
                 </p>
               </div>
@@ -1263,7 +1263,7 @@ export function PersonalDebtsWorkspace({
                 type="button"
                 onClick={() => setShowNewModal(false)}
                 aria-label="Đóng"
-                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#7C6A8B] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B]"
+                className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#564664] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B]"
               >
                 <X className="w-5 h-5" />
               </button>
@@ -1271,7 +1271,7 @@ export function PersonalDebtsWorkspace({
 
             <form onSubmit={handleCreateLedger} className="p-5 space-y-4">
               <div>
-                <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+                <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
                   Tên người (VD: Lan Anh, Minh...)
                 </label>
                 <input
@@ -1282,12 +1282,12 @@ export function PersonalDebtsWorkspace({
                   value={newPersonName}
                   onChange={(e) => setNewPersonName(e.target.value)}
                   placeholder="Nhập tên người..."
-                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                 />
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+                <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
                   Chiều công nợ
                 </label>
                 <div className="grid grid-cols-2 gap-2">
@@ -1297,7 +1297,7 @@ export function PersonalDebtsWorkspace({
                     className={`h-11 rounded-2xl border text-xs font-display font-bold transition-colors ${
                       newDirection === 'they_owe_me'
                         ? 'border-amber-400 bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-300'
-                        : 'border-rose-100 dark:border-[#332842] text-[#7C6A8B] dark:text-[#A495B5]'
+                        : 'border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#A495B5]'
                     }`}
                   >
                     Họ nợ mình
@@ -1308,7 +1308,7 @@ export function PersonalDebtsWorkspace({
                     className={`h-11 rounded-2xl border text-xs font-display font-bold transition-colors ${
                       newDirection === 'i_owe_them'
                         ? 'border-rose-400 bg-rose-50 dark:bg-rose-950/40 text-rose-600 dark:text-rose-300'
-                        : 'border-rose-100 dark:border-[#332842] text-[#7C6A8B] dark:text-[#A495B5]'
+                        : 'border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#A495B5]'
                     }`}
                   >
                     Mình nợ họ
@@ -1318,7 +1318,7 @@ export function PersonalDebtsWorkspace({
 
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                 <div>
-                  <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
                     Số nợ ban đầu (VD: 292k)
                   </label>
                   <input
@@ -1326,7 +1326,7 @@ export function PersonalDebtsWorkspace({
                     value={newInitialRaw}
                     onChange={(e) => setNewInitialRaw(e.target.value)}
                     placeholder="292k hoặc để trống"
-                    className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                    className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                   />
                   {parsedNewInitial.total > 0 && (
                     <div className="text-[11px] font-mono text-teal-600 dark:text-teal-400 mt-1">
@@ -1336,7 +1336,7 @@ export function PersonalDebtsWorkspace({
                 </div>
 
                 <div>
-                  <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+                  <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
                     Ngày ghi
                   </label>
                   <input
@@ -1344,13 +1344,13 @@ export function PersonalDebtsWorkspace({
                     required
                     value={newEntryDate}
                     onChange={(e) => setNewEntryDate(e.target.value)}
-                    className="w-full h-11 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                    className="w-full h-11 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
                   />
                 </div>
               </div>
 
               <div>
-                <label className="block text-xs font-semibold text-[#7C6A8B] dark:text-[#A495B5] mb-1.5">
+                <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
                   Ghi chú ban đầu (tùy chọn)
                 </label>
                 <input
@@ -1359,7 +1359,7 @@ export function PersonalDebtsWorkspace({
                   value={newNote}
                   onChange={(e) => setNewNote(e.target.value)}
                   placeholder="VD: Tiền ứng hôm đi chơi, tiền cơm..."
-                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
                 />
               </div>
 

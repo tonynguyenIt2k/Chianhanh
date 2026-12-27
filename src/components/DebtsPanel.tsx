@@ -170,20 +170,20 @@ export function DebtsPanel({
       {/* Top Search + Filter Funnel + Copy Button */}
       <div className="flex items-center gap-2">
         <div className="relative flex-1 min-w-0">
-          <Search className="w-4 h-4 text-[#9A89A8] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
+          <Search className="w-4 h-4 text-[#8C7B9B] absolute left-3.5 top-1/2 -translate-y-1/2 pointer-events-none" />
           <input
             type="text"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             placeholder="Tìm thành viên..."
-            className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#9A89A8] focus:outline-none focus:ring-2 focus:ring-rose-400"
+            className="w-full h-11 pl-10 pr-8 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
           />
           {search && (
             <button
               type="button"
               onClick={() => setSearch('')}
               aria-label="Xóa tìm kiếm"
-              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#9A89A8]"
+              className="absolute right-2.5 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full flex items-center justify-center text-[#8C7B9B]"
             >
               <X className="w-3.5 h-3.5" />
             </button>
@@ -199,7 +199,7 @@ export function DebtsPanel({
             className={`h-11 px-3 rounded-2xl border cute-card inline-flex items-center justify-center gap-1.5 text-xs font-semibold whitespace-nowrap transition-all ${
               filter !== 'all' || filterOpen
                 ? 'bg-rose-50 dark:bg-rose-950/50 border-rose-300 dark:border-rose-500/60 text-rose-600 dark:text-rose-300'
-                : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#7C6A8B] dark:text-[#C5B7D6]'
+                : 'bg-white dark:bg-[#201A29] border-rose-100/90 dark:border-[#332842] text-[#564664] dark:text-[#C5B7D6]'
             }`}
           >
             <Filter className="w-4 h-4 shrink-0" />
@@ -207,7 +207,7 @@ export function DebtsPanel({
           </button>
 
           {filterOpen && (
-            <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-xl p-1.5 z-30">
+            <div className="absolute right-0 mt-2 w-48 rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-xl p-1.5 z-30">
               {filterOptions.map((opt) => {
                 const active = filter === opt.key;
                 return (
@@ -221,7 +221,7 @@ export function DebtsPanel({
                     className={`w-full px-2.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-between gap-2 whitespace-nowrap ${
                       active
                         ? 'bg-rose-50 dark:bg-rose-950/50 text-rose-600 dark:text-rose-300'
-                        : 'text-[#2D2235] dark:text-[#F8F3FC] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
+                        : 'text-[#2D2235] dark:text-[#FFF8FB] hover:bg-[#FFF9F5] dark:hover:bg-[#282035]'
                     }`}
                   >
                     <span className="inline-flex items-center gap-2 truncate">
@@ -232,7 +232,7 @@ export function DebtsPanel({
                       )}
                       <span className="truncate">{opt.label}</span>
                     </span>
-                    <span className="text-[11px] font-mono text-[#9A89A8] shrink-0">
+                    <span className="text-[11px] font-mono text-[#8C7B9B] shrink-0">
                       {opt.count}
                     </span>
                   </button>
@@ -246,7 +246,7 @@ export function DebtsPanel({
           type="button"
           onClick={handleCopySummary}
           aria-label="Sao chép tổng kết"
-          className="h-11 px-3.5 rounded-2xl border border-rose-100/90 dark:border-[#332842] bg-white dark:bg-[#201A29] hover:bg-rose-50 dark:hover:bg-[#2C233A] cute-card text-[#2D2235] dark:text-[#FFF8FB] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
+          className="h-11 px-3.5 rounded-2xl border border-rose-100/90 dark:border-[#332842] bg-white dark:bg-[#201A29] hover:bg-rose-50 dark:hover:bg-[#332842] cute-card text-[#2D2235] dark:text-[#FFF8FB] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap shrink-0"
         >
           {copiedSummary ? (
             <Check className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
@@ -260,43 +260,43 @@ export function DebtsPanel({
       {/* Compact 2x2 Summary KPI Strip */}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5">
         <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-3.5">
-          <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+          <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
             Tổng chi
           </div>
           <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] mt-0.5 truncate">
             {formatVND(totalExpenseAmount)}
           </div>
-          <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+          <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
             {expenses.length} khoản
           </div>
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-3.5">
-          <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+          <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
             Mỗi người
           </div>
           <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-[#2D2235] dark:text-[#FFF8FB] mt-0.5 truncate">
             {formatVND(perPersonAverage)}
           </div>
-          <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+          <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
             {balances.length} thành viên
           </div>
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-3.5">
-          <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+          <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
             Được hoàn
           </div>
           <div className="text-base sm:text-xl font-bold font-mono tabular-nums text-teal-600 dark:text-teal-400 mt-0.5 truncate">
             {formatVND(totalToReimburse)}
           </div>
-          <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+          <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
             {creditors.length} người thừa
           </div>
         </div>
 
         <div className="rounded-2xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-3 sm:p-3.5">
-          <div className="text-[11px] font-semibold text-[#7C6A8B] dark:text-[#A495B5] truncate">
+          <div className="text-[11px] font-semibold text-[#564664] dark:text-[#A495B5] truncate">
             Đóng thêm
           </div>
           <div
@@ -308,7 +308,7 @@ export function DebtsPanel({
           >
             {formatVND(totalToPayMore)}
           </div>
-          <div className="text-[11px] text-[#9A89A8] mt-0.5 truncate">
+          <div className="text-[11px] text-[#8C7B9B] mt-0.5 truncate">
             {debtors.length > 0 ? `${debtors.length} người thiếu` : 'Cân bằng'}
           </div>
         </div>
@@ -344,7 +344,7 @@ export function DebtsPanel({
                 <span className="truncate">Hoàn tiền ({splitTransfers.length})</span>
               </h3>
               {splitTransfers.length > 0 && (
-                <span className="text-[11px] text-[#9A89A8] whitespace-nowrap shrink-0">
+                <span className="text-[11px] text-[#8C7B9B] whitespace-nowrap shrink-0">
                   Kéo trái để thao tác
                 </span>
               )}
@@ -358,7 +358,7 @@ export function DebtsPanel({
                 </span>
               </div>
             ) : (
-              <div className="divide-y divide-rose-100/70 dark:divide-[#2E243B] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
+              <div className="divide-y divide-rose-100/80 dark:divide-[#2A2236] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card overflow-hidden">
                 {splitTransfers.map((tr) => {
                   const key = `${tr.fromMemberId}_${tr.toMemberId}`;
                   const actions: SwipeAction[] = [
@@ -396,7 +396,7 @@ export function DebtsPanel({
                           <span className="text-sm font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                             {tr.fromMemberName}
                           </span>
-                          <ArrowRight className="w-3.5 h-3.5 text-[#9A89A8] shrink-0" />
+                          <ArrowRight className="w-3.5 h-3.5 text-[#8C7B9B] shrink-0" />
                           <span className="text-sm font-display font-bold text-teal-700 dark:text-teal-300 truncate">
                             {tr.toMemberName}
                           </span>
@@ -419,7 +419,7 @@ export function DebtsPanel({
             </h3>
 
             {filteredBalances.length === 0 ? (
-              <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+              <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] cute-card p-5 text-center text-xs text-[#564664] dark:text-[#A495B5]">
                 Không có kết quả.
               </div>
             ) : (
@@ -475,7 +475,7 @@ export function DebtsPanel({
                                 ? 'text-teal-600 dark:text-teal-400'
                                 : isOwe
                                 ? 'text-rose-500 dark:text-rose-400'
-                                : 'text-[#9A89A8]'
+                                : 'text-[#8C7B9B]'
                             }`}
                           >
                             {isRefund ? 'Được hoàn' : isOwe ? 'Đóng thêm' : 'Cân bằng'}
@@ -483,7 +483,7 @@ export function DebtsPanel({
                         </div>
                       </div>
 
-                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-rose-100/70 dark:border-[#2E243B]">
+                      <div className="grid grid-cols-3 gap-1.5 pt-2 border-t border-rose-100/80 dark:border-[#2A2236]">
                         <div className="rounded-xl bg-[#FFF9F5] dark:bg-[#191423] px-2.5 py-1.5 min-w-0">
                           <div className="text-[10px] text-[#8C7B9B] truncate">Đã chi</div>
                           <div className="text-xs font-mono font-bold tabular-nums text-[#2D2235] dark:text-[#FFF8FB] truncate">

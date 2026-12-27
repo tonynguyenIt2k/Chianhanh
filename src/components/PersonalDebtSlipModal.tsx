@@ -335,10 +335,10 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
       aria-modal="true"
       aria-label="Phiếu sổ nợ cá nhân & VietQR"
     >
-      <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100 dark:border-[#332842] shadow-2xl overflow-hidden">
+      <div className="w-full sm:max-w-lg max-h-[92dvh] flex flex-col rounded-t-3xl sm:rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-2xl overflow-hidden">
         <div className="sm:hidden w-10 h-1.5 bg-rose-200 dark:bg-[#3B2E4E] rounded-full mx-auto mt-3 shrink-0" />
 
-        <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/80 dark:border-[#332842] shrink-0">
+        <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/90 dark:border-[#332842] shrink-0">
           <div className="min-w-0 pr-2">
             <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
               Phiếu báo nợ · {ledger.personName}
@@ -348,7 +348,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
             type="button"
             onClick={onClose}
             aria-label="Đóng"
-            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#7C6A8B] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B] transition-colors shrink-0"
+            className="min-h-[44px] min-w-[44px] flex items-center justify-center rounded-2xl text-[#564664] hover:text-[#2D2235] dark:text-[#A495B5] dark:hover:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#2D243B] transition-colors shrink-0"
           >
             <X className="w-5 h-5" />
           </button>
@@ -359,7 +359,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
           <div className="rounded-3xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] p-4 space-y-3">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <div className="text-xs font-medium text-[#7C6A8B] dark:text-[#A495B5]">
+                <div className="text-xs font-medium text-[#564664] dark:text-[#A495B5]">
                   {isSettled
                     ? 'Trạng thái'
                     : isTheyOweMe
@@ -387,14 +387,14 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
             </div>
 
             {entries.length > 0 && (
-              <div className="pt-2.5 border-t border-rose-100 dark:border-[#332842] space-y-1.5 font-mono text-xs max-h-40 overflow-y-auto">
+              <div className="pt-2.5 border-t border-rose-100/90 dark:border-[#332842] space-y-1.5 font-mono text-xs max-h-40 overflow-y-auto">
                 {entries.slice(-10).map((item, idx) => {
                   const isFirstInit = idx === 0 && entries.length <= 10 && item.type === 'add';
                   const sign = isFirstInit ? '' : item.type === 'add' ? '+' : '-';
                   return (
                     <div key={item.id} className="flex items-center justify-between gap-2">
-                      <span className="text-[#7C6A8B] dark:text-[#C5B7D6] truncate">
-                        <span className="text-[#9A89A8] dark:text-[#8E7EA3]">{formatShortDate(item.entryDate)}:</span>{' '}
+                      <span className="text-[#564664] dark:text-[#C5B7D6] truncate">
+                        <span className="text-[#8C7B9B] dark:text-[#8E7EA3]">{formatShortDate(item.entryDate)}:</span>{' '}
                         <span
                           className={
                             item.type === 'subtract'
@@ -406,7 +406,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                           {formatShortK(item.amount)}
                         </span>
                         {item.note ? (
-                          <span className="text-[#9A89A8] dark:text-[#8E7EA3]"> ({item.note})</span>
+                          <span className="text-[#8C7B9B] dark:text-[#8E7EA3]"> ({item.note})</span>
                         ) : null}
                       </span>
                       <span className="font-semibold text-[#2D2235] dark:text-[#FFF8FB] shrink-0 tabular-nums">
@@ -442,7 +442,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                   <select
                     value={bankCode}
                     onChange={(e) => setBankCode(e.target.value)}
-                    className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                    className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
                   >
                     {VIETNAM_BANKS.map((b) => (
                       <option key={b.code} value={b.code}>
@@ -456,14 +456,14 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                     value={bankAccount}
                     onChange={(e) => setBankAccount(e.target.value)}
                     placeholder="Số tài khoản ngân hàng"
-                    className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
+                    className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
                   />
                   <input
                     type="text"
                     value={bankAccountName}
                     onChange={(e) => setBankAccountName(e.target.value)}
                     placeholder="Tên chủ tài khoản (không dấu)"
-                    className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-xs uppercase text-[#2D2235] dark:text-[#FFF8FB]"
+                    className="w-full h-10 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs uppercase text-[#2D2235] dark:text-[#FFF8FB]"
                   />
                   <button
                     type="submit"
@@ -477,7 +477,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                 <div className="flex flex-col items-center gap-3 pt-1">
                   <div
                     ref={qrWrapperRef}
-                    className="p-3.5 bg-white rounded-3xl border border-rose-100 shadow-xs"
+                    className="p-3.5 bg-white rounded-3xl border border-rose-100/90 shadow-xs"
                   >
                     <QRCodeCanvas value={qrPayload} size={184} level="M" includeMargin={false} />
                   </div>
@@ -487,15 +487,15 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                       <span className="font-mono">{activeBankAccount}</span>
                     </div>
                     {activeBankName && (
-                      <div className="text-[11px] text-[#7C6A8B] dark:text-[#A495B5]">
+                      <div className="text-[11px] text-[#564664] dark:text-[#A495B5]">
                         {activeBankName}
                       </div>
                     )}
-                    <div className="text-[11px] font-mono text-[#9A89A8]">ND: {memoText}</div>
+                    <div className="text-[11px] font-mono text-[#8C7B9B]">ND: {memoText}</div>
                   </div>
                 </div>
               ) : (
-                <p className="text-xs text-[#7C6A8B] dark:text-[#A495B5]">
+                <p className="text-xs text-[#564664] dark:text-[#A495B5]">
                   Thêm số tài khoản ngân hàng để tự động nhúng mã VietQR vào phiếu báo nợ này.
                 </p>
               )}
@@ -522,13 +522,13 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
             </div>
 
             {shareUrl && (
-              <div className="px-3 py-2 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100 dark:border-[#332842] text-[11px] font-mono text-[#7C6A8B] dark:text-[#C5B7D6] truncate">
+              <div className="px-3 py-2 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-[11px] font-mono text-[#564664] dark:text-[#C5B7D6] truncate">
                 {shareUrl}
               </div>
             )}
 
             {/* Owner Permission Toggle: Allow debtor to self-record (+) debt via link */}
-            <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/80 dark:border-[#332842]">
+            <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842]">
               <span className="text-xs font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
                 Cho phép tự ghi thêm nợ (+)
               </span>
@@ -557,7 +557,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
               type="button"
               disabled={publishing}
               onClick={handleCreateOrCopyLink}
-              className="w-full h-10 px-3 rounded-2xl bg-[#2D2235] dark:bg-[#FFF8FB] text-white dark:text-[#2D2235] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity disabled:opacity-50"
+              className="w-full h-10 px-3 rounded-2xl bg-[#201A29] dark:bg-[#FFF8FB] text-white dark:text-[#2D2235] text-xs font-display font-bold inline-flex items-center justify-center gap-1.5 whitespace-nowrap hover:opacity-90 transition-opacity disabled:opacity-50"
             >
               {copiedKey === 'link' ? (
                 <>

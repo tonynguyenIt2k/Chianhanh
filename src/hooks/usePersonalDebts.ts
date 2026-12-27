@@ -6,7 +6,7 @@ import {
   orderBy,
   query,
 } from 'firebase/firestore';
-import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { db, handleFirestoreError, isTransientNetworkError, OperationType } from '../lib/firebase';
 import { useApp } from '../contexts/AppContext';
 import { computeRunningEntries } from '../lib/personalDebtService';
 import type { PersonalDebtEntry, PersonalDebtLedger } from '../types/models';
@@ -46,6 +46,7 @@ export function usePersonalDebts() {
       },
       (err) => {
         setLoading(false);
+        if (isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, path);
       }
     );
@@ -91,6 +92,7 @@ export function usePersonalDebtEntries(ledgerId: string | null) {
       },
       (err) => {
         setLoading(false);
+        if (isTransientNetworkError(err)) return;
         handleFirestoreError(err, OperationType.LIST, path);
       }
     );

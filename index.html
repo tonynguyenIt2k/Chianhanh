@@ -9,7 +9,7 @@
     <meta property="og:description" content="Chia tiền nhóm nhanh gọn trong một chạm, nhắc nợ bằng mã VietQR, theo dõi lịch sử chỉnh sửa và phân quyền chi tiết." />
     <meta property="og:type" content="website" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="theme-color" content="#F43F5E" />
+    <meta name="theme-color" content="#FFF9F5" />
     <meta name="mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-capable" content="yes" />
     <meta name="apple-mobile-web-app-status-bar-style" content="default" />
@@ -19,13 +19,27 @@
     <link rel="apple-touch-icon" sizes="180x180" href="/apple-touch-icon.png" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600&family=Nunito:wght@600;700;800&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <link href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,600;12..96,700;12..96,800&family=JetBrains+Mono:wght@400;500;600;700&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap" rel="stylesheet" />
+    <script>
+      (function () {
+        try {
+          var override = localStorage.getItem('chianhanh_theme_override');
+          var systemDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+          var isDark = override === 'dark' || (override !== 'light' && systemDark);
+          if (isDark) {
+            document.documentElement.classList.add('dark');
+            var meta = document.querySelector('meta[name="theme-color"]');
+            if (meta) meta.setAttribute('content', '#16121C');
+          }
+        } catch (e) {}
+      })();
+    </script>
   </head>
   <body class="bg-[#FFF9F5] text-[#2D2235] dark:bg-[#16121C] dark:text-[#F8F3FC] antialiased selection:bg-rose-400/25 selection:text-rose-700 dark:selection:text-rose-300">
     <div id="root">
       <div style="min-height:100dvh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
         <img src="/favicon.svg" alt="ChiaNhanh" width="76" height="76" style="border-radius:22px;box-shadow:0 18px 40px -8px rgba(225,29,72,0.45);" />
-        <div style="font-family:'Nunito',system-ui,sans-serif;font-weight:800;font-size:18px;letter-spacing:-0.02em;">ChiaNhanh</div>
+        <div style="font-family:'Bricolage Grotesque','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;font-size:20px;letter-spacing:-0.025em;">ChiaNhanh</div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

@@ -14,7 +14,7 @@ export function ToastStack() {
       {toasts.map((t) => (
         <div
           key={t.id}
-          className="pointer-events-auto rounded-2xl bg-white/95 dark:bg-[#231C2E]/95 backdrop-blur-md border border-rose-100 dark:border-[#3A2E4B] cute-card px-4 py-3 flex items-start gap-3"
+          className="pointer-events-auto rounded-2xl bg-white/95 dark:bg-[#231C2E]/95 backdrop-blur-md border border-rose-100/90 dark:border-[#3A2E4B] cute-card px-4 py-3 flex items-start gap-3"
         >
           <span
             className={`w-7 h-7 rounded-xl flex items-center justify-center shrink-0 ${
