@@ -8,8 +8,12 @@ import {
 } from 'firebase/firestore';
 import { db, handleFirestoreError, isTransientNetworkError, OperationType } from '../lib/firebase';
 import { useApp } from '../contexts/AppContext';
-import { computeRunningEntries } from '../lib/personalDebtService';
-import type { PersonalDebtEntry, PersonalDebtLedger } from '../types/models';
+import { computeRunningEntries, subscribeSlipPaymentRequests } from '../lib/personalDebtService';
+import type {
+  PersonalDebtEntry,
+  PersonalDebtLedger,
+  PersonalDebtPaymentRequest,
+} from '../types/models';
 
 export function usePersonalDebts() {
   const { user, authReady } = useApp();
@@ -106,4 +110,23 @@ export function usePersonalDebtEntries(ledgerId: string | null) {
   );
 
   return { entries: ordered, computedBalance: finalBalance, loading };
+}
+
+export function usePersonalDebtPaymentRequests(shareToken: string | null | undefined) {
+  const [requests, setRequests] = useState<PersonalDebtPaymentRequest[]>([]);
+
+  useEffect(() => {
+    if (!shareToken || shareToken.length < 16) {
+      setRequests([]);
+      return;
+    }
+    return subscribeSlipPaymentRequests(shareToken, setRequests);
+  }, [shareToken]);
+
+  const pendingRequests = useMemo(
+    () => requests.filter((r) => r.status === 'pending'),
+    [requests]
+  );
+
+  return { requests, pendingRequests };
 }

@@ -192,6 +192,22 @@ export interface PersonalDebtLedger {
   lastEntrySummary: string;
   shareToken: string;
   allowDebtorAdd?: boolean;
+  pendingRequestCount?: number;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type PersonalDebtPaymentRequestStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PersonalDebtPaymentRequest {
+  id: string;
+  tokenId: string;
+  ownerUid: string;
+  ledgerId: string;
+  amount: number;
+  entryDate: string;
+  note: string;
+  status: PersonalDebtPaymentRequestStatus;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }

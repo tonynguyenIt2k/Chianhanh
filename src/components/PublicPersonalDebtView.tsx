@@ -3,6 +3,7 @@ import { QRCodeCanvas } from 'qrcode.react';
 import {
   Check,
   CheckCircle2,
+  Clock,
   Copy,
   History,
   Home,
@@ -10,8 +11,10 @@ import {
   Moon,
   Plus,
   QrCode,
+  Send,
   Sun,
   Wallet,
+  XCircle,
 } from 'lucide-react';
 import {
   addDebtorSelfEntryByToken,
@@ -19,12 +22,14 @@ import {
   formatShortDate,
   formatShortK,
   parseQuickAmounts,
+  submitDebtorPaymentRequestByToken,
   subscribePersonalDebtSlipByToken,
+  subscribeSlipPaymentRequests,
 } from '../lib/personalDebtService';
 import { buildVietQRPayload, findBankByCode, stripVietnameseAccents } from '../lib/vietqr';
 import { formatVND } from '../lib/splitting';
 import { useApp } from '../contexts/AppContext';
-import type { PersonalDebtSlip } from '../types/models';
+import type { PersonalDebtPaymentRequest, PersonalDebtSlip } from '../types/models';
 import { CuteBrandMark, getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { FloatingDock, type DockItem } from './FloatingDock';
 import { ListLoadingSkeleton } from './LoadingVisuals';
@@ -39,23 +44,25 @@ const DEBTOR_QUICK_CHIPS = [10_000, 20_000, 50_000, 100_000];
 export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
   const { theme, toggleTheme, pushToast } = useApp();
   const [slip, setSlip] = useState<PersonalDebtSlip | null>(null);
+  const [paymentRequests, setPaymentRequests] = useState<PersonalDebtPaymentRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
-  const [activeSection, setActiveSection] = useState<'summary' | 'add' | 'qr' | 'history'>('summary');
+  const [activeSection, setActiveSection] = useState<'summary' | 'action' | 'qr' | 'history'>('summary');
 
-  // Debtor self-add state (active only when owner enables allowDebtorAdd)
+  // Debtor self-action state: '+' add (only if allowDebtorAdd) or '-' subtract request (always needs owner approval)
+  const [actionMode, setActionMode] = useState<'subtract' | 'add'>('subtract');
   const [amountRaw, setAmountRaw] = useState('');
   const [noteRaw, setNoteRaw] = useState('');
-  const [submittingAdd, setSubmittingAdd] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
 
-  const addSectionRef = useRef<HTMLDivElement>(null);
+  const actionSectionRef = useRef<HTMLDivElement>(null);
   const amountInputRef = useRef<HTMLInputElement>(null);
   const qrSectionRef = useRef<HTMLDivElement>(null);
   const historySectionRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     setLoading(true);
-    const unsub = subscribePersonalDebtSlipByToken(
+    const unsubSlip = subscribePersonalDebtSlipByToken(
       tokenId,
       (res) => {
         setSlip(res);
@@ -65,10 +72,35 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
         setLoading(false);
       }
     );
-    return () => unsub();
+    const unsubReqs = subscribeSlipPaymentRequests(tokenId, setPaymentRequests);
+    return () => {
+      unsubSlip();
+      unsubReqs();
+    };
   }, [tokenId]);
 
-  const parsedAdd = useMemo(() => parseQuickAmounts(amountRaw), [amountRaw]);
+  const canDebtorAdd = Boolean(slip?.active && slip?.allowDebtorAdd);
+  const canDebtorSubtract = Boolean(slip?.active && (slip?.currentBalance ?? 0) > 0);
+  const showActionCard = canDebtorAdd || canDebtorSubtract;
+
+  // Keep active mode valid when balance hits 0 or owner toggles allowDebtorAdd
+  const effectiveMode: 'subtract' | 'add' =
+    actionMode === 'add' && canDebtorAdd
+      ? 'add'
+      : canDebtorSubtract
+      ? 'subtract'
+      : 'add';
+
+  const parsedInput = useMemo(() => parseQuickAmounts(amountRaw), [amountRaw]);
+  const isSubtractOverBalance =
+    effectiveMode === 'subtract' &&
+    Boolean(slip) &&
+    parsedInput.total > (slip?.currentBalance ?? 0);
+
+  const pendingCount = useMemo(
+    () => paymentRequests.filter((r) => r.status === 'pending').length,
+    [paymentRequests]
+  );
 
   const memoText = useMemo(() => {
     if (!slip) return '';
@@ -107,33 +139,69 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
     }
   };
 
-  const handleDebtorAdd = async (e: React.FormEvent) => {
+  const handleSubmitAction = async (e: React.FormEvent) => {
     e.preventDefault();
-    if (!slip || !slip.allowDebtorAdd || parsedAdd.total <= 0) return;
-    setSubmittingAdd(true);
+    if (!slip || parsedInput.total <= 0) return;
+
+    if (effectiveMode === 'add') {
+      if (!slip.allowDebtorAdd) return;
+      setSubmitting(true);
+      try {
+        await addDebtorSelfEntryByToken(tokenId, slip, {
+          amount: parsedInput.total,
+          note: noteRaw,
+        });
+        setAmountRaw('');
+        setNoteRaw('');
+        pushToast({
+          title: `Đã ghi thêm +${formatVND(parsedInput.total)}`,
+          tone: 'success',
+        });
+      } catch {
+        pushToast({
+          title: 'Không thể ghi thêm nợ',
+          description: 'Chủ sổ có thể vừa tắt quyền ghi thêm hoặc số tiền vượt giới hạn.',
+          tone: 'warning',
+        });
+      } finally {
+        setSubmitting(false);
+      }
+      return;
+    }
+
+    // Subtract mode -> creates a pending approval request
+    if (parsedInput.total > slip.currentBalance) {
+      pushToast({
+        title: 'Vượt quá số nợ hiện tại',
+        description: `Tối đa ${formatVND(slip.currentBalance)}.`,
+        tone: 'warning',
+      });
+      return;
+    }
+
+    setSubmitting(true);
     try {
-      await addDebtorSelfEntryByToken(tokenId, slip, {
-        amount: parsedAdd.total,
+      await submitDebtorPaymentRequestByToken(tokenId, slip, {
+        amount: parsedInput.total,
         note: noteRaw,
       });
       setAmountRaw('');
       setNoteRaw('');
       pushToast({
-        title: `Đã ghi thêm +${formatVND(parsedAdd.total)}`,
+        title: `Đã gửi yêu cầu trừ -${formatVND(parsedInput.total)}`,
+        description: `Đang chờ ${slip.ownerName} phê duyệt để cập nhật số dư.`,
         tone: 'success',
       });
     } catch {
       pushToast({
-        title: 'Không thể ghi thêm nợ',
-        description: 'Chủ sổ có thể vừa tắt quyền ghi thêm hoặc số tiền vượt giới hạn.',
+        title: 'Không thể gửi yêu cầu trừ nợ',
+        description: 'Vui lòng kiểm tra lại số tiền hoặc thử lại sau giây lát.',
         tone: 'warning',
       });
     } finally {
-      setSubmittingAdd(false);
+      setSubmitting(false);
     }
   };
-
-  const canDebtorAdd = Boolean(slip?.active && slip?.allowDebtorAdd);
 
   return (
     <div className="min-h-dvh bg-[#FFF9F5] dark:bg-[#16121C] text-[#2D2235] dark:text-[#FFF8FB] flex flex-col">
@@ -231,35 +299,115 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                   )}
                 </div>
 
-                {/* Debtor Self-Add Form (Only when owner enabled allowDebtorAdd) */}
-                {canDebtorAdd && (
+                {/* Debtor Self-Action Card: (-) Subtract Request (Needs Approval) + Optional (+) Self-Add */}
+                {showActionCard && (
                   <div
-                    ref={addSectionRef}
-                    className="scroll-mt-20 rounded-3xl border border-amber-200/80 dark:border-amber-500/25 bg-amber-50/40 dark:bg-amber-950/20 p-4 space-y-3"
+                    ref={actionSectionRef}
+                    className={`scroll-mt-20 rounded-3xl border p-4 space-y-3 transition-colors ${
+                      effectiveMode === 'add'
+                        ? 'border-amber-200/80 dark:border-amber-500/25 bg-amber-50/40 dark:bg-amber-950/20'
+                        : 'border-teal-200/80 dark:border-teal-500/25 bg-teal-50/45 dark:bg-teal-950/20'
+                    }`}
                   >
-                    <div className="flex items-center justify-between gap-2">
-                      <span className="font-display text-xs font-extrabold text-amber-700 dark:text-amber-300 truncate">
-                        Tự ghi thêm nợ (+)
-                      </span>
-                      {parsedAdd.total > 0 && (
-                        <span className="font-mono text-xs font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
-                          +{formatVND(parsedAdd.total)}
+                    {canDebtorAdd && canDebtorSubtract ? (
+                      <div className="grid grid-cols-2 gap-1 p-1 rounded-2xl bg-white/80 dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842]">
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionMode('subtract');
+                            setAmountRaw('');
+                          }}
+                          className={`h-9 px-2.5 rounded-xl text-xs font-display font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                            effectiveMode === 'subtract'
+                              ? 'bg-gradient-to-r from-teal-500 to-emerald-500 text-white shadow-xs'
+                              : 'text-[#564664] dark:text-[#A495B5]'
+                          }`}
+                        >
+                          <Minus className="w-3.5 h-3.5 shrink-0" />
+                          <span>Báo đã trả (-)</span>
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setActionMode('add');
+                            setAmountRaw('');
+                          }}
+                          className={`h-9 px-2.5 rounded-xl text-xs font-display font-bold inline-flex items-center justify-center gap-1 transition-all whitespace-nowrap ${
+                            effectiveMode === 'add'
+                              ? 'bg-gradient-to-r from-amber-500 to-orange-500 text-white shadow-xs'
+                              : 'text-[#564664] dark:text-[#A495B5]'
+                          }`}
+                        >
+                          <Plus className="w-3.5 h-3.5 shrink-0" />
+                          <span>Ghi thêm (+)</span>
+                        </button>
+                      </div>
+                    ) : (
+                      <div className="flex items-center justify-between gap-2">
+                        <span
+                          className={`font-display text-xs font-extrabold truncate ${
+                            effectiveMode === 'add'
+                              ? 'text-amber-700 dark:text-amber-300'
+                              : 'text-teal-700 dark:text-teal-300'
+                          }`}
+                        >
+                          {effectiveMode === 'add'
+                            ? 'Tự ghi thêm nợ (+)'
+                            : 'Báo đã trả bớt nợ (-)'}
                         </span>
-                      )}
-                    </div>
-
-                    <form onSubmit={handleDebtorAdd} className="space-y-2.5">
-                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
-                        {DEBTOR_QUICK_CHIPS.map((amt) => (
-                          <button
-                            key={amt}
-                            type="button"
-                            onClick={() => setAmountRaw(formatShortK(amt))}
-                            className="h-8 px-2.5 rounded-xl bg-white dark:bg-[#261F33] border border-amber-200/80 dark:border-[#3B2E4E] hover:bg-amber-50 dark:hover:bg-[#322742] text-xs font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap shrink-0 transition-colors"
+                        {parsedInput.total > 0 && (
+                          <span
+                            className={`font-mono text-xs font-bold whitespace-nowrap shrink-0 ${
+                              effectiveMode === 'add'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-teal-600 dark:text-teal-400'
+                            }`}
                           >
-                            +{formatShortK(amt)}
+                            {effectiveMode === 'add' ? '+' : '-'}
+                            {formatVND(parsedInput.total)}
+                          </span>
+                        )}
+                      </div>
+                    )}
+
+                    {effectiveMode === 'subtract' && (
+                      <div className="flex items-center gap-1.5 text-[11px] font-medium text-teal-700/90 dark:text-teal-300/90">
+                        <Clock className="w-3.5 h-3.5 shrink-0" />
+                        <span>
+                          Số dư sẽ tự trừ ngay sau khi {slip.ownerName} xác nhận phê duyệt.
+                        </span>
+                      </div>
+                    )}
+
+                    <form onSubmit={handleSubmitAction} className="space-y-2.5">
+                      <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar">
+                        {DEBTOR_QUICK_CHIPS.map((amt) => {
+                          if (effectiveMode === 'subtract' && amt >= slip.currentBalance) return null;
+                          return (
+                            <button
+                              key={amt}
+                              type="button"
+                              onClick={() => setAmountRaw(formatShortK(amt))}
+                              className={`h-8 px-2.5 rounded-xl bg-white dark:bg-[#261F33] border text-xs font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] whitespace-nowrap shrink-0 transition-colors ${
+                                effectiveMode === 'add'
+                                  ? 'border-amber-200/80 dark:border-[#3B2E4E] hover:bg-amber-50 dark:hover:bg-[#322742]'
+                                  : 'border-teal-200/80 dark:border-[#3B2E4E] hover:bg-teal-50 dark:hover:bg-[#322742]'
+                              }`}
+                            >
+                              {effectiveMode === 'add' ? '+' : '-'}
+                              {formatShortK(amt)}
+                            </button>
+                          );
+                        })}
+                        {effectiveMode === 'subtract' && slip.currentBalance > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => setAmountRaw(String(slip.currentBalance))}
+                            className="h-8 px-2.5 rounded-xl bg-teal-600/10 dark:bg-teal-400/15 border border-teal-300/80 dark:border-teal-500/35 text-xs font-display font-bold text-teal-700 dark:text-teal-300 whitespace-nowrap shrink-0 hover:bg-teal-600/15 transition-colors"
+                          >
+                            Trả hết ({formatShortK(slip.currentBalance)})
                           </button>
-                        ))}
+                        )}
                       </div>
 
                       <div className="flex items-center gap-2">
@@ -268,28 +416,132 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                           type="text"
                           value={amountRaw}
                           onChange={(e) => setAmountRaw(e.target.value)}
-                          placeholder="VD: 25k, 50.000..."
-                          className="flex-1 min-w-0 h-10 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-amber-200/80 dark:border-[#3B2E4E] text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                          placeholder={
+                            effectiveMode === 'add'
+                              ? 'VD: 25k, 50.000...'
+                              : 'Nhập số tiền đã trả (VD: 50k)...'
+                          }
+                          className={`flex-1 min-w-0 h-10 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 ${
+                            effectiveMode === 'add'
+                              ? 'border-amber-200/80 dark:border-[#3B2E4E] focus:ring-amber-400'
+                              : 'border-teal-200/80 dark:border-[#3B2E4E] focus:ring-teal-400'
+                          }`}
                         />
                         <button
                           type="submit"
-                          disabled={submittingAdd || parsedAdd.total <= 0}
-                          className="h-10 px-3.5 rounded-2xl bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 active:scale-[0.97] text-white text-xs font-display font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 shadow-[0_6px_16px_-4px_rgba(245,158,11,0.45)] disabled:opacity-40 transition-all"
+                          disabled={
+                            submitting || parsedInput.total <= 0 || isSubtractOverBalance
+                          }
+                          className={`h-10 px-3.5 rounded-2xl text-white text-xs font-display font-bold inline-flex items-center justify-center gap-1 whitespace-nowrap shrink-0 active:scale-[0.97] disabled:opacity-40 transition-all ${
+                            effectiveMode === 'add'
+                              ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600 shadow-[0_6px_16px_-4px_rgba(245,158,11,0.45)]'
+                              : 'bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 shadow-[0_6px_16px_-4px_rgba(20,184,166,0.4)]'
+                          }`}
                         >
-                          <Plus className="w-3.5 h-3.5 shrink-0" />
-                          <span>{submittingAdd ? 'Đang lưu...' : 'Ghi thêm'}</span>
+                          {effectiveMode === 'add' ? (
+                            <Plus className="w-3.5 h-3.5 shrink-0" />
+                          ) : (
+                            <Send className="w-3.5 h-3.5 shrink-0" />
+                          )}
+                          <span>
+                            {submitting
+                              ? 'Đang gửi...'
+                              : effectiveMode === 'add'
+                              ? 'Ghi thêm'
+                              : 'Gửi duyệt'}
+                          </span>
                         </button>
                       </div>
+
+                      {isSubtractOverBalance && (
+                        <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
+                          Số tiền báo trả không thể lớn hơn số nợ hiện tại ({formatVND(slip.currentBalance)}).
+                        </p>
+                      )}
 
                       <input
                         type="text"
                         maxLength={160}
                         value={noteRaw}
                         onChange={(e) => setNoteRaw(e.target.value)}
-                        placeholder="Ghi chú (VD: Cà phê, ăn trưa...)"
-                        className="w-full h-9 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border border-amber-200/70 dark:border-[#3B2E4E] text-xs text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-amber-400"
+                        placeholder={
+                          effectiveMode === 'add'
+                            ? 'Ghi chú (VD: Cà phê, ăn trưa...)'
+                            : 'Ghi chú (VD: Đã CK Vietcombank, đưa tiền mặt...)'
+                        }
+                        className={`w-full h-9 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border text-xs text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 ${
+                          effectiveMode === 'add'
+                            ? 'border-amber-200/70 dark:border-[#3B2E4E] focus:ring-amber-400'
+                            : 'border-teal-200/70 dark:border-[#3B2E4E] focus:ring-teal-400'
+                        }`}
                       />
                     </form>
+                  </div>
+                )}
+
+                {/* Live Approval Requests Status (Debtor feedback) */}
+                {paymentRequests.length > 0 && (
+                  <div className="space-y-2">
+                    <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#564664] dark:text-[#A495B5]">
+                      <span className="truncate">
+                        Yêu cầu trừ nợ đã gửi ({paymentRequests.length})
+                      </span>
+                      {pendingCount > 0 && (
+                        <span className="text-[11px] font-display font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
+                          {pendingCount} chờ duyệt
+                        </span>
+                      )}
+                    </div>
+                    <div className="divide-y divide-rose-100/80 dark:divide-[#332842] rounded-2xl border border-rose-100/90 dark:border-[#332842] overflow-hidden bg-[#FFFBF9] dark:bg-[#1A1524]">
+                      {paymentRequests.slice(0, 6).map((req) => (
+                        <div
+                          key={req.id}
+                          className="px-3.5 py-2.5 flex items-center justify-between gap-2.5 text-xs"
+                        >
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 min-w-0">
+                              <span className="font-mono font-bold text-teal-600 dark:text-teal-400 whitespace-nowrap shrink-0">
+                                -{formatVND(req.amount)}
+                              </span>
+                              <span className="font-mono text-[#8C7B9B] truncate">
+                                · {formatFullDate(req.entryDate)}
+                              </span>
+                            </div>
+                            {req.note && (
+                              <div className="text-[#564664] dark:text-[#C5B7D6] truncate mt-0.5">
+                                {req.note}
+                              </div>
+                            )}
+                          </div>
+                          <span
+                            className={`inline-flex items-center gap-1 text-[11px] font-display font-bold whitespace-nowrap shrink-0 ${
+                              req.status === 'pending'
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : req.status === 'approved'
+                                ? 'text-teal-600 dark:text-teal-400'
+                                : 'text-rose-500 dark:text-rose-400'
+                            }`}
+                          >
+                            {req.status === 'pending' ? (
+                              <>
+                                <Clock className="w-3.5 h-3.5 shrink-0" />
+                                Chờ duyệt
+                              </>
+                            ) : req.status === 'approved' ? (
+                              <>
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                Đã duyệt
+                              </>
+                            ) : (
+                              <>
+                                <XCircle className="w-3.5 h-3.5 shrink-0" />
+                                Từ chối
+                              </>
+                            )}
+                          </span>
+                        </div>
+                      ))}
+                    </div>
                   </div>
                 )}
 
@@ -384,7 +636,11 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                                   </span>
                                   <span className="font-mono text-[#8C7B9B] dark:text-[#8E7EA3] whitespace-nowrap truncate">
                                     · {formatFullDate(item.entryDate)}
-                                    {item.addedBy === 'debtor' ? ' · Tự ghi' : ''}
+                                    {item.addedBy === 'debtor'
+                                      ? isAdd
+                                        ? ' · Tự ghi'
+                                        : ' · Đã duyệt'
+                                      : ''}
                                   </span>
                                 </div>
                                 {item.note && (
@@ -438,17 +694,18 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               },
             },
-            ...(canDebtorAdd
+            ...(showActionCard
               ? [
                   {
-                    id: 'add',
-                    label: 'Ghi thêm',
-                    icon: Plus,
-                    active: activeSection === 'add',
-                    tone: 'amber' as const,
+                    id: 'action',
+                    label: canDebtorSubtract ? 'Báo trả' : 'Ghi thêm',
+                    icon: canDebtorSubtract ? Minus : Plus,
+                    active: activeSection === 'action',
+                    badge: pendingCount > 0 ? pendingCount : undefined,
+                    tone: canDebtorSubtract ? ('teal' as const) : ('amber' as const),
                     onClick: () => {
-                      setActiveSection('add');
-                      addSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+                      setActiveSection('action');
+                      actionSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
                       window.setTimeout(() => amountInputRef.current?.focus(), 250);
                     },
                   },
@@ -461,7 +718,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                     label: 'VietQR',
                     icon: QrCode,
                     active: activeSection === 'qr',
-                    tone: 'teal' as const,
+                    tone: 'rose' as const,
                     onClick: () => {
                       setActiveSection('qr');
                       qrSectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -480,7 +737,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                 historySectionRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
               },
             },
-            ...(!canDebtorAdd
+            ...(!showActionCard
               ? [
                   {
                     id: 'home',

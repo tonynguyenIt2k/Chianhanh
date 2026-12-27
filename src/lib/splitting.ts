@@ -94,7 +94,60 @@ export function computePercentageSplits(
 }
 
 /**
- * Computes net balance for every member across all expenses and recorded settlements.
+ * Computes effective splits for an expense restricted to currently active group members.
+ * Removed members are excluded and their shares are redistributed cleanly among remaining participants.
+ */
+export function getEffectiveSplitsForExpense(
+  expense: Expense,
+  activeMemberIds: Set<string>,
+  fallbackMembers?: { id: string; name: string }[]
+): ExpenseSplit[] {
+  if (activeMemberIds.size === 0) return expense.splits;
+
+  const activeSplits = expense.splits.filter((s) => activeMemberIds.has(s.memberId));
+  if (activeSplits.length === expense.splits.length && activeSplits.length > 0) {
+    return expense.splits;
+  }
+
+  if (activeSplits.length === 0) {
+    if (fallbackMembers && fallbackMembers.length > 0) {
+      return computeEqualSplits(
+        expense.amount,
+        fallbackMembers.map((m) => ({ id: m.id, name: m.name }))
+      );
+    }
+    return [];
+  }
+
+  if (expense.splitType === 'percentage') {
+    const pctSum = activeSplits.reduce((sum, s) => sum + s.percentage, 0);
+    if (pctSum > 0) {
+      let runningPct = 0;
+      const normalized = activeSplits.map((s, idx) => {
+        const isLast = idx === activeSplits.length - 1;
+        const pct = isLast
+          ? Math.max(0, Number((100 - runningPct).toFixed(2)))
+          : Number(((s.percentage / pctSum) * 100).toFixed(2));
+        runningPct += pct;
+        return {
+          memberId: s.memberId,
+          memberName: s.memberName,
+          percentage: pct,
+        };
+      });
+      return computePercentageSplits(expense.amount, normalized);
+    }
+  }
+
+  return computeEqualSplits(
+    expense.amount,
+    activeSplits.map((s) => ({ id: s.memberId, name: s.memberName }))
+  );
+}
+
+/**
+ * Computes net balance for every active member across all expenses and recorded settlements.
+ * Removed members are excluded from splits and balances so remaining members split cleanly.
  */
 export function calculateMemberBalances(
   members: GroupMember[],
@@ -102,8 +155,10 @@ export function calculateMemberBalances(
   settlements: Settlement[]
 ): MemberBalance[] {
   const map = new Map<string, MemberBalance>();
+  const activeMemberIds = new Set<string>();
 
   for (const m of members) {
+    activeMemberIds.add(m.id);
     map.set(m.id, {
       memberId: m.id,
       memberName: m.name,
@@ -115,54 +170,58 @@ export function calculateMemberBalances(
     });
   }
 
-  const ensureEntry = (id: string, name: string): MemberBalance => {
-    let entry = map.get(id);
-    if (!entry) {
-      entry = {
-        memberId: id,
-        memberName: name,
-        totalPaid: 0,
-        totalShare: 0,
-        settledOut: 0,
-        settledIn: 0,
-        netBalance: 0,
-      };
-      map.set(id, entry);
-    }
-    return entry;
-  };
+  if (activeMemberIds.size === 0) {
+    return [];
+  }
 
   for (const exp of expenses) {
-    const payer = ensureEntry(exp.paidByMemberId, exp.paidByName);
+    const payer = map.get(exp.paidByMemberId);
+    if (!payer) {
+      // Skip expenses paid by a member who was removed from the group
+      continue;
+    }
     payer.totalPaid += exp.amount;
 
-    const splitCount = exp.splits.length;
-    if (splitCount === 0) continue;
+    const activeSplits = exp.splits.filter((s) => activeMemberIds.has(s.memberId));
+    if (activeSplits.length === 0) {
+      // If all original split targets were removed, keep payer net balanced
+      payer.totalShare += exp.amount;
+      continue;
+    }
 
     if (exp.splitType === 'equal') {
-      const exactShare = exp.amount / splitCount;
-      for (const s of exp.splits) {
-        const target = ensureEntry(s.memberId, s.memberName);
-        target.totalShare += exactShare;
+      const exactShare = exp.amount / activeSplits.length;
+      for (const s of activeSplits) {
+        const target = map.get(s.memberId);
+        if (target) target.totalShare += exactShare;
       }
     } else if (exp.splitType === 'percentage') {
-      const pctSum = exp.splits.reduce((sum, s) => sum + s.percentage, 0);
-      const useExactPct = Math.abs(pctSum - 100) < 0.05;
-      for (const s of exp.splits) {
-        const target = ensureEntry(s.memberId, s.memberName);
-        target.totalShare += useExactPct ? (exp.amount * s.percentage) / 100 : s.amount;
+      const activePctSum = activeSplits.reduce((sum, s) => sum + s.percentage, 0);
+      if (activePctSum > 0) {
+        for (const s of activeSplits) {
+          const target = map.get(s.memberId);
+          if (target) target.totalShare += (exp.amount * s.percentage) / activePctSum;
+        }
+      } else {
+        const exactShare = exp.amount / activeSplits.length;
+        for (const s of activeSplits) {
+          const target = map.get(s.memberId);
+          if (target) target.totalShare += exactShare;
+        }
       }
     } else {
-      for (const s of exp.splits) {
-        const target = ensureEntry(s.memberId, s.memberName);
-        target.totalShare += s.amount;
+      const exactShare = exp.amount / activeSplits.length;
+      for (const s of activeSplits) {
+        const target = map.get(s.memberId);
+        if (target) target.totalShare += exactShare;
       }
     }
   }
 
   for (const st of settlements) {
-    const from = ensureEntry(st.fromMemberId, st.fromMemberName);
-    const to = ensureEntry(st.toMemberId, st.toMemberName);
+    const from = map.get(st.fromMemberId);
+    const to = map.get(st.toMemberId);
+    if (!from || !to) continue;
     from.settledOut += st.amount;
     to.settledIn += st.amount;
   }

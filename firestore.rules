@@ -637,6 +637,7 @@ service cloud.firestore {
           'lastEntrySummary',
           'shareToken',
           'allowDebtorAdd',
+          'pendingRequestCount',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -652,6 +653,45 @@ service cloud.firestore {
         data.shareToken is string && data.shareToken.size() <= 64 &&
         (data.shareToken == '' || isValidId(data.shareToken)) &&
         (!('allowDebtorAdd' in data) || data.allowDebtorAdd is bool) &&
+        (!('pendingRequestCount' in data) || (data.pendingRequestCount is number && data.pendingRequestCount >= 0 && data.pendingRequestCount <= 500)) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalDebtPaymentRequest(data, tokenId) {
+      return data.keys().hasAll([
+          'id',
+          'tokenId',
+          'ownerUid',
+          'ledgerId',
+          'amount',
+          'entryDate',
+          'note',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'tokenId',
+          'ownerUid',
+          'ledgerId',
+          'amount',
+          'entryDate',
+          'note',
+          'status',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        isValidId(data.tokenId) &&
+        data.tokenId == tokenId &&
+        isValidId(data.ownerUid) &&
+        isValidId(data.ledgerId) &&
+        data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
+        data.entryDate is string && data.entryDate.size() >= 8 && data.entryDate.size() <= 30 &&
+        data.note is string && data.note.size() <= 160 &&
+        data.status in ['pending', 'approved', 'rejected'] &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -841,7 +881,7 @@ service cloud.firestore {
           incoming().ownerUid == existing().ownerUid &&
           incoming().createdAt == existing().createdAt &&
           incoming().updatedAt == request.time && (
-            // Action 1: Owner updates ledger metadata, balance, or share permissions
+            // Action 1: Owner updates ledger metadata, balance, pending count, or share permissions
             (
               isOwner(userId) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
@@ -854,6 +894,7 @@ service cloud.firestore {
                 'lastEntrySummary',
                 'shareToken',
                 'allowDebtorAdd',
+                'pendingRequestCount',
                 'updatedAt'
               ])
             ) ||
@@ -879,6 +920,18 @@ service cloud.firestore {
               get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.allowDebtorAdd == true &&
               getAfter(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.updatedAt == request.time &&
               getAfter(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.currentBalance == incoming().currentBalance
+            ) ||
+            // Action 3: Debtor submits a pending (-) payment request via active share link (balance unchanged)
+            (
+              existing().shareToken != '' &&
+              existing().currentBalance > 0 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'pendingRequestCount',
+                'updatedAt'
+              ]) &&
+              incoming().pendingRequestCount == (('pendingRequestCount' in existing() ? existing().pendingRequestCount : 0) + 1) &&
+              exists(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)) &&
+              get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.active == true
             )
           );
 
@@ -1459,6 +1512,55 @@ service cloud.firestore {
       allow delete: if isVerified() &&
         isValidId(tokenId) &&
         existing().ownerUid == request.auth.uid;
+
+      // Subcollection: Pending debtor payment (-) requests awaiting owner approval
+      match /paymentRequests/{requestId} {
+        allow get, list: if isValidId(tokenId) &&
+          tokenId.size() >= 16 &&
+          exists(/databases/$(database)/documents/personalDebtSlips/$(tokenId)) && (
+            get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.active == true ||
+            (isVerified() && get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.ownerUid == request.auth.uid)
+          );
+
+        allow create: if isValidId(tokenId) &&
+          tokenId.size() >= 16 &&
+          isValidId(requestId) &&
+          isValidPersonalDebtPaymentRequest(incoming(), tokenId) &&
+          incoming().id == requestId &&
+          incoming().status == 'pending' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          exists(/databases/$(database)/documents/personalDebtSlips/$(tokenId)) &&
+          get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.active == true &&
+          get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.currentBalance > 0 &&
+          incoming().amount <= get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.currentBalance &&
+          incoming().ownerUid == get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.ownerUid &&
+          incoming().ledgerId == get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.ledgerId &&
+          getAfter(/databases/$(database)/documents/users/$(incoming().ownerUid)/personalDebts/$(incoming().ledgerId)).data.updatedAt == request.time;
+
+        allow update: if isVerified() &&
+          isValidId(tokenId) &&
+          isValidId(requestId) &&
+          isValidPersonalDebtPaymentRequest(incoming(), tokenId) &&
+          existing().ownerUid == request.auth.uid &&
+          existing().status == 'pending' &&
+          incoming().status in ['approved', 'rejected'] &&
+          incoming().id == existing().id &&
+          incoming().tokenId == existing().tokenId &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().ledgerId == existing().ledgerId &&
+          incoming().amount == existing().amount &&
+          incoming().entryDate == existing().entryDate &&
+          incoming().note == existing().note &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt']);
+
+        allow delete: if isVerified() &&
+          isValidId(tokenId) &&
+          isValidId(requestId) &&
+          existing().ownerUid == request.auth.uid;
+      }
     }
   }
 }

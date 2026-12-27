@@ -4,11 +4,13 @@ import {
   EXPENSE_CATEGORY_LABELS,
   type ActivityLog,
   type Expense,
+  type GroupMember,
 } from '../types/models';
-import { formatVND } from '../lib/splitting';
+import { formatVND, getEffectiveSplitsForExpense } from '../lib/splitting';
 
 interface Props {
   expense: Expense;
+  members: GroupMember[];
   activities: ActivityLog[];
   canEdit: boolean;
   canDelete: boolean;
@@ -20,6 +22,7 @@ interface Props {
 
 export function ExpenseDetailDrawer({
   expense,
+  members,
   activities,
   canEdit,
   canDelete,
@@ -30,6 +33,11 @@ export function ExpenseDetailDrawer({
 }: Props) {
   const [confirmDelete, setConfirmDelete] = useState(false);
   const [deleting, setDeleting] = useState(false);
+
+  const effectiveSplits = useMemo(() => {
+    const activeIds = new Set(members.map((m) => m.id));
+    return getEffectiveSplitsForExpense(expense, activeIds, members);
+  }, [expense, members]);
 
   const editTrail = useMemo(() => {
     return activities.filter(
@@ -117,10 +125,10 @@ export function ExpenseDetailDrawer({
           {/* Split Breakdown */}
           <div className="space-y-2.5">
             <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-              Phân bổ chi tiết ({expense.splits.length} thành viên)
+              Phân bổ chi tiết ({effectiveSplits.length} thành viên)
             </h4>
             <div className="divide-y divide-slate-100 dark:divide-slate-800 border-t border-b border-slate-100 dark:border-slate-800">
-              {expense.splits.map((s) => (
+              {effectiveSplits.map((s) => (
                 <div key={s.memberId} className="py-2.5 flex items-center justify-between text-sm">
                   <div className="flex items-center gap-2 min-w-0">
                     <span className="font-medium text-slate-900 dark:text-slate-100 truncate">

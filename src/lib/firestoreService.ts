@@ -11,7 +11,7 @@ import {
   writeBatch,
 } from 'firebase/firestore';
 import { db, handleFirestoreError, isTransientNetworkError, OperationType } from './firebase';
-import { formatVND } from './splitting';
+import { formatVND, getEffectiveSplitsForExpense } from './splitting';
 import {
   EXPENSE_CATEGORY_LABELS,
   GROUP_CATEGORY_LABELS,
@@ -589,14 +589,49 @@ export async function removeMember(
   groupId: string,
   member: GroupMember,
   currentMemberCount: number,
-  actor: ActorInfo
+  actor: ActorInfo,
+  options?: {
+    remainingMembers?: GroupMember[];
+    expenses?: Expense[];
+    canEditExpenses?: boolean;
+  }
 ): Promise<void> {
+  const remainingMembers = (options?.remainingMembers || []).filter((m) => m.id !== member.id);
+  const activeMemberIds = new Set(remainingMembers.map((m) => m.id));
+  const affectedExpenses =
+    options?.canEditExpenses && options?.expenses && activeMemberIds.size > 0
+      ? options.expenses.filter((exp) => exp.splits.some((s) => s.memberId === member.id))
+      : [];
+
   const batch = writeBatch(db);
   batch.delete(doc(db, 'groups', groupId, 'members', member.id));
   batch.update(doc(db, 'groups', groupId), {
     memberCount: Math.max(1, currentMemberCount - 1),
     updatedAt: serverTimestamp(),
   });
+
+  const actorName = sanitizeStr(actor.name || '', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Thành viên';
+  let updatedExpenseCount = 0;
+
+  for (const exp of affectedExpenses) {
+    if (updatedExpenseCount >= 400) break;
+    const nextSplits = getEffectiveSplitsForExpense(exp, activeMemberIds, remainingMembers);
+    if (nextSplits.length === 0) continue;
+    batch.update(doc(db, 'groups', groupId, 'expenses', exp.id), {
+      splits: nextSplits,
+      lastEditedByUid: actor.uid,
+      lastEditedByName: actorName,
+      editCount: (exp.editCount || 0) + 1,
+      updatedAt: serverTimestamp(),
+    });
+    updatedExpenseCount += 1;
+  }
+
+  const summary =
+    updatedExpenseCount > 0
+      ? `${actor.name} đã xóa thành viên "${member.name}" và tự chia lại ${updatedExpenseCount} khoản chi cho các thành viên còn lại`
+      : `${actor.name} đã xóa thành viên "${member.name}" khỏi nhóm`;
+
   batch.set(
     doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
     buildActivityPayload({
@@ -605,7 +640,7 @@ export async function removeMember(
       actor,
       targetId: member.id,
       targetLabel: member.name,
-      summary: `${actor.name} đã xóa thành viên "${member.name}" khỏi nhóm`,
+      summary,
     })
   );
 

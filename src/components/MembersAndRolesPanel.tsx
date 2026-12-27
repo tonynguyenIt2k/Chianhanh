@@ -11,6 +11,7 @@ import {
   PERMISSION_DESCRIPTIONS,
   ROLE_LABELS,
   getPermissionsForRole,
+  type Expense,
   type Group,
   type GroupMember,
   type MemberPermissions,
@@ -28,13 +29,16 @@ import { formatCompactVND, formatVND, type MemberBalance } from '../lib/splittin
 import { useApp } from '../contexts/AppContext';
 import { getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { SwipeableListItem, type SwipeAction } from './SwipeableListItem';
+import { ConfirmDialog } from './ConfirmDialog';
 
 interface Props {
   group: Group;
   members: GroupMember[];
+  expenses: Expense[];
   balances: MemberBalance[];
   currentUserUid: string;
   canManageMembers: boolean;
+  canEditExpense: boolean;
   actor: ActorInfo;
 }
 
@@ -43,12 +47,15 @@ const ASSIGNABLE_ROLES: Exclude<MemberRole, 'owner'>[] = ['viewer', 'tracker', '
 export function MembersAndRolesPanel({
   group,
   members,
+  expenses,
   balances,
   currentUserUid,
   canManageMembers,
+  canEditExpense,
   actor,
 }: Props) {
   const { pushToast } = useApp();
+  const [confirmRemoveMember, setConfirmRemoveMember] = useState<GroupMember | null>(null);
 
   const [showAddForm, setShowAddForm] = useState(false);
   const [newName, setNewName] = useState('');
@@ -152,14 +159,23 @@ export function MembersAndRolesPanel({
     }
   };
 
-  const handleRemove = async (member: GroupMember) => {
+  const handleRemoveConfirmed = async (member: GroupMember) => {
     if (member.role === 'owner') return;
     setSavingId(member.id);
     try {
-      await removeMember(group.id, member, members.length, actor);
-      pushToast({ title: `Đã xóa ${member.name}`, tone: 'info' });
+      await removeMember(group.id, member, members.length, actor, {
+        remainingMembers: members,
+        expenses,
+        canEditExpenses: canEditExpense,
+      });
+      pushToast({
+        title: `Đã xóa ${member.name}`,
+        description: 'Các khoản chi đã tự động chia lại cho thành viên còn lại.',
+        tone: 'info',
+      });
     } finally {
       setSavingId(null);
+      setConfirmRemoveMember(null);
     }
   };
 
@@ -310,7 +326,7 @@ export function MembersAndRolesPanel({
                     icon: Trash2,
                     tone: 'rose' as const,
                     disabled: savingId === member.id,
-                    onClick: () => handleRemove(member),
+                    onClick: () => setConfirmRemoveMember(member),
                   },
                 ]
               : []),
@@ -503,6 +519,23 @@ export function MembersAndRolesPanel({
           );
         })}
       </div>
+
+      <ConfirmDialog
+        open={Boolean(confirmRemoveMember)}
+        title="Xóa thành viên này?"
+        description={
+          confirmRemoveMember
+            ? `"${confirmRemoveMember.name}" sẽ bị xóa khỏi nhóm và không còn được chia tiền trong các khoản chi của nhóm nữa.`
+            : ''
+        }
+        confirmLabel="Xóa thành viên"
+        onCancel={() => setConfirmRemoveMember(null)}
+        onConfirm={async () => {
+          if (confirmRemoveMember) {
+            await handleRemoveConfirmed(confirmRemoveMember);
+          }
+        }}
+      />
     </div>
   );
 }

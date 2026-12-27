@@ -4,6 +4,8 @@ import {
   BookOpen,
   Calendar,
   Check,
+  CheckCircle2,
+  Clock,
   Copy,
   Filter,
   Minus,
@@ -19,26 +21,36 @@ import {
   X,
 } from 'lucide-react';
 import { useApp } from '../contexts/AppContext';
-import { usePersonalDebtEntries, usePersonalDebts } from '../hooks/usePersonalDebts';
+import {
+  usePersonalDebtEntries,
+  usePersonalDebtPaymentRequests,
+  usePersonalDebts,
+} from '../hooks/usePersonalDebts';
 import {
   addPersonalDebtEntries,
+  approvePersonalDebtPaymentRequest,
   buildPersonalDebtNoteText,
   buildPersonalDebtShareUrl,
   createPersonalDebtLedger,
   deletePersonalDebtEntry,
   deletePersonalDebtLedger,
+  formatFullDate,
   formatShortDate,
   formatShortK,
   parseQuickAmounts,
+  rejectPersonalDebtPaymentRequest,
   updatePersonalDebtMeta,
 } from '../lib/personalDebtService';
 import { formatVND } from '../lib/splitting';
 import type {
   PersonalDebtDirection,
+  PersonalDebtEntry,
   PersonalDebtEntryType,
   PersonalDebtLedger,
+  PersonalDebtPaymentRequest,
 } from '../types/models';
 import { PersonalDebtSlipModal } from './PersonalDebtSlipModal';
+import { ConfirmDialog } from './ConfirmDialog';
 import { getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { FloatingDock, type DockItem } from './FloatingDock';
 import { SwipeableListItem } from './SwipeableListItem';
@@ -106,6 +118,14 @@ export function PersonalDebtsWorkspace({
 
   // VietQR & Share slip modal
   const [showSlipModal, setShowSlipModal] = useState(false);
+  const [processingReqId, setProcessingReqId] = useState<string | null>(null);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone?: 'danger' | 'warning';
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   useEffect(() => {
     if (openNewLedgerSignal > 0) {
@@ -131,6 +151,7 @@ export function PersonalDebtsWorkspace({
   const { entries, computedBalance, loading: loadingEntries } = usePersonalDebtEntries(
     activeLedger?.id || null
   );
+  const { pendingRequests } = usePersonalDebtPaymentRequests(activeLedger?.shareToken);
 
   const displayBalance = activeLedger
     ? loadingEntries
@@ -302,7 +323,7 @@ export function PersonalDebtsWorkspace({
     }
   };
 
-  const handleDeleteEntry = async (entryId: string) => {
+  const handleDeleteEntryConfirmed = async (entryId: string) => {
     if (!user || !activeLedger) return;
     setDeletingEntryId(entryId);
     try {
@@ -323,7 +344,70 @@ export function PersonalDebtsWorkspace({
       pushToast({ title: 'Không thể xóa dòng này', tone: 'warning' });
     } finally {
       setDeletingEntryId(null);
+      setConfirmState(null);
     }
+  };
+
+  const requestDeleteEntry = (item: PersonalDebtEntry) => {
+    const sign = item.type === 'add' ? '+' : '-';
+    setConfirmState({
+      title: 'Xóa dòng giao dịch này?',
+      description: `Dòng ${sign}${formatVND(item.amount)}${item.note ? ` (${item.note})` : ''} ngày ${formatFullDate(item.entryDate)} sẽ bị xóa và số dư sẽ tự tính lại.`,
+      confirmLabel: 'Xóa dòng',
+      onConfirm: () => handleDeleteEntryConfirmed(item.id),
+    });
+  };
+
+  const handleApproveRequest = async (req: PersonalDebtPaymentRequest) => {
+    if (!user || !activeLedger) return;
+    setProcessingReqId(req.id);
+    try {
+      const nextBal = await approvePersonalDebtPaymentRequest(
+        user.uid,
+        activeLedger,
+        entries,
+        req,
+        pendingRequests.length,
+        profile,
+        user.displayName || 'Chủ sổ'
+      );
+      pushToast({
+        title: `Đã phê duyệt trừ -${formatVND(req.amount)}`,
+        description: `Số dư còn lại: ${formatVND(nextBal)}`,
+        tone: 'success',
+      });
+    } catch {
+      pushToast({ title: 'Không thể phê duyệt yêu cầu này', tone: 'warning' });
+    } finally {
+      setProcessingReqId(null);
+    }
+  };
+
+  const requestRejectPayment = (req: PersonalDebtPaymentRequest) => {
+    if (!user || !activeLedger) return;
+    setConfirmState({
+      title: 'Từ chối yêu cầu trừ nợ?',
+      description: `Yêu cầu báo đã trả -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`,
+      confirmLabel: 'Từ chối',
+      tone: 'warning',
+      onConfirm: async () => {
+        setProcessingReqId(req.id);
+        try {
+          await rejectPersonalDebtPaymentRequest(
+            user.uid,
+            activeLedger,
+            req,
+            pendingRequests.length
+          );
+          pushToast({ title: 'Đã từ chối yêu cầu trừ nợ', tone: 'info' });
+        } catch {
+          pushToast({ title: 'Không thể từ chối yêu cầu', tone: 'warning' });
+        } finally {
+          setProcessingReqId(null);
+          setConfirmState(null);
+        }
+      },
+    });
   };
 
   const handleSaveMeta = async (e: React.FormEvent) => {
@@ -351,19 +435,28 @@ export function PersonalDebtsWorkspace({
     setEditingMeta(true);
   };
 
-  const handleDeleteLedger = async (target?: PersonalDebtLedger) => {
+  const requestDeleteLedger = (target?: PersonalDebtLedger) => {
     const ledger = target || activeLedger;
     if (!user || !ledger) return;
     const name = ledger.personName;
-    try {
-      await deletePersonalDebtLedger(user.uid, ledger);
-      if (activeLedger?.id === ledger.id) {
-        setMobileDetailOpen(false);
-      }
-      pushToast({ title: `Đã xóa sổ của ${name}`, tone: 'info' });
-    } catch {
-      pushToast({ title: 'Không thể xóa sổ nợ này', tone: 'warning' });
-    }
+    setConfirmState({
+      title: 'Xóa sổ nợ này?',
+      description: `Toàn bộ sổ nợ và lịch sử ghi/trừ nợ của "${name}" sẽ bị xóa vĩnh viễn và không thể khôi phục.`,
+      confirmLabel: 'Xóa sổ nợ',
+      onConfirm: async () => {
+        try {
+          await deletePersonalDebtLedger(user.uid, ledger);
+          if (activeLedger?.id === ledger.id) {
+            setMobileDetailOpen(false);
+          }
+          pushToast({ title: `Đã xóa sổ của ${name}`, tone: 'info' });
+        } catch {
+          pushToast({ title: 'Không thể xóa sổ nợ này', tone: 'warning' });
+        } finally {
+          setConfirmState(null);
+        }
+      },
+    });
   };
 
   const handleCopyPlainNote = async () => {
@@ -656,18 +749,28 @@ export function PersonalDebtsWorkspace({
                           label: 'Xóa',
                           icon: Trash2,
                           tone: 'rose',
-                          onClick: () => handleDeleteLedger(item),
+                          onClick: () => requestDeleteLedger(item),
                         },
                       ]}
                     >
                       <div className="flex items-center justify-between gap-3">
                         <div className="flex items-center gap-3 min-w-0">
-                          <div
-                            className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-display font-extrabold shrink-0 ${getPastelAvatarClass(
-                              item.personName
-                            )}`}
-                          >
-                            {getAvatarInitials(item.personName)}
+                          <div className="relative shrink-0">
+                            <div
+                              className={`w-10 h-10 rounded-full flex items-center justify-center text-xs font-display font-extrabold ${getPastelAvatarClass(
+                                item.personName
+                              )}`}
+                            >
+                              {getAvatarInitials(item.personName)}
+                            </div>
+                            {(item.pendingRequestCount ?? 0) > 0 && (
+                              <span
+                                title="Có yêu cầu trừ nợ chờ phê duyệt"
+                                className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-teal-500 text-white text-[10px] font-mono font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#201A29]"
+                              >
+                                {item.pendingRequestCount}
+                              </span>
+                            )}
                           </div>
                           <div className="min-w-0">
                             <div className="flex items-center gap-1.5 min-w-0">
@@ -679,7 +782,13 @@ export function PersonalDebtsWorkspace({
                               </span>
                             </div>
                             <div className="text-xs font-mono text-[#564664] dark:text-[#A495B5] truncate mt-0.5">
-                              {item.lastEntrySummary || 'Chưa có ghi chép'}
+                              {(item.pendingRequestCount ?? 0) > 0 ? (
+                                <span className="font-sans font-semibold text-teal-600 dark:text-teal-400">
+                                  {item.pendingRequestCount} yêu cầu trừ nợ chờ duyệt
+                                </span>
+                              ) : (
+                                item.lastEntrySummary || 'Chưa có ghi chép'
+                              )}
                             </div>
                           </div>
                         </div>
@@ -771,7 +880,7 @@ export function PersonalDebtsWorkspace({
                       </button>
                       <button
                         type="button"
-                        onClick={() => handleDeleteLedger()}
+                        onClick={() => requestDeleteLedger()}
                         aria-label="Xóa sổ nợ"
                         className="h-9 w-9 rounded-xl text-[#8C7B9B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 flex items-center justify-center transition-colors"
                       >
@@ -884,6 +993,69 @@ export function PersonalDebtsWorkspace({
                     </div>
                   </div>
                 </div>
+
+                {/* PENDING DEBTOR PAYMENT (-) APPROVAL QUEUE */}
+                {pendingRequests.length > 0 && (
+                  <div className="p-4 sm:p-5 bg-teal-50/65 dark:bg-teal-950/25 border-b border-teal-200/80 dark:border-teal-500/25 space-y-2.5">
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="inline-flex items-center gap-1.5 text-xs font-display font-extrabold text-teal-800 dark:text-teal-300">
+                        <Clock className="w-4 h-4 shrink-0" />
+                        <span>
+                          Chờ phê duyệt trừ nợ ({pendingRequests.length})
+                        </span>
+                      </div>
+                      <span className="text-[11px] font-medium text-teal-700/80 dark:text-teal-300/80 truncate">
+                        Từ link chia sẻ
+                      </span>
+                    </div>
+
+                    <div className="space-y-2">
+                      {pendingRequests.map((req) => {
+                        const busy = processingReqId === req.id;
+                        return (
+                          <div
+                            key={req.id}
+                            className="rounded-2xl bg-white dark:bg-[#201A29] border border-teal-200/80 dark:border-teal-500/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
+                          >
+                            <div className="min-w-0">
+                              <div className="flex items-center gap-2 flex-wrap">
+                                <span className="font-mono text-sm font-bold text-teal-600 dark:text-teal-400 whitespace-nowrap">
+                                  -{formatVND(req.amount)}
+                                </span>
+                                <span className="text-[11px] font-mono text-[#8C7B9B]">
+                                  · {formatFullDate(req.entryDate)}
+                                </span>
+                              </div>
+                              <div className="text-xs text-[#564664] dark:text-[#C5B7D6] truncate mt-0.5">
+                                {req.note || `${activeLedger.personName} báo đã thanh toán`}
+                              </div>
+                            </div>
+
+                            <div className="flex items-center gap-1.5 shrink-0">
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => requestRejectPayment(req)}
+                                className="h-9 px-3 rounded-xl border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-display font-bold whitespace-nowrap transition-colors disabled:opacity-50"
+                              >
+                                Từ chối
+                              </button>
+                              <button
+                                type="button"
+                                disabled={busy}
+                                onClick={() => handleApproveRequest(req)}
+                                className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white text-xs font-display font-bold inline-flex items-center gap-1 whitespace-nowrap shadow-xs transition-all disabled:opacity-50"
+                              >
+                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                <span>{busy ? 'Đang xử lý...' : 'Phê duyệt'}</span>
+                              </button>
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
+                  </div>
+                )}
 
                 {/* QUICK ONE-TAP +/- ENTRY COMPOSER (Like MIUI Notes, but automatic!) */}
                 <form
@@ -1176,7 +1348,7 @@ export function PersonalDebtsWorkspace({
                                 icon: Trash2,
                                 tone: 'rose',
                                 disabled: deletingEntryId === item.id,
-                                onClick: () => handleDeleteEntry(item.id),
+                                onClick: () => requestDeleteEntry(item),
                               },
                             ]}
                           >
@@ -1459,6 +1631,20 @@ export function PersonalDebtsWorkspace({
                 },
               ] as DockItem[])
         }
+      />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Xác nhận xóa'}
+        tone={confirmState?.tone || 'danger'}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={async () => {
+          if (confirmState) {
+            await confirmState.onConfirm();
+          }
+        }}
       />
     </div>
   );

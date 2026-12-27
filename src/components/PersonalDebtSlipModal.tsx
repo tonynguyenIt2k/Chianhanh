@@ -29,6 +29,7 @@ import {
 } from '../lib/personalDebtService';
 import { updateUserProfileBank } from '../lib/firestoreService';
 import { useApp } from '../contexts/AppContext';
+import { ConfirmDialog } from './ConfirmDialog';
 import type { PersonalDebtEntry, PersonalDebtLedger } from '../types/models';
 
 interface Props {
@@ -48,6 +49,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
   const [publishing, setPublishing] = useState(false);
   const [revoking, setRevoking] = useState(false);
+  const [confirmRevoke, setConfirmRevoke] = useState(false);
   const [allowDebtorAdd, setAllowDebtorAdd] = useState(Boolean(ledger.allowDebtorAdd));
   const [togglingPerm, setTogglingPerm] = useState(false);
   const [editingBank, setEditingBank] = useState(
@@ -512,7 +514,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                 <button
                   type="button"
                   disabled={revoking}
-                  onClick={handleRevokeLink}
+                  onClick={() => setConfirmRevoke(true)}
                   className="text-xs font-semibold text-rose-500 dark:text-rose-400 hover:underline inline-flex items-center gap-1 whitespace-nowrap shrink-0"
                 >
                   <Link2Off className="w-3.5 h-3.5 shrink-0" />
@@ -600,6 +602,19 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
           </div>
         </div>
       </div>
+
+      <ConfirmDialog
+        open={confirmRevoke}
+        title="Tắt link xem công khai?"
+        description="Người đang giữ đường dẫn cũ sẽ không thể xem sổ nợ hoặc tự ghi thêm nợ được nữa."
+        confirmLabel="Tắt link"
+        tone="warning"
+        onCancel={() => setConfirmRevoke(false)}
+        onConfirm={async () => {
+          await handleRevokeLink();
+          setConfirmRevoke(false);
+        }}
+      />
     </div>
   );
 }

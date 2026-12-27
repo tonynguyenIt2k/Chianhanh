@@ -6,6 +6,7 @@ import {
   increment,
   limit,
   onSnapshot,
+  orderBy,
   query,
   serverTimestamp,
   writeBatch,
@@ -21,6 +22,7 @@ import {
   type PersonalDebtEntry,
   type PersonalDebtEntryType,
   type PersonalDebtLedger,
+  type PersonalDebtPaymentRequest,
   type PersonalDebtSlip,
   type PersonalDebtSlipEntry,
   type UserProfile,
@@ -520,6 +522,10 @@ export async function deletePersonalDebtLedger(uid: string, ledger: PersonalDebt
     entriesSnap.docs.forEach((d) => batch.delete(d.ref));
     batch.delete(doc(db, 'users', uid, 'personalDebts', ledger.id));
     if (ledger.shareToken && ledger.shareToken.length >= 16) {
+      const reqSnap = await getDocs(
+        query(collection(db, 'personalDebtSlips', ledger.shareToken, 'paymentRequests'), limit(100))
+      );
+      reqSnap.docs.forEach((d) => batch.delete(d.ref));
       batch.delete(doc(db, 'personalDebtSlips', ledger.shareToken));
     }
     await batch.commit();
@@ -631,15 +637,19 @@ export async function updatePersonalDebtAllowDebtorAdd(
 export async function revokePersonalDebtSlip(uid: string, ledger: PersonalDebtLedger): Promise<void> {
   if (!ledger.shareToken) return;
   const tokenId = ledger.shareToken;
-  const batch = writeBatch(db);
-  batch.delete(doc(db, 'personalDebtSlips', tokenId));
-  batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id), {
-    shareToken: '',
-    allowDebtorAdd: false,
-    updatedAt: serverTimestamp(),
-  });
-
   try {
+    const reqSnap = await getDocs(
+      query(collection(db, 'personalDebtSlips', tokenId, 'paymentRequests'), limit(100))
+    );
+    const batch = writeBatch(db);
+    reqSnap.docs.forEach((d) => batch.delete(d.ref));
+    batch.delete(doc(db, 'personalDebtSlips', tokenId));
+    batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id), {
+      shareToken: '',
+      allowDebtorAdd: false,
+      pendingRequestCount: 0,
+      updatedAt: serverTimestamp(),
+    });
     await batch.commit();
   } catch (error) {
     handleFirestoreError(error, OperationType.DELETE, `personalDebtSlips/${tokenId}`);
@@ -763,5 +773,228 @@ export async function addDebtorSelfEntryByToken(
     return { nextBalance };
   } catch (error) {
     handleFirestoreError(error, OperationType.UPDATE, `personalDebtSlips/${tokenId}`);
+  }
+}
+
+/**
+ * Subscribes live to debtor payment (-) approval requests for a public personal debt slip.
+ */
+export function subscribeSlipPaymentRequests(
+  tokenId: string,
+  onData: (requests: PersonalDebtPaymentRequest[]) => void
+): Unsubscribe {
+  if (!tokenId || tokenId.length < 16) {
+    onData([]);
+    return () => {};
+  }
+  const q = query(
+    collection(db, 'personalDebtSlips', tokenId, 'paymentRequests'),
+    orderBy('createdAt', 'desc'),
+    limit(50)
+  );
+  return onSnapshot(
+    q,
+    (snap) => {
+      onData(
+        snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<PersonalDebtPaymentRequest, 'id'>),
+        }))
+      );
+    },
+    () => {
+      onData([]);
+    }
+  );
+}
+
+/**
+ * Allows a debtor opening an active public slip (with remaining balance > 0)
+ * to submit a (-) debt-reduction / payment claim that requires owner approval.
+ */
+export async function submitDebtorPaymentRequestByToken(
+  tokenId: string,
+  slip: PersonalDebtSlip,
+  input: { amount: number; note: string }
+): Promise<string> {
+  if (!tokenId || tokenId.length < 16 || !slip.active) {
+    throw new Error('Link sổ nợ không còn hiệu lực.');
+  }
+  if (slip.currentBalance <= 0) {
+    throw new Error('Khoản nợ đã được tất toán.');
+  }
+
+  const amount = Math.round(input.amount);
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    amount > slip.currentBalance ||
+    amount > DEBTOR_MAX_SINGLE_ADD
+  ) {
+    throw new Error('Số tiền báo trả không hợp lệ hoặc vượt quá số nợ hiện tại.');
+  }
+
+  const requestId = generateSafeId('pdr', 14);
+  const entryDate = new Date().toISOString().slice(0, 10);
+  const cleanNote = sanitizeStr(input.note || '', 160);
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'personalDebtSlips', tokenId, 'paymentRequests', requestId), {
+    id: requestId,
+    tokenId,
+    ownerUid: slip.ownerUid,
+    ledgerId: slip.ledgerId,
+    amount,
+    entryDate,
+    note: cleanNote,
+    status: 'pending',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'users', slip.ownerUid, 'personalDebts', slip.ledgerId), {
+    pendingRequestCount: increment(1),
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return requestId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `personalDebtSlips/${tokenId}/paymentRequests/${requestId}`);
+  }
+}
+
+/**
+ * Owner approves a pending debtor payment (-) request:
+ * atomically deducts the balance, writes a (-) entry, syncs the public slip, and marks request approved.
+ */
+export async function approvePersonalDebtPaymentRequest(
+  uid: string,
+  ledger: PersonalDebtLedger,
+  existingEntries: PersonalDebtEntry[],
+  request: PersonalDebtPaymentRequest,
+  remainingPendingCount: number,
+  profile: UserProfile | null,
+  ownerFallbackName: string
+): Promise<number> {
+  const entryId = generateSafeId('pde', 14);
+  const nowMs = Date.now();
+  const newEntry: PersonalDebtEntry = {
+    id: entryId,
+    ledgerId: ledger.id,
+    ownerUid: uid,
+    type: 'subtract',
+    amount: request.amount,
+    entryDate: request.entryDate,
+    note: sanitizeStr(request.note || 'Người nợ báo đã trả', 160),
+    balanceAfter: 0,
+    addedBy: 'debtor',
+    createdAt: { toMillis: () => nowMs } as unknown as PersonalDebtEntry['createdAt'],
+  };
+
+  const { ordered, finalBalance } = computeRunningEntries([...existingEntries, newEntry]);
+  const lastEntry = ordered[ordered.length - 1];
+  const nextStatus = finalBalance === 0 ? 'settled' : 'open';
+  const nextPending = Math.max(0, remainingPendingCount - 1);
+
+  const batch = writeBatch(db);
+
+  for (const item of ordered) {
+    if (item.id === entryId) {
+      batch.set(doc(db, 'users', uid, 'personalDebts', ledger.id, 'entries', entryId), {
+        ledgerId: ledger.id,
+        ownerUid: uid,
+        type: 'subtract',
+        amount: item.amount,
+        entryDate: item.entryDate,
+        note: item.note,
+        balanceAfter: item.balanceAfter,
+        addedBy: 'debtor',
+        createdAt: serverTimestamp(),
+      });
+    } else {
+      const orig = existingEntries.find((e) => e.id === item.id);
+      if (orig && orig.balanceAfter !== item.balanceAfter) {
+        batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id, 'entries', item.id), {
+          balanceAfter: item.balanceAfter,
+        });
+      }
+    }
+  }
+
+  batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id), {
+    currentBalance: finalBalance,
+    status: nextStatus,
+    entryCount: ordered.length,
+    lastEntrySummary: lastEntry ? buildLastEntrySummary(lastEntry) : '',
+    pendingRequestCount: nextPending,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (ledger.shareToken && ledger.shareToken.length >= 16) {
+    const ownerName =
+      sanitizeStr(profile?.displayName || ownerFallbackName || 'Chủ sổ', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Chủ sổ';
+    batch.update(doc(db, 'personalDebtSlips', ledger.shareToken), {
+      ownerName,
+      personName: ledger.personName,
+      direction: ledger.direction,
+      currentBalance: finalBalance,
+      status: nextStatus,
+      bankCode: sanitizeStr(profile?.bankCode || '', SCHEMA_LIMITS.BANK_CODE_MAX),
+      bankAccount: sanitizeStr(profile?.bankAccount || '', SCHEMA_LIMITS.BANK_ACCOUNT_MAX),
+      bankAccountName: sanitizeStr(profile?.bankAccountName || '', SCHEMA_LIMITS.BANK_ACCOUNT_NAME_MAX),
+      recentEntries: toSlipEntries(ordered),
+      updatedAt: serverTimestamp(),
+    });
+  }
+
+  batch.update(doc(db, 'personalDebtSlips', request.tokenId, 'paymentRequests', request.id), {
+    status: 'approved',
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return finalBalance;
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `personalDebtSlips/${request.tokenId}/paymentRequests/${request.id}`
+    );
+  }
+}
+
+/**
+ * Owner rejects a pending debtor payment (-) request (balance remains unchanged).
+ */
+export async function rejectPersonalDebtPaymentRequest(
+  uid: string,
+  ledger: PersonalDebtLedger,
+  request: PersonalDebtPaymentRequest,
+  remainingPendingCount: number
+): Promise<void> {
+  const nextPending = Math.max(0, remainingPendingCount - 1);
+  const batch = writeBatch(db);
+
+  batch.update(doc(db, 'personalDebtSlips', request.tokenId, 'paymentRequests', request.id), {
+    status: 'rejected',
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id), {
+    pendingRequestCount: nextPending,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(
+      error,
+      OperationType.UPDATE,
+      `personalDebtSlips/${request.tokenId}/paymentRequests/${request.id}`
+    );
   }
 }

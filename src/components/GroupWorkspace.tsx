@@ -71,6 +71,7 @@ import { FloatingDock } from './FloatingDock';
 import { SwipeableListItem, type SwipeAction } from './SwipeableListItem';
 import { ListLoadingSkeleton } from './LoadingVisuals';
 import { PWAInstallButton } from './PWAControls';
+import { ConfirmDialog } from './ConfirmDialog';
 import { usePersonalDebts } from '../hooks/usePersonalDebts';
 import { formatShortK } from '../lib/personalDebtService';
 
@@ -179,6 +180,13 @@ export function GroupWorkspace({
     category: 'an_uong',
   });
   const [savingListGroup, setSavingListGroup] = useState(false);
+  const [confirmState, setConfirmState] = useState<{
+    title: string;
+    description: string;
+    confirmLabel: string;
+    tone?: 'danger' | 'warning';
+    onConfirm: () => Promise<void>;
+  } | null>(null);
 
   // Modals
   const [showCreateGroup, setShowCreateGroup] = useState(false);
@@ -371,27 +379,49 @@ export function GroupWorkspace({
     });
   };
 
-  const handleRemoveGroup = async () => {
+  const handleRemoveGroup = () => {
     if (!user || !resolvedGroupId) return;
-    await removeGroupFromMyList(user.uid, resolvedGroupId, Boolean(isOwner));
-    pushToast({
-      title: isOwner ? 'Đã xóa nhóm' : 'Đã rời nhóm',
-      tone: 'info',
+    const owner = Boolean(isOwner);
+    const name = group?.name || 'nhóm này';
+    setConfirmState({
+      title: owner ? 'Xóa nhóm này?' : 'Rời khỏi nhóm này?',
+      description: owner
+        ? `Nhóm "${name}" sẽ bị xóa khỏi danh sách của bạn. Hành động này không thể hoàn tác.`
+        : `Bạn sẽ rời khỏi nhóm "${name}" và không còn thấy nhóm này trong danh sách.`,
+      confirmLabel: owner ? 'Xóa nhóm' : 'Rời nhóm',
+      onConfirm: async () => {
+        await removeGroupFromMyList(user.uid, resolvedGroupId, owner);
+        pushToast({
+          title: owner ? 'Đã xóa nhóm' : 'Đã rời nhóm',
+          tone: 'info',
+        });
+        onSelectGroup(null);
+        setGroupView('list');
+        setConfirmState(null);
+      },
     });
-    onSelectGroup(null);
-    setGroupView('list');
   };
 
-  const handleDeleteListGroup = async (m: UserMembership) => {
+  const handleDeleteListGroup = (m: UserMembership) => {
     if (!user) return;
     const owner = m.role === 'owner';
-    await removeGroupFromMyList(user.uid, m.groupId, owner);
-    if (m.groupId === resolvedGroupId) {
-      onSelectGroup(null);
-    }
-    pushToast({
-      title: owner ? `Đã xóa "${m.groupName}"` : `Đã rời "${m.groupName}"`,
-      tone: 'info',
+    setConfirmState({
+      title: owner ? 'Xóa nhóm này?' : 'Rời khỏi nhóm này?',
+      description: owner
+        ? `Nhóm "${m.groupName}" sẽ bị xóa khỏi danh sách của bạn. Hành động này không thể hoàn tác.`
+        : `Bạn sẽ rời khỏi nhóm "${m.groupName}" và không còn thấy nhóm này trong danh sách.`,
+      confirmLabel: owner ? 'Xóa nhóm' : 'Rời nhóm',
+      onConfirm: async () => {
+        await removeGroupFromMyList(user.uid, m.groupId, owner);
+        if (m.groupId === resolvedGroupId) {
+          onSelectGroup(null);
+        }
+        pushToast({
+          title: owner ? `Đã xóa "${m.groupName}"` : `Đã rời "${m.groupName}"`,
+          tone: 'info',
+        });
+        setConfirmState(null);
+      },
     });
   };
 
@@ -418,10 +448,18 @@ export function GroupWorkspace({
     }
   };
 
-  const handleDeleteExpenseDirect = async (exp: Expense) => {
+  const handleDeleteExpenseDirect = (exp: Expense) => {
     if (!group) return;
-    await deleteExpense(group.id, totalExpenseAmount, exp, actor);
-    pushToast({ title: `Đã xóa "${exp.title}"`, tone: 'info' });
+    setConfirmState({
+      title: 'Xóa khoản chi này?',
+      description: `Khoản chi "${exp.title}" (${formatVND(exp.amount)}) sẽ bị xóa và số dư nhóm sẽ tự động tính lại.`,
+      confirmLabel: 'Xóa khoản chi',
+      onConfirm: async () => {
+        await deleteExpense(group.id, totalExpenseAmount, exp, actor);
+        pushToast({ title: `Đã xóa "${exp.title}"`, tone: 'info' });
+        setConfirmState(null);
+      },
+    });
   };
 
   const formatShortDate = (ts?: { toDate: () => Date }) => {
@@ -1859,9 +1897,17 @@ export function GroupWorkspace({
                                         label: 'Hủy',
                                         icon: Trash2,
                                         tone: 'rose',
-                                        onClick: async () => {
-                                          await deleteSettlement(group.id, st, actor);
-                                          pushToast({ title: 'Đã hủy lượt hoàn tiền', tone: 'info' });
+                                        onClick: () => {
+                                          setConfirmState({
+                                            title: 'Hủy lượt hoàn tiền này?',
+                                            description: `Giao dịch ${st.fromMemberName} → ${st.toMemberName} (${formatVND(st.amount)}) sẽ bị xóa và số dư nợ nhóm sẽ tự tính lại.`,
+                                            confirmLabel: 'Xác nhận hủy',
+                                            onConfirm: async () => {
+                                              await deleteSettlement(group.id, st, actor);
+                                              pushToast({ title: 'Đã hủy lượt hoàn tiền', tone: 'info' });
+                                              setConfirmState(null);
+                                            },
+                                          });
                                         },
                                       },
                                     ]
@@ -1911,9 +1957,11 @@ export function GroupWorkspace({
                   <MembersAndRolesPanel
                     group={group}
                     members={members}
+                    expenses={expenses}
                     balances={balances}
                     currentUserUid={user?.uid || ''}
                     canManageMembers={myPermissions.canManageMembers}
+                    canEditExpense={myPermissions.canEditExpense}
                     actor={actor}
                   />
                 )}
@@ -2099,6 +2147,7 @@ export function GroupWorkspace({
       {selectedExpense && group && (
         <ExpenseDetailDrawer
           expense={expenses.find((e) => e.id === selectedExpense.id) || selectedExpense}
+          members={members}
           activities={activities}
           canEdit={myPermissions.canEditExpense}
           canDelete={myPermissions.canDeleteExpense}
@@ -2137,6 +2186,20 @@ export function GroupWorkspace({
           onClose={() => setDebtSlipSource(null)}
         />
       )}
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Xác nhận xóa'}
+        tone={confirmState?.tone || 'danger'}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={async () => {
+          if (confirmState) {
+            await confirmState.onConfirm();
+          }
+        }}
+      />
     </div>
   );
 }

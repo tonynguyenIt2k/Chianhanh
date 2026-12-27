@@ -58,23 +58,44 @@ export function ExpenseFormModal({
   const [note, setNote] = useState(editingExpense?.note || '');
   const [submitting, setSubmitting] = useState(false);
 
-  // Selected member IDs for equal split
+  // Selected member IDs for equal split (restricted to currently active members)
   const [selectedIds, setSelectedIds] = useState<string[]>(() => {
+    const activeIds = new Set(members.map((m) => m.id));
     if (editingExpense) {
-      return editingExpense.splits.map((s) => s.memberId);
+      const filtered = editingExpense.splits
+        .map((s) => s.memberId)
+        .filter((id) => activeIds.has(id));
+      return filtered.length > 0 ? filtered : members.map((m) => m.id);
     }
     return members.map((m) => m.id);
   });
 
-  // Percentages map for percentage split
+  // Percentages map for percentage split (normalized to 100% among active members)
   const [percentages, setPercentages] = useState<Record<string, number>>(() => {
     const map: Record<string, number> = {};
     if (editingExpense) {
-      for (const m of members) {
+      const rawSum = members.reduce((sum, m) => {
         const found = editingExpense.splits.find((s) => s.memberId === m.id);
-        map[m.id] = found ? found.percentage : 0;
+        return sum + (found ? found.percentage : 0);
+      }, 0);
+      if (rawSum > 0) {
+        let running = 0;
+        const positiveMembers = members.filter((m) =>
+          editingExpense.splits.some((s) => s.memberId === m.id && s.percentage > 0)
+        );
+        for (const m of members) map[m.id] = 0;
+        positiveMembers.forEach((m, idx) => {
+          const found = editingExpense.splits.find((s) => s.memberId === m.id);
+          const raw = found ? found.percentage : 0;
+          const isLast = idx === positiveMembers.length - 1;
+          const normalized = isLast
+            ? Math.max(0, Number((100 - running).toFixed(2)))
+            : Number(((raw / rawSum) * 100).toFixed(2));
+          running += normalized;
+          map[m.id] = normalized;
+        });
+        return map;
       }
-      return map;
     }
     const equalPct = members.length > 0 ? Number((100 / members.length).toFixed(2)) : 0;
     members.forEach((m, idx) => {
@@ -87,7 +108,8 @@ export function ExpenseFormModal({
   });
 
   useEffect(() => {
-    if (!paidByMemberId && members.length > 0) {
+    const activeIds = new Set(members.map((m) => m.id));
+    if ((!paidByMemberId || !activeIds.has(paidByMemberId)) && members.length > 0) {
       setPaidByMemberId(members[0].id);
     }
   }, [members, paidByMemberId]);
