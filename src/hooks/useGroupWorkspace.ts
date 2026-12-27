@@ -1,0 +1,516 @@
+import { useEffect, useMemo, useRef, useState } from 'react';
+import {
+  collection,
+  doc,
+  limit,
+  onSnapshot,
+  orderBy,
+  query,
+  where,
+} from 'firebase/firestore';
+import { db, handleFirestoreError, OperationType } from '../lib/firebase';
+import { useApp } from '../contexts/AppContext';
+import {
+  getPermissionsForRole,
+  type ActivityLog,
+  type DebtRecord,
+  type Expense,
+  type Group,
+  type GroupMember,
+  type MemberPermissions,
+  type Settlement,
+  type ShareLink,
+  type UserMembership,
+} from '../types/models';
+
+export interface LiveNotification {
+  id: string;
+  summary: string;
+  actorName: string;
+  action: string;
+  targetId: string;
+  createdAtMs: number;
+  read: boolean;
+}
+
+export interface GuestAccessConfig {
+  mode: 'view' | 'track';
+  tokenId: string;
+}
+
+export function useMemberships() {
+  const { user, authReady } = useApp();
+  const [memberships, setMemberships] = useState<UserMembership[]>([]);
+  const [loading, setLoading] = useState(true);
+
+  const uid = user?.uid;
+
+  useEffect(() => {
+    if (!authReady || !uid) {
+      setMemberships([]);
+      setLoading(false);
+      return;
+    }
+
+    setLoading(true);
+    const path = `users/${uid}/memberships`;
+    const q = query(
+      collection(db, 'users', uid, 'memberships'),
+      orderBy('updatedAt', 'desc'),
+      limit(40)
+    );
+
+    const unsubscribe = onSnapshot(
+      q,
+      (snap) => {
+        const items: UserMembership[] = snap.docs.map((d) => d.data() as UserMembership);
+        setMemberships(items);
+        setLoading(false);
+      },
+      (err) => {
+        setLoading(false);
+        handleFirestoreError(err, OperationType.LIST, path);
+      }
+    );
+
+    return unsubscribe;
+  }, [authReady, uid]);
+
+  return { memberships, loading };
+}
+
+export function useGroupWorkspace(
+  groupId: string | null,
+  guestAccess: GuestAccessConfig | null = null
+) {
+  const { user, authReady, pushToast } = useApp();
+  const uid = user?.uid;
+  const isGuestMode = !uid && Boolean(guestAccess);
+  const canSubscribe = authReady && Boolean(groupId) && (Boolean(uid) || Boolean(guestAccess));
+
+  const [group, setGroup] = useState<Group | null>(null);
+  const [members, setMembers] = useState<GroupMember[]>([]);
+  const [expenses, setExpenses] = useState<Expense[]>([]);
+  const [settlements, setSettlements] = useState<Settlement[]>([]);
+  const [debts, setDebts] = useState<DebtRecord[]>([]);
+  const [activities, setActivities] = useState<ActivityLog[]>([]);
+  const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [accessDenied, setAccessDenied] = useState(false);
+  const [notifications, setNotifications] = useState<LiveNotification[]>([]);
+  const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState<boolean>(() => {
+    try {
+      return localStorage.getItem('chianhanh_browser_alerts') === 'true';
+    } catch {
+      return false;
+    }
+  });
+
+  const seenActivityIdsRef = useRef<Set<string>>(new Set());
+  const activitiesBootstrappedRef = useRef(false);
+  const seenExpenseVersionsRef = useRef<Map<string, number>>(new Map());
+  const expensesBootstrappedRef = useRef(false);
+
+  // Reset refs when switching groups or modes
+  useEffect(() => {
+    seenActivityIdsRef.current = new Set();
+    activitiesBootstrappedRef.current = false;
+    seenExpenseVersionsRef.current = new Map();
+    expensesBootstrappedRef.current = false;
+    setAccessDenied(false);
+    setNotifications([]);
+  }, [groupId, guestAccess?.tokenId]);
+
+  // 0. Live monitor the guest share link so revoking immediately ends guest session
+  useEffect(() => {
+    if (!isGuestMode || !guestAccess?.tokenId) return;
+    const ref = doc(db, 'shareLinks', guestAccess.tokenId);
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (!snap.exists()) {
+          setAccessDenied(true);
+          return;
+        }
+        const data = snap.data() as ShareLink;
+        if (!data.active) {
+          setAccessDenied(true);
+        }
+      },
+      (err) => {
+        if (err.code === 'permission-denied') {
+          setAccessDenied(true);
+        }
+      }
+    );
+    return unsub;
+  }, [isGuestMode, guestAccess?.tokenId]);
+
+  const myMember = useMemo(() => {
+    if (!uid) return null;
+    return members.find((m) => m.id === uid || m.linkedUid === uid) || null;
+  }, [members, uid]);
+
+  const myPermissions: MemberPermissions = useMemo(() => {
+    if (isGuestMode && guestAccess) {
+      return getPermissionsForRole(guestAccess.mode === 'track' ? 'tracker' : 'viewer');
+    }
+    if (!myMember) return getPermissionsForRole('viewer');
+    if (myMember.role === 'owner') return getPermissionsForRole('owner');
+    return myMember.permissions;
+  }, [isGuestMode, guestAccess, myMember]);
+
+  const canViewActivityLog = Boolean(
+    (isGuestMode && guestAccess?.mode === 'track') ||
+      (myMember && (myMember.role === 'owner' || myMember.permissions.canViewActivityLog))
+  );
+  const canCreateShareLink = Boolean(
+    !isGuestMode &&
+      myMember &&
+      (myMember.role === 'owner' || myMember.permissions.canCreateShareLink)
+  );
+
+  // 1. Subscribe to group document
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setGroup(null);
+      setLoading(false);
+      return;
+    }
+    setLoading(true);
+    const ref = doc(db, 'groups', groupId);
+    const unsub = onSnapshot(
+      ref,
+      (snap) => {
+        if (snap.exists()) {
+          setGroup({ id: snap.id, ...(snap.data() as Omit<Group, 'id'>) });
+          setAccessDenied(false);
+        } else {
+          setGroup(null);
+        }
+        setLoading(false);
+      },
+      (err) => {
+        setLoading(false);
+        if (err.code === 'permission-denied') {
+          setAccessDenied(true);
+          return;
+        }
+        handleFirestoreError(err, OperationType.GET, `groups/${groupId}`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId]);
+
+  // 2. Subscribe to members subcollection
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setMembers([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'members'),
+      orderBy('createdAt', 'asc'),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setMembers(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<GroupMember, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        if (err.code === 'permission-denied') {
+          setAccessDenied(true);
+          return;
+        }
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/members`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId]);
+
+  // 3. Subscribe to expenses subcollection
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setExpenses([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'expenses'),
+      orderBy('createdAt', 'desc'),
+      limit(120)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: Expense[] = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<Expense, 'id'>),
+        }));
+        setExpenses(list);
+
+        if (!expensesBootstrappedRef.current) {
+          list.forEach((e) => seenExpenseVersionsRef.current.set(e.id, e.editCount));
+          expensesBootstrappedRef.current = true;
+        } else if (!canViewActivityLog) {
+          snap.docChanges().forEach((change) => {
+            const data = change.doc.data() as Omit<Expense, 'id'>;
+            const prevEdit = seenExpenseVersionsRef.current.get(change.doc.id);
+            if (change.type === 'added' && prevEdit === undefined) {
+              seenExpenseVersionsRef.current.set(change.doc.id, data.editCount);
+              pushToast({
+                title: 'Khoản chi mới vừa được thêm',
+                description: `${data.title} · ${data.paidByName}`,
+                tone: 'info',
+              });
+            } else if (change.type === 'modified' && prevEdit !== data.editCount) {
+              seenExpenseVersionsRef.current.set(change.doc.id, data.editCount);
+              pushToast({
+                title: 'Khoản chi vừa được chỉnh sửa',
+                description: `${data.title} · cập nhật bởi ${data.lastEditedByName}`,
+                tone: 'info',
+              });
+            }
+          });
+        }
+      },
+      (err) => {
+        if (err.code === 'permission-denied') return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/expenses`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId, canViewActivityLog, pushToast]);
+
+  // 4. Subscribe to settlements subcollection
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setSettlements([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'settlements'),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setSettlements(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<Settlement, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        if (err.code === 'permission-denied') return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/settlements`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId]);
+
+  // 4b. Subscribe to direct debts (Ghi nợ) subcollection
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setDebts([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'debts'),
+      orderBy('createdAt', 'desc'),
+      limit(100)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setDebts(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<DebtRecord, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        if (err.code === 'permission-denied') return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/debts`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId]);
+
+  // 5. Subscribe to activities subcollection (Live audit trail + Instant notifications for members & no-login trackers)
+  useEffect(() => {
+    if (!canSubscribe || !groupId || !canViewActivityLog) {
+      setActivities([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'activities'),
+      orderBy('createdAt', 'desc'),
+      limit(120)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list: ActivityLog[] = snap.docs.map((d) => ({
+          id: d.id,
+          ...(d.data() as Omit<ActivityLog, 'id'>),
+        }));
+        setActivities(list);
+
+        if (!activitiesBootstrappedRef.current) {
+          list.forEach((a) => seenActivityIdsRef.current.add(a.id));
+          activitiesBootstrappedRef.current = true;
+          return;
+        }
+
+        const freshEntries: LiveNotification[] = [];
+        for (const item of list) {
+          if (!seenActivityIdsRef.current.has(item.id)) {
+            seenActivityIdsRef.current.add(item.id);
+            const isFromOther = !uid || item.actorUid !== uid;
+            freshEntries.push({
+              id: item.id,
+              summary: item.summary,
+              actorName: item.actorName,
+              action: item.action,
+              targetId: item.targetId,
+              createdAtMs: item.createdAt?.toMillis() || Date.now(),
+              read: !isFromOther,
+            });
+
+            if (isFromOther) {
+              pushToast({
+                title: `Cập nhật mới từ ${item.actorName}`,
+                description: item.summary,
+                tone: 'info',
+              });
+
+              if (
+                browserAlertsEnabled &&
+                typeof Notification !== 'undefined' &&
+                Notification.permission === 'granted'
+              ) {
+                try {
+                  new Notification('ChiaNhanh · Thay đổi dữ liệu', {
+                    body: item.summary,
+                  });
+                } catch {
+                  // ignore notification errors in restricted iframes
+                }
+              }
+            }
+          }
+        }
+
+        if (freshEntries.length > 0) {
+          setNotifications((prev) => [...freshEntries, ...prev].slice(0, 30));
+        }
+      },
+      (err) => {
+        if (err.code === 'permission-denied') return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/activities`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, uid, groupId, canViewActivityLog, browserAlertsEnabled, pushToast]);
+
+  // 6. Subscribe to creator's shareLinks for this group (authenticated managers only)
+  useEffect(() => {
+    if (!authReady || !uid || !groupId || !canCreateShareLink) {
+      setShareLinks([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'shareLinks'),
+      where('createdByUid', '==', uid),
+      limit(50)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        const list = snap.docs
+          .map((d) => d.data() as ShareLink)
+          .filter((l) => l.groupId === groupId)
+          .sort((a, b) => (b.createdAt?.toMillis() || 0) - (a.createdAt?.toMillis() || 0));
+        setShareLinks(list);
+      },
+      (err) => {
+        if (err.code === 'permission-denied') return;
+        handleFirestoreError(err, OperationType.LIST, 'shareLinks');
+      }
+    );
+    return unsub;
+  }, [authReady, uid, groupId, canCreateShareLink]);
+
+  const markAllNotificationsRead = () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
+  };
+
+  const toggleBrowserAlerts = async () => {
+    if (browserAlertsEnabled) {
+      setBrowserAlertsEnabled(false);
+      try {
+        localStorage.setItem('chianhanh_browser_alerts', 'false');
+      } catch {
+        // ignore
+      }
+      return;
+    }
+    if (typeof Notification === 'undefined') {
+      pushToast({
+        title: 'Trình duyệt không hỗ trợ thông báo đẩy',
+        description: 'Bạn vẫn nhận thông báo tức thì ngay trên màn hình ứng dụng.',
+        tone: 'warning',
+      });
+      return;
+    }
+    const result = await Notification.requestPermission();
+    if (result === 'granted') {
+      setBrowserAlertsEnabled(true);
+      try {
+        localStorage.setItem('chianhanh_browser_alerts', 'true');
+      } catch {
+        // ignore
+      }
+      pushToast({
+        title: 'Đã bật thông báo trình duyệt',
+        description: 'Mọi thay đổi trong nhóm sẽ báo ngay lập tức.',
+        tone: 'success',
+      });
+    } else {
+      pushToast({
+        title: 'Chưa cấp quyền thông báo',
+        description: 'Thông báo tức thì trong ứng dụng vẫn hoạt động bình thường.',
+        tone: 'warning',
+      });
+    }
+  };
+
+  return {
+    group,
+    members,
+    expenses,
+    settlements,
+    debts,
+    activities,
+    shareLinks,
+    myMember,
+    myPermissions,
+    isGuestMode,
+    loading,
+    accessDenied,
+    notifications,
+    unreadCount: notifications.filter((n) => !n.read).length,
+    markAllNotificationsRead,
+    browserAlertsEnabled,
+    toggleBrowserAlerts,
+  };
+}

@@ -1,0 +1,312 @@
+{
+  "entities": {
+    "UserProfile": {
+      "title": "UserProfile",
+      "description": "Private user account and personal VietQR bank settings.",
+      "type": "object",
+      "properties": {
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "displayName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "email": { "type": "string", "format": "email", "maxLength": 160 },
+        "bankCode": { "type": "string", "maxLength": 30 },
+        "bankAccount": { "type": "string", "maxLength": 40 },
+        "bankAccountName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["uid", "displayName", "email", "bankCode", "bankAccount", "bankAccountName", "createdAt", "updatedAt"]
+    },
+    "UserMembership": {
+      "title": "UserMembership",
+      "description": "Index of groups that a user owns or has joined via share links.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "category": { "type": "string", "enum": ["an_uong", "du_lich", "vui_choi", "khac"] },
+        "role": { "type": "string", "enum": ["owner", "editor", "tracker", "viewer"] },
+        "joinedAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "groupName", "category", "role", "joinedAt", "updatedAt"]
+    },
+    "Group": {
+      "title": "Group",
+      "description": "An expense-splitting group for an outing, party, or trip.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "description": { "type": "string", "maxLength": 300 },
+        "category": { "type": "string", "enum": ["an_uong", "du_lich", "vui_choi", "khac"] },
+        "currency": { "type": "string", "enum": ["VND"] },
+        "ownerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "totalExpense": { "type": "number" },
+        "memberCount": { "type": "number" },
+        "guestViewEnabled": { "type": "boolean" },
+        "guestTrackEnabled": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "description", "category", "currency", "ownerId", "ownerName", "totalExpense", "memberCount", "createdAt", "updatedAt"]
+    },
+    "GroupMember": {
+      "title": "GroupMember",
+      "description": "A participant in a group with granular RBAC permissions and bank info for QR reminders.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "linkedUid": { "type": "string", "maxLength": 128 },
+        "role": { "type": "string", "enum": ["owner", "editor", "tracker", "viewer"] },
+        "permissions": { "type": "object" },
+        "bankCode": { "type": "string", "maxLength": 30 },
+        "bankAccount": { "type": "string", "maxLength": 40 },
+        "bankAccountName": { "type": "string", "maxLength": 80 },
+        "joinToken": { "type": "string", "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "name", "linkedUid", "role", "permissions", "bankCode", "bankAccount", "bankAccountName", "joinToken", "createdAt", "updatedAt"]
+    },
+    "Expense": {
+      "title": "Expense",
+      "description": "A shared expense split equally or by percentage with edit tracking.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "enum": ["an_uong", "di_chuyen", "luu_tru", "vui_choi", "mua_sam", "khac"] },
+        "paidByMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paidByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "splitType": { "type": "string", "enum": ["equal", "percentage"] },
+        "splits": { "type": "array" },
+        "note": { "type": "string", "maxLength": 300 },
+        "expenseDate": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "lastEditedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "lastEditedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "editCount": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "title", "amount", "category", "paidByMemberId", "paidByName", "splitType", "splits", "note", "expenseDate", "createdByUid", "createdByName", "lastEditedByUid", "lastEditedByName", "editCount", "createdAt", "updatedAt"]
+    },
+    "Settlement": {
+      "title": "Settlement",
+      "description": "An immutable debt settlement transaction between two group members.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "fromMemberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "toMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "toMemberName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "method": { "type": "string", "enum": ["vietqr", "bank_transfer", "cash"] },
+        "paidDate": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "note": { "type": "string", "maxLength": 200 },
+        "recordedByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "recordedByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "fromMemberId", "fromMemberName", "toMemberId", "toMemberName", "amount", "method", "note", "recordedByUid", "recordedByName", "createdAt"]
+    },
+    "DebtRecord": {
+      "title": "DebtRecord",
+      "description": "A direct IOU / debt entry recorded between two members with dated installment deductions and a VietQR debt slip.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "debtorMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "debtorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "creditorMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "creditorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "amount": { "type": "number" },
+        "paidAmount": { "type": "number" },
+        "payments": { "type": "array" },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "note": { "type": "string", "maxLength": 300 },
+        "status": { "type": "string", "enum": ["unpaid", "paid"] },
+        "reminderCount": { "type": "number" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "title", "debtorMemberId", "debtorName", "creditorMemberId", "creditorName", "amount", "dueDate", "note", "status", "reminderCount", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "ActivityLog": {
+      "title": "ActivityLog",
+      "description": "Immutable append-only activity log and edit revision trail for real-time notifications.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "action": {
+          "type": "string",
+          "enum": [
+            "group_created",
+            "group_updated",
+            "expense_created",
+            "expense_updated",
+            "expense_deleted",
+            "settlement_created",
+            "settlement_deleted",
+            "member_added",
+            "member_permissions_updated",
+            "member_removed",
+            "member_joined_via_link",
+            "member_bank_updated",
+            "share_link_created",
+            "share_link_revoked",
+            "qr_reminder_sent",
+            "debt_created",
+            "debt_partial_paid",
+            "debt_paid",
+            "debt_deleted"
+          ]
+        },
+        "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "actorName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetId": { "type": "string", "maxLength": 128 },
+        "targetLabel": { "type": "string", "maxLength": 140 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "changes": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "action", "actorUid", "actorName", "targetId", "targetLabel", "summary", "changes", "createdAt"]
+    },
+    "ShareLink": {
+      "title": "ShareLink",
+      "description": "Tokenized share link granting view, track, or edit access to a group.",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string", "minLength": 12, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupName": { "type": "string", "minLength": 1, "maxLength": 100 },
+        "groupCategory": { "type": "string", "enum": ["an_uong", "du_lich", "vui_choi", "khac"] },
+        "accessMode": { "type": "string", "enum": ["view", "track", "edit"] },
+        "active": { "type": "boolean" },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenId", "groupId", "groupName", "groupCategory", "accessMode", "active", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "PersonalDebtLedger": {
+      "title": "PersonalDebtLedger",
+      "description": "A private per-person running debt ledger owned by a user, supporting incremental additions (+), deductions (-), running balance calculation, and optional debtor self-add permission via share link.",
+      "type": "object",
+      "properties": {
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "direction": { "type": "string", "enum": ["they_owe_me", "i_owe_them"] },
+        "note": { "type": "string", "maxLength": 300 },
+        "currentBalance": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "settled"] },
+        "entryCount": { "type": "number" },
+        "lastEntrySummary": { "type": "string", "maxLength": 180 },
+        "shareToken": { "type": "string", "maxLength": 64 },
+        "allowDebtorAdd": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ownerUid", "personName", "direction", "note", "currentBalance", "status", "entryCount", "lastEntrySummary", "shareToken", "createdAt", "updatedAt"]
+    },
+    "PersonalDebtEntry": {
+      "title": "PersonalDebtEntry",
+      "description": "A dated running-ledger line item (+add or -subtract) belonging to a personal debt ledger.",
+      "type": "object",
+      "properties": {
+        "ledgerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["add", "subtract"] },
+        "amount": { "type": "number" },
+        "entryDate": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "note": { "type": "string", "maxLength": 160 },
+        "balanceAfter": { "type": "number" },
+        "addedBy": { "type": "string", "enum": ["owner", "debtor"] },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["ledgerId", "ownerUid", "type", "amount", "entryDate", "note", "balanceAfter", "createdAt"]
+    },
+    "PersonalDebtSlip": {
+      "title": "PersonalDebtSlip",
+      "description": "Unguessable tokenized public slip allowing a debtor to view their running personal debt ledger, scan VietQR, and optionally self-record additional debt (+) when allowed by owner.",
+      "type": "object",
+      "properties": {
+        "tokenId": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "ledgerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "personName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "direction": { "type": "string", "enum": ["they_owe_me", "i_owe_them"] },
+        "currentBalance": { "type": "number" },
+        "status": { "type": "string", "enum": ["open", "settled"] },
+        "active": { "type": "boolean" },
+        "allowDebtorAdd": { "type": "boolean" },
+        "bankCode": { "type": "string", "maxLength": 30 },
+        "bankAccount": { "type": "string", "maxLength": 40 },
+        "bankAccountName": { "type": "string", "maxLength": 80 },
+        "recentEntries": { "type": "array" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["tokenId", "ownerUid", "ownerName", "ledgerId", "personName", "direction", "currentBalance", "status", "active", "bankCode", "bankAccount", "bankAccountName", "recentEntries", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/users/{userId}": {
+      "schema": { "$ref": "#/entities/UserProfile" },
+      "description": "Private user profile and personal VietQR bank settings."
+    },
+    "/users/{userId}/memberships/{groupId}": {
+      "schema": { "$ref": "#/entities/UserMembership" },
+      "description": "User's private index of owned and joined groups."
+    },
+    "/users/{userId}/personalDebts/{ledgerId}": {
+      "schema": { "$ref": "#/entities/PersonalDebtLedger" },
+      "description": "Private per-person personal running debt ledgers."
+    },
+    "/users/{userId}/personalDebts/{ledgerId}/entries/{entryId}": {
+      "schema": { "$ref": "#/entities/PersonalDebtEntry" },
+      "description": "Scalable dated running-ledger entries (+add / -subtract) for a personal debt ledger."
+    },
+    "/groups/{groupId}": {
+      "schema": { "$ref": "#/entities/Group" },
+      "description": "Shared expense groups for outings, parties, and trips."
+    },
+    "/groups/{groupId}/members/{memberId}": {
+      "schema": { "$ref": "#/entities/GroupMember" },
+      "description": "Participants and granular RBAC permissions for a group."
+    },
+    "/groups/{groupId}/expenses/{expenseId}": {
+      "schema": { "$ref": "#/entities/Expense" },
+      "description": "Detailed expenses with equal or percentage splits and edit counts."
+    },
+    "/groups/{groupId}/settlements/{settlementId}": {
+      "schema": { "$ref": "#/entities/Settlement" },
+      "description": "Immutable debt payment records."
+    },
+    "/groups/{groupId}/debts/{debtId}": {
+      "schema": { "$ref": "#/entities/DebtRecord" },
+      "description": "Direct debt / IOU entries with VietQR debt slips to send to debtors."
+    },
+    "/groups/{groupId}/activities/{activityId}": {
+      "schema": { "$ref": "#/entities/ActivityLog" },
+      "description": "Immutable append-only activity log and edit diff history."
+    },
+    "/shareLinks/{tokenId}": {
+      "schema": { "$ref": "#/entities/ShareLink" },
+      "description": "Secret tokenized share links for view, track, or edit access."
+    },
+    "/personalDebtSlips/{tokenId}": {
+      "schema": { "$ref": "#/entities/PersonalDebtSlip" },
+      "description": "Unguessable tokenized read-only slips for sharing personal debt statements without login."
+    }
+  }
+}

@@ -1,0 +1,1464 @@
+rules_version = '2';
+
+service cloud.firestore {
+  match /databases/{database}/documents {
+    // Pillar 0: Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // =========================================================================
+    // Global Primitives & Helper Functions
+    // =========================================================================
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isVerified() {
+      return isSignedIn() && request.auth.token.email_verified == true;
+    }
+
+    function isOwner(uid) {
+      return isVerified() && request.auth.uid == uid;
+    }
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isGroupMember(groupId) {
+      return isVerified() && exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+    }
+
+    function myMember(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)).data;
+    }
+
+    function isGroupOwner(groupId) {
+      return (isGroupMember(groupId) && myMember(groupId).role == 'owner') ||
+        (isVerified() && exists(/databases/$(database)/documents/groups/$(groupId)) && groupDocData(groupId).ownerId == request.auth.uid);
+    }
+
+    function hasGroupPerm(groupId, perm) {
+      return (isGroupMember(groupId) && (
+        myMember(groupId).role == 'owner' ||
+        myMember(groupId).permissions[perm] == true
+      )) || (
+        isVerified() &&
+        exists(/databases/$(database)/documents/groups/$(groupId)) &&
+        groupDocData(groupId).ownerId == request.auth.uid
+      );
+    }
+
+    function groupDocData(groupId) {
+      return get(/databases/$(database)/documents/groups/$(groupId)).data;
+    }
+
+    function hasGuestViewAccess(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)) && (
+        ('guestViewEnabled' in groupDocData(groupId) && groupDocData(groupId).guestViewEnabled == true) ||
+        ('guestTrackEnabled' in groupDocData(groupId) && groupDocData(groupId).guestTrackEnabled == true)
+      );
+    }
+
+    function hasGuestTrackAccess(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)) &&
+        'guestTrackEnabled' in groupDocData(groupId) &&
+        groupDocData(groupId).guestTrackEnabled == true;
+    }
+
+    function isValidPermissionsMap(perms) {
+      return perms is map &&
+        perms.keys().hasAll([
+          'canAddExpense',
+          'canEditExpense',
+          'canDeleteExpense',
+          'canSettleDebt',
+          'canManageMembers',
+          'canCreateShareLink',
+          'canViewActivityLog'
+        ]) &&
+        perms.keys().hasOnly([
+          'canAddExpense',
+          'canEditExpense',
+          'canDeleteExpense',
+          'canSettleDebt',
+          'canManageMembers',
+          'canCreateShareLink',
+          'canViewActivityLog'
+        ]) &&
+        perms.canAddExpense is bool &&
+        perms.canEditExpense is bool &&
+        perms.canDeleteExpense is bool &&
+        perms.canSettleDebt is bool &&
+        perms.canManageMembers is bool &&
+        perms.canCreateShareLink is bool &&
+        perms.canViewActivityLog is bool;
+    }
+
+    function isOwnerPermissions(perms) {
+      return isValidPermissionsMap(perms) &&
+        perms.canAddExpense == true &&
+        perms.canEditExpense == true &&
+        perms.canDeleteExpense == true &&
+        perms.canSettleDebt == true &&
+        perms.canManageMembers == true &&
+        perms.canCreateShareLink == true &&
+        perms.canViewActivityLog == true;
+    }
+
+    function matchesAccessModePermissions(accessMode, role, perms) {
+      return (
+        accessMode == 'view' &&
+        role == 'viewer' &&
+        perms.canAddExpense == false &&
+        perms.canEditExpense == false &&
+        perms.canDeleteExpense == false &&
+        perms.canSettleDebt == false &&
+        perms.canManageMembers == false &&
+        perms.canCreateShareLink == false &&
+        perms.canViewActivityLog == false
+      ) || (
+        accessMode == 'track' &&
+        role == 'tracker' &&
+        perms.canAddExpense == false &&
+        perms.canEditExpense == false &&
+        perms.canDeleteExpense == false &&
+        perms.canSettleDebt == false &&
+        perms.canManageMembers == false &&
+        perms.canCreateShareLink == false &&
+        perms.canViewActivityLog == true
+      ) || (
+        accessMode == 'edit' &&
+        role == 'editor' &&
+        perms.canAddExpense == true &&
+        perms.canEditExpense == true &&
+        perms.canDeleteExpense == false &&
+        perms.canSettleDebt == true &&
+        perms.canManageMembers == false &&
+        perms.canCreateShareLink == false &&
+        perms.canViewActivityLog == true
+      );
+    }
+
+    function isValidShareLinkJoin(groupId, tokenId, role, perms) {
+      return isValidId(tokenId) &&
+        tokenId.size() >= 12 &&
+        tokenId.size() <= 64 &&
+        exists(/databases/$(database)/documents/shareLinks/$(tokenId)) &&
+        get(/databases/$(database)/documents/shareLinks/$(tokenId)).data.active == true &&
+        get(/databases/$(database)/documents/shareLinks/$(tokenId)).data.groupId == groupId &&
+        matchesAccessModePermissions(
+          get(/databases/$(database)/documents/shareLinks/$(tokenId)).data.accessMode,
+          role,
+          perms
+        );
+    }
+
+    // =========================================================================
+    // Entity Validation Blueprints (Pillar 2)
+    // =========================================================================
+
+    function isValidUserProfile(data, userId) {
+      return data.keys().hasAll([
+          'uid',
+          'displayName',
+          'email',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'uid',
+          'displayName',
+          'email',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.uid) &&
+        data.uid == userId &&
+        data.uid == request.auth.uid &&
+        data.displayName is string && data.displayName.size() >= 1 && data.displayName.size() <= 80 &&
+        data.email is string && data.email.size() >= 3 && data.email.size() <= 160 &&
+        data.bankCode is string && data.bankCode.size() <= 30 &&
+        data.bankAccount is string && data.bankAccount.size() <= 40 &&
+        data.bankAccountName is string && data.bankAccountName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidUserMembership(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'groupName',
+          'category',
+          'role',
+          'joinedAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'groupName',
+          'category',
+          'role',
+          'joinedAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 100 &&
+        data.category in ['an_uong', 'du_lich', 'vui_choi', 'khac'] &&
+        data.role in ['owner', 'editor', 'tracker', 'viewer'] &&
+        data.joinedAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGroup(data) {
+      return data.keys().hasAll([
+          'name',
+          'description',
+          'category',
+          'currency',
+          'ownerId',
+          'ownerName',
+          'totalExpense',
+          'memberCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'name',
+          'description',
+          'category',
+          'currency',
+          'ownerId',
+          'ownerName',
+          'totalExpense',
+          'memberCount',
+          'guestViewEnabled',
+          'guestTrackEnabled',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 100 &&
+        data.description is string && data.description.size() <= 300 &&
+        data.category in ['an_uong', 'du_lich', 'vui_choi', 'khac'] &&
+        data.currency == 'VND' &&
+        isValidId(data.ownerId) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+        data.totalExpense is number && data.totalExpense >= 0 && data.totalExpense <= 100000000000 &&
+        data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 50 &&
+        (!('guestViewEnabled' in data) || data.guestViewEnabled is bool) &&
+        (!('guestTrackEnabled' in data) || data.guestTrackEnabled is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGroupMember(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'name',
+          'linkedUid',
+          'role',
+          'permissions',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'joinToken',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'name',
+          'linkedUid',
+          'role',
+          'permissions',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'joinToken',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.name is string && data.name.size() >= 1 && data.name.size() <= 80 &&
+        data.linkedUid is string && data.linkedUid.size() <= 128 &&
+        data.role in ['owner', 'editor', 'tracker', 'viewer'] &&
+        isValidPermissionsMap(data.permissions) &&
+        data.bankCode is string && data.bankCode.size() <= 30 &&
+        data.bankAccount is string && data.bankAccount.size() <= 40 &&
+        data.bankAccountName is string && data.bankAccountName.size() <= 80 &&
+        data.joinToken is string && data.joinToken.size() <= 128 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidExpense(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'title',
+          'amount',
+          'category',
+          'paidByMemberId',
+          'paidByName',
+          'splitType',
+          'splits',
+          'note',
+          'expenseDate',
+          'createdByUid',
+          'createdByName',
+          'lastEditedByUid',
+          'lastEditedByName',
+          'editCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'title',
+          'amount',
+          'category',
+          'paidByMemberId',
+          'paidByName',
+          'splitType',
+          'splits',
+          'note',
+          'expenseDate',
+          'createdByUid',
+          'createdByName',
+          'lastEditedByUid',
+          'lastEditedByName',
+          'editCount',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        data.category in ['an_uong', 'di_chuyen', 'luu_tru', 'vui_choi', 'mua_sam', 'khac'] &&
+        isValidId(data.paidByMemberId) &&
+        data.paidByName is string && data.paidByName.size() >= 1 && data.paidByName.size() <= 80 &&
+        data.splitType in ['equal', 'percentage'] &&
+        data.splits is list && data.splits.size() >= 1 && data.splits.size() <= 50 &&
+        data.splits[0] is map &&
+        data.splits[0].keys().hasAll(['memberId', 'memberName', 'amount', 'percentage']) &&
+        data.splits[0].keys().hasOnly(['memberId', 'memberName', 'amount', 'percentage']) &&
+        isValidId(data.splits[0].memberId) &&
+        data.splits[0].memberName is string && data.splits[0].memberName.size() <= 80 &&
+        data.splits[0].amount is number && data.splits[0].amount >= 0 &&
+        data.splits[0].percentage is number && data.splits[0].percentage >= 0 && data.splits[0].percentage <= 100 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.expenseDate is string && data.expenseDate.size() >= 8 && data.expenseDate.size() <= 30 &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        isValidId(data.lastEditedByUid) &&
+        data.lastEditedByName is string && data.lastEditedByName.size() >= 1 && data.lastEditedByName.size() <= 80 &&
+        data.editCount is int && data.editCount >= 0 && data.editCount <= 10000 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidSettlement(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'fromMemberId',
+          'fromMemberName',
+          'toMemberId',
+          'toMemberName',
+          'amount',
+          'method',
+          'note',
+          'recordedByUid',
+          'recordedByName',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'fromMemberId',
+          'fromMemberName',
+          'toMemberId',
+          'toMemberName',
+          'amount',
+          'method',
+          'paidDate',
+          'note',
+          'recordedByUid',
+          'recordedByName',
+          'createdAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        isValidId(data.fromMemberId) &&
+        data.fromMemberName is string && data.fromMemberName.size() >= 1 && data.fromMemberName.size() <= 80 &&
+        isValidId(data.toMemberId) &&
+        data.toMemberName is string && data.toMemberName.size() >= 1 && data.toMemberName.size() <= 80 &&
+        data.fromMemberId != data.toMemberId &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        data.method in ['vietqr', 'bank_transfer', 'cash'] &&
+        (!('paidDate' in data) || (data.paidDate is string && data.paidDate.size() >= 8 && data.paidDate.size() <= 30)) &&
+        data.note is string && data.note.size() <= 200 &&
+        isValidId(data.recordedByUid) &&
+        data.recordedByUid == request.auth.uid &&
+        data.recordedByName is string && data.recordedByName.size() >= 1 && data.recordedByName.size() <= 80 &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidDebtPayment(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'id',
+          'amount',
+          'paidDate',
+          'note',
+          'recordedByUid',
+          'recordedByName'
+        ]) &&
+        p.keys().hasOnly([
+          'id',
+          'amount',
+          'paidDate',
+          'note',
+          'recordedByUid',
+          'recordedByName'
+        ]) &&
+        isValidId(p.id) &&
+        p.amount is number && p.amount > 0 && p.amount <= 10000000000 &&
+        p.paidDate is string && p.paidDate.size() >= 8 && p.paidDate.size() <= 30 &&
+        p.note is string && p.note.size() <= 160 &&
+        isValidId(p.recordedByUid) &&
+        p.recordedByName is string && p.recordedByName.size() >= 1 && p.recordedByName.size() <= 80;
+    }
+
+    function isValidDebt(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'title',
+          'debtorMemberId',
+          'debtorName',
+          'creditorMemberId',
+          'creditorName',
+          'amount',
+          'dueDate',
+          'note',
+          'status',
+          'reminderCount',
+          'createdByUid',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'title',
+          'debtorMemberId',
+          'debtorName',
+          'creditorMemberId',
+          'creditorName',
+          'amount',
+          'paidAmount',
+          'payments',
+          'dueDate',
+          'note',
+          'status',
+          'reminderCount',
+          'createdByUid',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        isValidId(data.debtorMemberId) &&
+        data.debtorName is string && data.debtorName.size() >= 1 && data.debtorName.size() <= 80 &&
+        isValidId(data.creditorMemberId) &&
+        data.creditorName is string && data.creditorName.size() >= 1 && data.creditorName.size() <= 80 &&
+        data.debtorMemberId != data.creditorMemberId &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        (!('paidAmount' in data) || (data.paidAmount is number && data.paidAmount >= 0 && data.paidAmount <= data.amount)) &&
+        (!('payments' in data) || (
+          data.payments is list &&
+          data.payments.size() <= 50 &&
+          (data.payments.size() == 0 || isValidDebtPayment(data.payments[0]))
+        )) &&
+        data.dueDate is string && data.dueDate.size() <= 30 &&
+        data.note is string && data.note.size() <= 300 &&
+        data.status in ['unpaid', 'paid'] &&
+        data.reminderCount is number && data.reminderCount >= 0 && data.reminderCount <= 1000 &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidActivity(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'action',
+          'actorUid',
+          'actorName',
+          'targetId',
+          'targetLabel',
+          'summary',
+          'changes',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'action',
+          'actorUid',
+          'actorName',
+          'targetId',
+          'targetLabel',
+          'summary',
+          'changes',
+          'createdAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.action in [
+          'group_created',
+          'group_updated',
+          'expense_created',
+          'expense_updated',
+          'expense_deleted',
+          'settlement_created',
+          'settlement_deleted',
+          'member_added',
+          'member_permissions_updated',
+          'member_removed',
+          'member_joined_via_link',
+          'member_bank_updated',
+          'share_link_created',
+          'share_link_revoked',
+          'qr_reminder_sent',
+          'debt_created',
+          'debt_partial_paid',
+          'debt_paid',
+          'debt_deleted'
+        ] &&
+        isValidId(data.actorUid) &&
+        data.actorUid == request.auth.uid &&
+        data.actorName is string && data.actorName.size() >= 1 && data.actorName.size() <= 80 &&
+        data.targetId is string && data.targetId.size() <= 128 &&
+        data.targetLabel is string && data.targetLabel.size() <= 140 &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        data.changes is list && data.changes.size() <= 20 &&
+        (data.changes.size() == 0 || (
+          data.changes[0] is map &&
+          data.changes[0].keys().hasAll(['field', 'before', 'after']) &&
+          data.changes[0].keys().hasOnly(['field', 'before', 'after']) &&
+          data.changes[0].field is string && data.changes[0].field.size() <= 60 &&
+          data.changes[0].before is string && data.changes[0].before.size() <= 160 &&
+          data.changes[0].after is string && data.changes[0].after.size() <= 160
+        )) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidShareLink(data, tokenId) {
+      return data.keys().hasAll([
+          'tokenId',
+          'groupId',
+          'groupName',
+          'groupCategory',
+          'accessMode',
+          'active',
+          'createdByUid',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tokenId',
+          'groupId',
+          'groupName',
+          'groupCategory',
+          'accessMode',
+          'active',
+          'createdByUid',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.tokenId) &&
+        data.tokenId == tokenId &&
+        data.tokenId.size() >= 12 &&
+        data.tokenId.size() <= 64 &&
+        isValidId(data.groupId) &&
+        data.groupName is string && data.groupName.size() >= 1 && data.groupName.size() <= 100 &&
+        data.groupCategory in ['an_uong', 'du_lich', 'vui_choi', 'khac'] &&
+        data.accessMode in ['view', 'track', 'edit'] &&
+        data.active is bool &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalDebt(data, userId) {
+      return data.keys().hasAll([
+          'ownerUid',
+          'personName',
+          'direction',
+          'note',
+          'currentBalance',
+          'status',
+          'entryCount',
+          'lastEntrySummary',
+          'shareToken',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ownerUid',
+          'personName',
+          'direction',
+          'note',
+          'currentBalance',
+          'status',
+          'entryCount',
+          'lastEntrySummary',
+          'shareToken',
+          'allowDebtorAdd',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == userId &&
+        data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 80 &&
+        data.direction in ['they_owe_me', 'i_owe_them'] &&
+        data.note is string && data.note.size() <= 300 &&
+        data.currentBalance is number && data.currentBalance >= 0 && data.currentBalance <= 10000000000 &&
+        data.status in ['open', 'settled'] &&
+        data.entryCount is number && data.entryCount >= 0 && data.entryCount <= 10000 &&
+        data.lastEntrySummary is string && data.lastEntrySummary.size() <= 180 &&
+        data.shareToken is string && data.shareToken.size() <= 64 &&
+        (data.shareToken == '' || isValidId(data.shareToken)) &&
+        (!('allowDebtorAdd' in data) || data.allowDebtorAdd is bool) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidPersonalDebtEntry(data, ledgerId, userId) {
+      return data.keys().hasAll([
+          'ledgerId',
+          'ownerUid',
+          'type',
+          'amount',
+          'entryDate',
+          'note',
+          'balanceAfter',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'ledgerId',
+          'ownerUid',
+          'type',
+          'amount',
+          'entryDate',
+          'note',
+          'balanceAfter',
+          'addedBy',
+          'createdAt'
+        ]) &&
+        isValidId(data.ledgerId) &&
+        data.ledgerId == ledgerId &&
+        isValidId(data.ownerUid) &&
+        data.ownerUid == userId &&
+        data.type in ['add', 'subtract'] &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        data.entryDate is string && data.entryDate.size() >= 8 && data.entryDate.size() <= 30 &&
+        data.note is string && data.note.size() <= 160 &&
+        data.balanceAfter is number && data.balanceAfter >= 0 && data.balanceAfter <= 10000000000 &&
+        (!('addedBy' in data) || data.addedBy in ['owner', 'debtor']) &&
+        data.createdAt is timestamp;
+    }
+
+    function isValidSlipEntry(e) {
+      return e is map &&
+        e.keys().hasAll(['id', 'type', 'amount', 'entryDate', 'note', 'balanceAfter']) &&
+        e.keys().hasOnly(['id', 'type', 'amount', 'entryDate', 'note', 'balanceAfter', 'addedBy']) &&
+        isValidId(e.id) &&
+        e.type in ['add', 'subtract'] &&
+        e.amount is number && e.amount > 0 && e.amount <= 10000000000 &&
+        e.entryDate is string && e.entryDate.size() >= 8 && e.entryDate.size() <= 30 &&
+        e.note is string && e.note.size() <= 160 &&
+        e.balanceAfter is number && e.balanceAfter >= 0 && e.balanceAfter <= 10000000000 &&
+        (!('addedBy' in e) || e.addedBy in ['owner', 'debtor']);
+    }
+
+    function isValidPersonalDebtSlip(data, tokenId) {
+      return data.keys().hasAll([
+          'tokenId',
+          'ownerUid',
+          'ownerName',
+          'ledgerId',
+          'personName',
+          'direction',
+          'currentBalance',
+          'status',
+          'active',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'recentEntries',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'tokenId',
+          'ownerUid',
+          'ownerName',
+          'ledgerId',
+          'personName',
+          'direction',
+          'currentBalance',
+          'status',
+          'active',
+          'allowDebtorAdd',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'recentEntries',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.tokenId) &&
+        data.tokenId == tokenId &&
+        data.tokenId.size() >= 16 &&
+        data.tokenId.size() <= 64 &&
+        isValidId(data.ownerUid) &&
+        data.ownerName is string && data.ownerName.size() >= 1 && data.ownerName.size() <= 80 &&
+        isValidId(data.ledgerId) &&
+        data.personName is string && data.personName.size() >= 1 && data.personName.size() <= 80 &&
+        data.direction in ['they_owe_me', 'i_owe_them'] &&
+        data.currentBalance is number && data.currentBalance >= 0 && data.currentBalance <= 10000000000 &&
+        data.status in ['open', 'settled'] &&
+        data.active is bool &&
+        (!('allowDebtorAdd' in data) || data.allowDebtorAdd is bool) &&
+        data.bankCode is string && data.bankCode.size() <= 30 &&
+        data.bankAccount is string && data.bankAccount.size() <= 40 &&
+        data.bankAccountName is string && data.bankAccountName.size() <= 80 &&
+        data.recentEntries is list &&
+        data.recentEntries.size() <= 50 &&
+        (data.recentEntries.size() == 0 || isValidSlipEntry(data.recentEntries[0])) &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    // =========================================================================
+    // Collection Rules: /users/{userId} (PII Isolated - Pillar 6)
+    // =========================================================================
+
+    match /users/{userId} {
+      allow get: if isOwner(userId) && isValidId(userId);
+      allow list: if false;
+
+      allow create: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isOwner(userId) &&
+        isValidId(userId) &&
+        isValidUserProfile(incoming(), userId) &&
+        incoming().uid == existing().uid &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'displayName',
+          'email',
+          'bankCode',
+          'bankAccount',
+          'bankAccountName',
+          'updatedAt'
+        ]);
+
+      allow delete: if false;
+
+      match /memberships/{groupId} {
+        allow get: if isOwner(userId) && isValidId(groupId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(groupId) &&
+          isValidUserMembership(incoming(), groupId) &&
+          incoming().joinedAt == request.time &&
+          incoming().updatedAt == request.time &&
+          existsAfter(/databases/$(database)/documents/groups/$(groupId)) &&
+          existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(userId));
+
+        allow update: if isOwner(userId) &&
+          isValidId(groupId) &&
+          isValidUserMembership(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().joinedAt == existing().joinedAt &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'groupName',
+            'category',
+            'role',
+            'updatedAt'
+          ]);
+
+        allow delete: if isOwner(userId) && isValidId(groupId);
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /users/{userId}/personalDebts/{ledgerId}
+      // -----------------------------------------------------------------------
+      match /personalDebts/{ledgerId} {
+        allow get: if isOwner(userId) && isValidId(ledgerId);
+        allow list: if isOwner(userId);
+
+        allow create: if isOwner(userId) &&
+          isValidId(ledgerId) &&
+          isValidPersonalDebt(incoming(), userId) &&
+          incoming().ownerUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time;
+
+        allow update: if isValidId(ledgerId) &&
+          isValidPersonalDebt(incoming(), userId) &&
+          incoming().ownerUid == existing().ownerUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Owner updates ledger metadata, balance, or share permissions
+            (
+              isOwner(userId) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'personName',
+                'direction',
+                'note',
+                'currentBalance',
+                'status',
+                'entryCount',
+                'lastEntrySummary',
+                'shareToken',
+                'allowDebtorAdd',
+                'updatedAt'
+              ])
+            ) ||
+            // Action 2: Debtor with active authorized share link atomically adds (+) debt
+            (
+              existing().shareToken != '' &&
+              'allowDebtorAdd' in existing() &&
+              existing().allowDebtorAdd == true &&
+              incoming().currentBalance > existing().currentBalance &&
+              incoming().currentBalance <= existing().currentBalance + 100000000 &&
+              incoming().status == 'open' &&
+              incoming().entryCount == existing().entryCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'currentBalance',
+                'status',
+                'entryCount',
+                'lastEntrySummary',
+                'updatedAt'
+              ]) &&
+              exists(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)) &&
+              get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.active == true &&
+              'allowDebtorAdd' in get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data &&
+              get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.allowDebtorAdd == true &&
+              getAfter(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.updatedAt == request.time &&
+              getAfter(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.currentBalance == incoming().currentBalance
+            )
+          );
+
+        allow delete: if isOwner(userId) && isValidId(ledgerId);
+
+        match /entries/{entryId} {
+          allow get: if isOwner(userId) && isValidId(ledgerId) && isValidId(entryId);
+          allow list: if isOwner(userId) && isValidId(ledgerId);
+
+          allow create: if isValidId(ledgerId) &&
+            isValidId(entryId) &&
+            isValidPersonalDebtEntry(incoming(), ledgerId, userId) &&
+            incoming().createdAt == request.time && (
+              // Action 1: Owner adds or subtracts an entry
+              (
+                isOwner(userId) &&
+                incoming().ownerUid == request.auth.uid &&
+                (
+                  exists(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)) ||
+                  existsAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId))
+                )
+              ) ||
+              // Action 2: Debtor self-adds (+) a debt entry atomically with authorized share link
+              (
+                incoming().type == 'add' &&
+                'addedBy' in incoming() &&
+                incoming().addedBy == 'debtor' &&
+                incoming().amount > 0 &&
+                incoming().amount <= 100000000 &&
+                exists(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)) &&
+                'allowDebtorAdd' in get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data &&
+                get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.allowDebtorAdd == true &&
+                get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.shareToken != '' &&
+                incoming().balanceAfter == get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.currentBalance + incoming().amount &&
+                getAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.currentBalance == incoming().balanceAfter &&
+                getAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.entryCount == get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.entryCount + 1 &&
+                getAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.updatedAt == request.time &&
+                getAfter(/databases/$(database)/documents/personalDebtSlips/$(get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.shareToken)).data.updatedAt == request.time
+              )
+            );
+
+          allow update: if isOwner(userId) &&
+            isValidId(ledgerId) &&
+            isValidId(entryId) &&
+            isValidPersonalDebtEntry(incoming(), ledgerId, userId) &&
+            incoming().ledgerId == existing().ledgerId &&
+            incoming().ownerUid == existing().ownerUid &&
+            incoming().createdAt == existing().createdAt &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'balanceAfter',
+              'note',
+              'entryDate'
+            ]);
+
+          allow delete: if isOwner(userId) && isValidId(ledgerId) && isValidId(entryId);
+        }
+      }
+    }
+
+    // =========================================================================
+    // Collection Rules: /groups/{groupId} & Subcollections (Master Gate)
+    // =========================================================================
+
+    match /groups/{groupId} {
+      allow get: if isValidId(groupId) && (
+        (isVerified() && (isGroupMember(groupId) || (resource != null && existing().ownerId == request.auth.uid))) ||
+        (resource != null && (
+          ('guestViewEnabled' in existing() && existing().guestViewEnabled == true) ||
+          ('guestTrackEnabled' in existing() && existing().guestTrackEnabled == true)
+        ))
+      );
+
+      allow list: if isVerified() && resource.data.ownerId == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isValidId(groupId) &&
+        isValidGroup(incoming()) &&
+        incoming().ownerId == request.auth.uid &&
+        incoming().totalExpense == 0 &&
+        incoming().memberCount == 1 &&
+        (!('guestViewEnabled' in incoming()) || incoming().guestViewEnabled == false) &&
+        (!('guestTrackEnabled' in incoming()) || incoming().guestTrackEnabled == false) &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
+
+      allow update: if isVerified() &&
+        isValidId(groupId) &&
+        isValidGroup(incoming()) &&
+        incoming().ownerId == existing().ownerId &&
+        incoming().currency == existing().currency &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Creator updates group metadata
+          (
+            isGroupOwner(groupId) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'name',
+              'description',
+              'category',
+              'ownerName',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 2: Authorized member updates totalExpense after expense mutation
+          (
+            (hasGroupPerm(groupId, 'canAddExpense') || hasGroupPerm(groupId, 'canEditExpense') || hasGroupPerm(groupId, 'canDeleteExpense')) &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'totalExpense',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 3: Manager updates memberCount when adding/removing participants
+          (
+            hasGroupPerm(groupId, 'canManageMembers') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberCount',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 4: New member joining via share link increments memberCount atomically
+          (
+            existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+            !exists(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid)) &&
+            incoming().memberCount == existing().memberCount + 1 &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'memberCount',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 5: Share link manager toggles guest view/track access flags
+          (
+            hasGroupPerm(groupId, 'canCreateShareLink') &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'guestViewEnabled',
+              'guestTrackEnabled',
+              'updatedAt'
+            ])
+          )
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(groupId) &&
+        existing().ownerId == request.auth.uid;
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/members/{memberId}
+      // -----------------------------------------------------------------------
+      match /members/{memberId} {
+        allow get: if isValidId(groupId) && isValidId(memberId) && (
+          isGroupMember(groupId) ||
+          isOwner(memberId) ||
+          hasGuestViewAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(memberId) &&
+          isValidGroupMember(incoming(), groupId) &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Owner bootstrap during atomic group creation
+            (
+              memberId == request.auth.uid &&
+              incoming().linkedUid == request.auth.uid &&
+              incoming().role == 'owner' &&
+              isOwnerPermissions(incoming().permissions) &&
+              incoming().joinToken == '' &&
+              getAfter(/databases/$(database)/documents/groups/$(groupId)).data.ownerId == request.auth.uid
+            ) ||
+            // Action 2: Owner or member manager adds a guest participant
+            (
+              hasGroupPerm(groupId, 'canManageMembers') &&
+              incoming().linkedUid == '' &&
+              incoming().role != 'owner' &&
+              incoming().joinToken == ''
+            ) ||
+            // Action 3: Authenticated user joins via active Share Link
+            (
+              memberId == request.auth.uid &&
+              incoming().linkedUid == request.auth.uid &&
+              incoming().role != 'owner' &&
+              exists(/databases/$(database)/documents/groups/$(groupId)) &&
+              isValidShareLinkJoin(groupId, incoming().joinToken, incoming().role, incoming().permissions)
+            )
+          );
+
+        allow update: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(memberId) &&
+          isValidGroupMember(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().linkedUid == existing().linkedUid &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Owner/Manager updates a non-owner member's role, permissions, or profile
+            (
+              hasGroupPerm(groupId, 'canManageMembers') &&
+              existing().role != 'owner' &&
+              incoming().role != 'owner' &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name',
+                'role',
+                'permissions',
+                'bankCode',
+                'bankAccount',
+                'bankAccountName',
+                'updatedAt'
+              ])
+            ) ||
+            // Action 2: Member updates their own display name or bank QR details
+            (
+              memberId == request.auth.uid &&
+              isGroupMember(groupId) &&
+              incoming().role == existing().role &&
+              incoming().permissions == existing().permissions &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'name',
+                'bankCode',
+                'bankAccount',
+                'bankAccountName',
+                'updatedAt'
+              ])
+            ) ||
+            // Action 3: Existing non-owner member updates access via a valid active Share Link
+            (
+              memberId == request.auth.uid &&
+              existing().role != 'owner' &&
+              incoming().role != 'owner' &&
+              isValidShareLinkJoin(groupId, incoming().joinToken, incoming().role, incoming().permissions) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'role',
+                'permissions',
+                'joinToken',
+                'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(memberId) &&
+          hasGroupPerm(groupId, 'canManageMembers') &&
+          existing().role != 'owner';
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/expenses/{expenseId}
+      // -----------------------------------------------------------------------
+      match /expenses/{expenseId} {
+        allow get: if isValidId(groupId) && isValidId(expenseId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(expenseId) &&
+          isValidExpense(incoming(), groupId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().lastEditedByUid == request.auth.uid &&
+          incoming().editCount == 0 &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasGroupPerm(groupId, 'canAddExpense');
+
+        allow update: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(expenseId) &&
+          isValidExpense(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdByName == existing().createdByName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().lastEditedByUid == request.auth.uid &&
+          incoming().editCount == existing().editCount + 1 &&
+          incoming().updatedAt == request.time &&
+          hasGroupPerm(groupId, 'canEditExpense') &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'title',
+            'amount',
+            'category',
+            'paidByMemberId',
+            'paidByName',
+            'splitType',
+            'splits',
+            'note',
+            'expenseDate',
+            'lastEditedByUid',
+            'lastEditedByName',
+            'editCount',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(expenseId) &&
+          hasGroupPerm(groupId, 'canDeleteExpense');
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/settlements/{settlementId}
+      // -----------------------------------------------------------------------
+      match /settlements/{settlementId} {
+        allow get: if isValidId(groupId) && isValidId(settlementId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(settlementId) &&
+          isValidSettlement(incoming(), groupId) &&
+          incoming().createdAt == request.time &&
+          hasGroupPerm(groupId, 'canSettleDebt');
+
+        allow update: if false;
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(settlementId) &&
+          (isGroupOwner(groupId) || hasGroupPerm(groupId, 'canDeleteExpense'));
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/debts/{debtId} (Direct IOU / Debt Ledger)
+      // -----------------------------------------------------------------------
+      match /debts/{debtId} {
+        allow get: if isValidId(groupId) && isValidId(debtId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(debtId) &&
+          isValidDebt(incoming(), groupId) &&
+          incoming().status == 'unpaid' &&
+          (!('paidAmount' in incoming()) || incoming().paidAmount == 0) &&
+          (!('payments' in incoming()) || incoming().payments.size() == 0) &&
+          incoming().reminderCount == 0 &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          (hasGroupPerm(groupId, 'canAddExpense') || hasGroupPerm(groupId, 'canSettleDebt'));
+
+        allow update: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(debtId) &&
+          isValidDebt(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdByName == existing().createdByName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time &&
+          existing().status == 'unpaid' && (
+            // Action 1: Record a dated partial or final installment payment (auto-locks as paid when paidAmount == amount)
+            (
+              hasGroupPerm(groupId, 'canSettleDebt') &&
+              'paidAmount' in incoming() &&
+              'payments' in incoming() &&
+              incoming().paidAmount <= existing().amount &&
+              (
+                ((!('paidAmount' in existing()) || existing().paidAmount == null) && incoming().paidAmount > 0) ||
+                ('paidAmount' in existing() && existing().paidAmount is number && incoming().paidAmount > existing().paidAmount)
+              ) &&
+              incoming().payments.size() >= 1 &&
+              incoming().payments.size() <= 50 &&
+              (
+                ((!('payments' in existing()) || existing().payments == null) && incoming().payments.size() == 1) ||
+                ('payments' in existing() && existing().payments is list && incoming().payments.size() == existing().payments.size() + 1)
+              ) &&
+              incoming().payments[0].recordedByUid == request.auth.uid &&
+              (
+                (incoming().paidAmount == existing().amount && incoming().status == 'paid') ||
+                (incoming().paidAmount < existing().amount && incoming().status == 'unpaid')
+              ) &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['paidAmount', 'payments', 'status', 'updatedAt'])
+            ) ||
+            // Action 2: Increment reminder count when sending debt slip
+            (
+              (hasGroupPerm(groupId, 'canSettleDebt') || hasGroupPerm(groupId, 'canAddExpense')) &&
+              incoming().reminderCount == existing().reminderCount + 1 &&
+              incoming().diff(existing()).affectedKeys().hasOnly(['reminderCount', 'updatedAt'])
+            ) ||
+            // Action 3: Edit unpaid debt details (cannot shrink amount below already-paid total)
+            (
+              hasGroupPerm(groupId, 'canEditExpense') &&
+              incoming().status == 'unpaid' &&
+              (!('paidAmount' in existing()) || existing().paidAmount == null || (existing().paidAmount is number && incoming().amount >= existing().paidAmount)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title',
+                'debtorMemberId',
+                'debtorName',
+                'creditorMemberId',
+                'creditorName',
+                'amount',
+                'dueDate',
+                'note',
+                'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(debtId) &&
+          (isGroupOwner(groupId) || hasGroupPerm(groupId, 'canDeleteExpense'));
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/activities/{activityId} (Immutable Audit Trail)
+      // -----------------------------------------------------------------------
+      match /activities/{activityId} {
+        allow get: if isValidId(groupId) && isValidId(activityId) && (
+          hasGroupPerm(groupId, 'canViewActivityLog') ||
+          hasGuestTrackAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          hasGroupPerm(groupId, 'canViewActivityLog') ||
+          hasGuestTrackAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(activityId) &&
+          isValidActivity(incoming(), groupId) &&
+          incoming().createdAt == request.time && (
+            isGroupMember(groupId) ||
+            isGroupOwner(groupId) ||
+            existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid))
+          );
+
+        allow update: if false;
+        allow delete: if false;
+      }
+    }
+
+    // =========================================================================
+    // Collection Rules: /shareLinks/{tokenId}
+    // =========================================================================
+
+    match /shareLinks/{tokenId} {
+      // Exact unguessable token lookup (allows no-login guests to resolve active share links)
+      allow get: if isValidId(tokenId) && tokenId.size() >= 12 && (
+        (resource != null && existing().active == true) ||
+        (isVerified() && resource != null && (existing().createdByUid == request.auth.uid || isGroupOwner(existing().groupId)))
+      );
+
+      // Only the link creator can list their own share links
+      allow list: if isVerified() && resource.data.createdByUid == request.auth.uid;
+
+      allow create: if isVerified() &&
+        isValidId(tokenId) &&
+        isValidShareLink(incoming(), tokenId) &&
+        incoming().createdByUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time &&
+        hasGroupPerm(incoming().groupId, 'canCreateShareLink');
+
+      allow update: if isVerified() &&
+        isValidId(tokenId) &&
+        isValidShareLink(incoming(), tokenId) &&
+        incoming().tokenId == existing().tokenId &&
+        incoming().groupId == existing().groupId &&
+        incoming().accessMode == existing().accessMode &&
+        incoming().createdByUid == existing().createdByUid &&
+        incoming().createdByName == existing().createdByName &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time &&
+        (existing().createdByUid == request.auth.uid || isGroupOwner(existing().groupId)) &&
+        incoming().diff(existing()).affectedKeys().hasOnly([
+          'active',
+          'groupName',
+          'groupCategory',
+          'updatedAt'
+        ]);
+
+      allow delete: if isVerified() &&
+        isValidId(tokenId) &&
+        (existing().createdByUid == request.auth.uid || isGroupOwner(existing().groupId));
+    }
+
+    // =========================================================================
+    // Collection Rules: /personalDebtSlips/{tokenId} (No-Login Public Slip)
+    // =========================================================================
+
+    match /personalDebtSlips/{tokenId} {
+      // Exact unguessable token lookup only; no listing permitted
+      allow get: if isValidId(tokenId) && tokenId.size() >= 16 && (
+        (resource != null && existing().active == true) ||
+        (isVerified() && resource != null && existing().ownerUid == request.auth.uid)
+      );
+
+      allow list: if false;
+
+      allow create: if isVerified() &&
+        isValidId(tokenId) &&
+        isValidPersonalDebtSlip(incoming(), tokenId) &&
+        incoming().ownerUid == request.auth.uid &&
+        incoming().createdAt == request.time &&
+        incoming().updatedAt == request.time;
+
+      allow update: if isValidId(tokenId) &&
+        isValidPersonalDebtSlip(incoming(), tokenId) &&
+        incoming().tokenId == existing().tokenId &&
+        incoming().ownerUid == existing().ownerUid &&
+        incoming().ledgerId == existing().ledgerId &&
+        incoming().createdAt == existing().createdAt &&
+        incoming().updatedAt == request.time && (
+          // Action 1: Owner syncs slip details, balance, bank info, or debtor-add permission
+          (
+            isVerified() &&
+            existing().ownerUid == request.auth.uid &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'ownerName',
+              'personName',
+              'direction',
+              'currentBalance',
+              'status',
+              'active',
+              'allowDebtorAdd',
+              'bankCode',
+              'bankAccount',
+              'bankAccountName',
+              'recentEntries',
+              'updatedAt'
+            ])
+          ) ||
+          // Action 2: Debtor with active authorized link atomically appends a (+) debt entry
+          (
+            existing().active == true &&
+            'allowDebtorAdd' in existing() &&
+            existing().allowDebtorAdd == true &&
+            incoming().currentBalance > existing().currentBalance &&
+            incoming().currentBalance <= existing().currentBalance + 100000000 &&
+            incoming().status == 'open' &&
+            incoming().recentEntries.size() >= 1 &&
+            incoming().recentEntries.size() <= 50 &&
+            (
+              incoming().recentEntries.size() == existing().recentEntries.size() + 1 ||
+              (existing().recentEntries.size() == 50 && incoming().recentEntries.size() == 50)
+            ) &&
+            isValidSlipEntry(incoming().recentEntries[incoming().recentEntries.size() - 1]) &&
+            incoming().recentEntries[incoming().recentEntries.size() - 1].type == 'add' &&
+            'addedBy' in incoming().recentEntries[incoming().recentEntries.size() - 1] &&
+            incoming().recentEntries[incoming().recentEntries.size() - 1].addedBy == 'debtor' &&
+            incoming().recentEntries[incoming().recentEntries.size() - 1].amount == incoming().currentBalance - existing().currentBalance &&
+            incoming().recentEntries[incoming().recentEntries.size() - 1].balanceAfter == incoming().currentBalance &&
+            incoming().diff(existing()).affectedKeys().hasOnly([
+              'currentBalance',
+              'status',
+              'recentEntries',
+              'updatedAt'
+            ]) &&
+            existsAfter(/databases/$(database)/documents/users/$(existing().ownerUid)/personalDebts/$(existing().ledgerId)/entries/$(incoming().recentEntries[incoming().recentEntries.size() - 1].id)) &&
+            getAfter(/databases/$(database)/documents/users/$(existing().ownerUid)/personalDebts/$(existing().ledgerId)).data.currentBalance == incoming().currentBalance &&
+            getAfter(/databases/$(database)/documents/users/$(existing().ownerUid)/personalDebts/$(existing().ledgerId)).data.updatedAt == request.time
+          )
+        );
+
+      allow delete: if isVerified() &&
+        isValidId(tokenId) &&
+        existing().ownerUid == request.auth.uid;
+    }
+  }
+}

@@ -1,0 +1,36 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
+  <defs>
+    <linearGradient id="cn-bg" x1="6" y1="4" x2="58" y2="60" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FB7185" />
+      <stop offset="52%" stop-color="#E11D48" />
+      <stop offset="100%" stop-color="#F59E0B" />
+    </linearGradient>
+    <linearGradient id="cn-sheen" x1="32" y1="2" x2="32" y2="34" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" stop-opacity="0.42" />
+      <stop offset="100%" stop-color="#FFFFFF" stop-opacity="0" />
+    </linearGradient>
+    <linearGradient id="cn-mark-top" x1="16" y1="16" x2="46" y2="36" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFFFF" />
+      <stop offset="100%" stop-color="#FFE4E6" />
+    </linearGradient>
+    <linearGradient id="cn-mark-bot" x1="20" y1="30" x2="48" y2="48" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#FFFBEB" />
+      <stop offset="100%" stop-color="#FDE68A" />
+    </linearGradient>
+  </defs>
+  <rect x="2" y="2" width="60" height="60" rx="18" fill="url(#cn-bg)" />
+  <rect x="3" y="3" width="58" height="58" rx="17" stroke="#FFFFFF" stroke-opacity="0.32" stroke-width="1.5" />
+  <rect x="6" y="4" width="52" height="26" rx="14" fill="url(#cn-sheen)" />
+  <!-- Upper split arc -->
+  <path
+    d="M44.5 22.8C41.3 18.6 36.4 16 30.8 16C21.6 16 14.5 23.1 14.5 32.1C14.5 34.4 15 36.6 15.9 38.6L25.4 29.1C26.7 27.8 28.6 27 30.8 27C33.1 27 35.1 28 36.5 29.6L44.5 22.8Z"
+    fill="url(#cn-mark-top)"
+  />
+  <!-- Lower split arc -->
+  <path
+    d="M19.5 41.2C22.7 45.4 27.6 48 33.2 48C42.4 48 49.5 40.9 49.5 31.9C49.5 29.6 49 27.4 48.1 25.4L38.6 34.9C37.3 36.2 35.4 37 33.2 37C30.9 37 28.9 36 27.5 34.4L19.5 41.2Z"
+    fill="url(#cn-mark-bot)"
+  />
+  <!-- Center instant-split spark diamond -->
+  <path d="M32 28.6L35.4 32L32 35.4L28.6 32L32 28.6Z" fill="#FFFFFF" />
+</svg>
