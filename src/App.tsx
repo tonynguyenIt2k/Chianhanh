@@ -7,6 +7,7 @@ import { ShareJoinScreen, type GuestSessionTarget } from './components/ShareJoin
 import { PublicPersonalDebtView } from './components/PublicPersonalDebtView';
 import { ToastStack } from './components/ToastStack';
 import { AppSplashLoader } from './components/LoadingVisuals';
+import { OfflineIndicator } from './components/PWAControls';
 
 function getShareTokenFromUrl(): string | null {
   try {
@@ -193,6 +194,7 @@ export default function App() {
       <AppProvider>
         <AppRouter />
         <ToastStack />
+        <OfflineIndicator />
       </AppProvider>
     </ErrorBoundary>
   );

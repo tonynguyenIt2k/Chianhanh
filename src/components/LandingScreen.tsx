@@ -17,6 +17,7 @@ import {
 import { useApp } from '../contexts/AppContext';
 import { formatVND } from '../lib/splitting';
 import { CuteBrandMark, getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
+import { PWAInstallButton } from './PWAControls';
 
 interface ScenarioMember {
   name: string;
@@ -351,12 +352,7 @@ export function LandingScreen() {
                     {signingIn ? 'Đang đăng nhập...' : 'Bắt đầu miễn phí ngay'}
                     <ArrowRight className="w-4 h-4 transition-transform duration-200 group-hover:translate-x-0.5" />
                   </button>
-                  <a
-                    href="#quy-trinh"
-                    className="h-12 px-5 rounded-2xl border border-rose-200/85 dark:border-[#342942] bg-white/90 dark:bg-[#211A2B] text-[#4C3D58] dark:text-[#E5DAF0] hover:bg-rose-50/70 dark:hover:bg-[#2A2237] text-sm font-semibold inline-flex items-center justify-center transition-colors duration-200 whitespace-nowrap shrink-0"
-                  >
-                    Xem quy trình 3 bước
-                  </a>
+                  <PWAInstallButton variant="button" />
                 </div>
 
                 <div className="flex flex-wrap items-center gap-x-5 gap-y-1.5 text-xs text-[#7E6C8E] dark:text-[#A495B5]">

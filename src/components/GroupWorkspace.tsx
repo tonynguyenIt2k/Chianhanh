@@ -70,6 +70,7 @@ import { CuteBrandMark, getAvatarInitials, getPastelAvatarClass } from './CuteBr
 import { FloatingDock } from './FloatingDock';
 import { SwipeableListItem, type SwipeAction } from './SwipeableListItem';
 import { ListLoadingSkeleton } from './LoadingVisuals';
+import { PWAInstallButton } from './PWAControls';
 import { usePersonalDebts } from '../hooks/usePersonalDebts';
 import { formatShortK } from '../lib/personalDebtService';
 
@@ -584,6 +585,8 @@ export function GroupWorkspace({
           <span>{theme === 'light' ? 'Chuyển chế độ tối' : 'Chuyển chế độ sáng'}</span>
         </button>
 
+        <PWAInstallButton variant="menu-item" className="h-10" />
+
         <div className="pt-2 mt-1 border-t border-rose-100/70 dark:border-[#2E243B] flex items-center justify-between px-2">
           <div className="min-w-0 pr-2">
             <div className="text-xs font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
@@ -886,6 +889,11 @@ export function GroupWorkspace({
                         )}
                         <span>{theme === 'light' ? 'Chuyển chế độ tối' : 'Chuyển chế độ sáng'}</span>
                       </button>
+
+                      <PWAInstallButton
+                        variant="menu-item"
+                        onActionDone={() => setAccountMenuOpen(false)}
+                      />
 
                       <div className="pt-1 border-t border-rose-100/80 dark:border-[#2E243B]">
                         <button
