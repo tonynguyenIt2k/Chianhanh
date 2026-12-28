@@ -43,6 +43,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import app.chianhanh.android.model.ConfirmDialogData
+import app.chianhanh.android.ui.components.AppUpdateDialog
 import app.chianhanh.android.ui.components.BankSettingsDialog
 import app.chianhanh.android.ui.components.BrandMark
 import app.chianhanh.android.ui.components.ConfirmActionDialog
@@ -264,6 +265,9 @@ fun ChiaNhanhApp(
                                 state.updateInfo?.let { update ->
                                     UpdateAvailableBanner(
                                         info = update,
+                                        isDownloading = state.updateDownload.isDownloading,
+                                        progress = state.updateDownload.progress,
+                                        onOpenUpdate = { viewModel.openUpdateDialog() },
                                         onDismiss = { viewModel.dismissUpdateBanner() }
                                     )
                                 }
@@ -381,10 +385,23 @@ fun ChiaNhanhApp(
             if (state.openBankSettingsModal && state.profile != null) {
                 BankSettingsDialog(
                     profile = state.profile!!,
+                    checkingUpdate = state.checkingUpdate,
+                    hasUpdate = state.updateInfo != null,
+                    onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
                     onDismiss = { viewModel.setBankSettingsModal(false) },
                     onSave = { name, code, acc, accName ->
                         viewModel.saveBankSettings(name, code, acc, accName)
                     }
+                )
+            }
+
+            if (state.showUpdateDialog && state.updateInfo != null) {
+                AppUpdateDialog(
+                    info = state.updateInfo!!,
+                    downloadState = state.updateDownload,
+                    onStartDownload = { viewModel.startUpdateDownloadAndInstall() },
+                    onInstallDownloaded = { viewModel.triggerPendingApkInstall() },
+                    onDismiss = { viewModel.dismissUpdateDialog() }
                 )
             }
 

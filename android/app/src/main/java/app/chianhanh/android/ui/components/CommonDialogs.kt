@@ -28,14 +28,19 @@ import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
+import androidx.compose.material.icons.rounded.OpenInBrowser
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Share
+import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -61,12 +66,15 @@ import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
+import app.chianhanh.android.BuildConfig
 import app.chianhanh.android.model.AppUpdateInfo
 import app.chianhanh.android.model.ConfirmDialogData
+import app.chianhanh.android.model.UpdateDownloadState
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.SplittingEngine
+import app.chianhanh.android.util.UpdateChecker
 import app.chianhanh.android.util.VietQrGenerator
 
 @Composable
@@ -292,6 +300,9 @@ fun VietQrDialog(
 @Composable
 fun BankSettingsDialog(
     profile: UserProfile,
+    checkingUpdate: Boolean,
+    hasUpdate: Boolean,
+    onCheckForUpdates: () -> Unit,
     onDismiss: () -> Unit,
     onSave: (displayName: String, bankCode: String, bankAccount: String, bankAccountName: String) -> Unit
 ) {
@@ -314,7 +325,14 @@ fun BankSettingsDialog(
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Icon(Icons.Rounded.AccountBalance, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
                     Spacer(Modifier.width(8.dp))
-                    Text("Tài khoản & VietQR", style = MaterialTheme.typography.titleLarge)
+                    Text(
+                        text = "Tài khoản & VietQR",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
                 }
 
                 OutlinedTextField(
@@ -325,13 +343,19 @@ fun BankSettingsDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
-                Text("Chọn ngân hàng", style = MaterialTheme.typography.labelLarge)
+                Text(
+                    text = "Chọn ngân hàng",
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
                 LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     items(VietQrGenerator.VIETNAM_BANKS) { bank ->
                         FilterChip(
                             selected = bankCode.equals(bank.code, ignoreCase = true),
                             onClick = { bankCode = bank.code },
-                            label = { Text(bank.shortName) }
+                            label = { Text(bank.shortName, maxLines = 1, softWrap = false) }
                         )
                     }
                 }
@@ -352,17 +376,68 @@ fun BankSettingsDialog(
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
+
+                // Version & Manual In-App Update Check
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Phiên bản v${BuildConfig.VERSION_NAME}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                        Text(
+                            text = if (hasUpdate) "Đã có bản mới" else "Android Native",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = if (hasUpdate) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                    Spacer(Modifier.width(8.dp))
+                    OutlinedButton(
+                        onClick = onCheckForUpdates,
+                        enabled = !checkingUpdate,
+                        shape = RoundedCornerShape(14.dp),
+                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        if (checkingUpdate) {
+                            CircularProgressIndicator(
+                                modifier = Modifier.size(15.dp),
+                                strokeWidth = 2.dp
+                            )
+                            Spacer(Modifier.width(6.dp))
+                            Text("Đang kiểm tra", maxLines = 1, softWrap = false)
+                        } else {
+                            Icon(Icons.Rounded.SystemUpdate, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text(
+                                text = if (hasUpdate) "Cập nhật" else "Kiểm tra mới",
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Hủy") }
+                    TextButton(onClick = onDismiss) { Text("Hủy", maxLines = 1, softWrap = false) }
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = { onSave(displayName, bankCode, bankAccount, bankAccountName) },
                         enabled = displayName.isNotBlank()
                     ) {
-                        Text("Lưu thông tin")
+                        Text("Lưu thông tin", maxLines = 1, softWrap = false)
                     }
                 }
             }
@@ -373,56 +448,294 @@ fun BankSettingsDialog(
 @Composable
 fun UpdateAvailableBanner(
     info: AppUpdateInfo,
+    isDownloading: Boolean,
+    progress: Float,
+    onOpenUpdate: () -> Unit,
     onDismiss: () -> Unit
 ) {
-    val context = LocalContext.current
     Surface(
         shape = RoundedCornerShape(18.dp),
         color = MaterialTheme.colorScheme.primaryContainer,
         modifier = Modifier
             .fillMaxWidth()
             .padding(horizontal = 16.dp, vertical = 6.dp)
-            .clickable {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
-                } catch (_: Throwable) {
+            .clickable { onOpenUpdate() }
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Icon(
+                    imageVector = Icons.Rounded.SystemUpdate,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary
+                )
+                Spacer(Modifier.width(10.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = if (isDownloading) {
+                            "Đang tải v${info.latestVersion} (${(progress * 100).toInt()}%)"
+                        } else {
+                            "Có bản cập nhật mới v${info.latestVersion}"
+                        },
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = if (isDownloading) {
+                            "Chạm để xem tiến trình tải APK"
+                        } else {
+                            "Chạm để tải & cài trực tiếp trong app"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                if (!isDownloading) {
+                    IconButton(onClick = onDismiss) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Đóng",
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer
+                        )
+                    }
                 }
             }
-    ) {
-        Row(
-            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            Icon(
-                Icons.Rounded.Download,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary
-            )
-            Spacer(Modifier.width(10.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    text = "Có bản cập nhật mới v${info.latestVersion}",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
-                )
-                Text(
-                    text = "Chạm để tải APK trực tiếp từ GitHub",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.85f),
-                    maxLines = 1,
-                    softWrap = false,
-                    overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+            if (isDownloading) {
+                LinearProgressIndicator(
+                    progress = { progress.coerceIn(0f, 1f) },
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(3.dp),
+                    color = MaterialTheme.colorScheme.primary,
+                    trackColor = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = 0.14f)
                 )
             }
-            IconButton(onClick = onDismiss) {
-                Icon(
-                    Icons.Rounded.Close,
-                    contentDescription = "Đóng",
-                    tint = MaterialTheme.colorScheme.onPrimaryContainer
-                )
+        }
+    }
+}
+
+@Composable
+fun AppUpdateDialog(
+    info: AppUpdateInfo,
+    downloadState: UpdateDownloadState,
+    onStartDownload: () -> Unit,
+    onInstallDownloaded: () -> Unit,
+    onDismiss: () -> Unit
+) {
+    val context = LocalContext.current
+    val sizeLabel = remember(info.fileSizeBytes) { UpdateChecker.formatFileSize(info.fileSizeBytes) }
+    val hasDownloadedApk = !downloadState.downloadedApkPath.isNullOrBlank()
+
+    Dialog(onDismissRequest = { if (!downloadState.isDownloading) onDismiss() }) {
+        Surface(
+            shape = RoundedCornerShape(26.dp),
+            color = MaterialTheme.colorScheme.surface,
+            modifier = Modifier
+                .fillMaxWidth()
+                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), RoundedCornerShape(26.dp))
+        ) {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(MaterialTheme.colorScheme.primaryContainer),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            imageVector = Icons.Rounded.SystemUpdate,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(24.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "Cập nhật ChiaNhanh",
+                            style = MaterialTheme.typography.titleLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val meta = buildString {
+                            append("v${info.currentVersion.ifBlank { BuildConfig.VERSION_NAME }} → v${info.latestVersion}")
+                            if (sizeLabel.isNotBlank()) append(" · $sizeLabel")
+                        }
+                        Text(
+                            text = meta,
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                if (info.releaseNotes.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(16.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.6f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = info.releaseNotes,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 6,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                if (downloadState.isDownloading) {
+                    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        LinearProgressIndicator(
+                            progress = { downloadState.progress.coerceIn(0f, 1f) },
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(8.dp)
+                                .clip(RoundedCornerShape(999.dp)),
+                            color = MaterialTheme.colorScheme.primary,
+                            trackColor = MaterialTheme.colorScheme.surfaceVariant
+                        )
+                        val dlText = UpdateChecker.formatFileSize(downloadState.downloadedBytes)
+                        val totText = UpdateChecker.formatFileSize(downloadState.totalBytes)
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween
+                        ) {
+                            Text(
+                                text = "Đang tải APK...",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = buildString {
+                                    append("${(downloadState.progress * 100).toInt()}%")
+                                    if (dlText.isNotBlank() && totText.isNotBlank()) {
+                                        append(" · $dlText / $totText")
+                                    }
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+
+                if (downloadState.needsInstallPermission) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.65f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = "Hãy bật \"Cho phép từ nguồn này\" cho ChiaNhanh trong Cài đặt, sau đó quay lại bấm \"Cài đặt ngay\".",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.padding(12.dp)
+                        )
+                    }
+                }
+
+                downloadState.errorMessage?.let { err ->
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.error
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    OutlinedButton(
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(info.apkUrl)))
+                            } catch (_: Throwable) {
+                            }
+                        },
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                        modifier = Modifier.weight(1f)
+                    ) {
+                        Icon(Icons.Rounded.OpenInBrowser, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = "Trình duyệt",
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+
+                    Button(
+                        onClick = {
+                            if (hasDownloadedApk) onInstallDownloaded() else onStartDownload()
+                        },
+                        enabled = !downloadState.isDownloading,
+                        shape = RoundedCornerShape(16.dp),
+                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                        modifier = Modifier.weight(1.25f)
+                    ) {
+                        Icon(Icons.Rounded.Download, contentDescription = null, modifier = Modifier.size(16.dp))
+                        Spacer(Modifier.width(5.dp))
+                        Text(
+                            text = when {
+                                downloadState.isDownloading -> "Đang tải..."
+                                hasDownloadedApk -> "Cài đặt ngay"
+                                else -> "Tải & Cài ngay"
+                            },
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.End
+                ) {
+                    TextButton(onClick = onDismiss) {
+                        Text(
+                            text = if (downloadState.isDownloading) "Hủy tải" else "Để sau",
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
             }
         }
     }

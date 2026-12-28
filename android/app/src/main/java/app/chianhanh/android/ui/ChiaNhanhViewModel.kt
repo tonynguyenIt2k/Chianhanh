@@ -3,6 +3,7 @@ package app.chianhanh.android.ui
 import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
+import app.chianhanh.android.BuildConfig
 import app.chianhanh.android.data.ChiaNhanhRepository
 import app.chianhanh.android.data.FirebaseManager
 import app.chianhanh.android.model.ActivityLog
@@ -16,12 +17,15 @@ import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
 import app.chianhanh.android.model.Settlement
+import app.chianhanh.android.model.UpdateDownloadState
 import app.chianhanh.android.model.UserMembership
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.util.NativeNotificationHelper
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.UpdateChecker
+import java.io.File
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -70,6 +74,9 @@ data class ChiaNhanhUiState(
     val nativeNotificationsEnabled: Boolean = true,
     val snackbarMessage: String? = null,
     val updateInfo: AppUpdateInfo? = null,
+    val showUpdateDialog: Boolean = false,
+    val checkingUpdate: Boolean = false,
+    val updateDownload: UpdateDownloadState = UpdateDownloadState(),
     val busy: Boolean = false
 ) {
     val selectedLedger: PersonalDebtLedger?
@@ -98,16 +105,13 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
     private var prevPendingCounts = mutableMapOf<String, Int>()
     private var pendingWidgetAction: String? = null
 
+    private var updateDownloadJob: Job? = null
+
     init {
         FirebaseManager.init(application)
         NativeNotificationHelper.ensureChannel(application)
 
-        viewModelScope.launch {
-            val update = UpdateChecker.checkLatestRelease()
-            if (update != null) {
-                _uiState.update { it.copy(updateInfo = update) }
-            }
-        }
+        checkForUpdates(manual = false)
 
         viewModelScope.launch {
             repo.observeAuthUser().collect { user ->
@@ -295,8 +299,177 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(snackbarMessage = msg) }
     }
 
+    fun checkForUpdates(manual: Boolean = false) {
+        if (_uiState.value.checkingUpdate) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(checkingUpdate = true) }
+            try {
+                val update = UpdateChecker.checkLatestRelease()
+                if (update != null) {
+                    _uiState.update {
+                        it.copy(
+                            updateInfo = update,
+                            showUpdateDialog = manual || it.showUpdateDialog,
+                            openBankSettingsModal = if (manual) false else it.openBankSettingsModal
+                        )
+                    }
+                } else if (manual) {
+                    showMessage("Bạn đang dùng bản mới nhất (v${BuildConfig.VERSION_NAME})")
+                }
+            } catch (_: Exception) {
+                if (manual) {
+                    showMessage("Không kiểm tra được bản mới. Hãy kiểm tra mạng.")
+                }
+            } finally {
+                _uiState.update { it.copy(checkingUpdate = false) }
+            }
+        }
+    }
+
+    fun openUpdateDialog() {
+        if (_uiState.value.updateInfo != null) {
+            _uiState.update { it.copy(showUpdateDialog = true) }
+        }
+    }
+
+    fun dismissUpdateDialog() {
+        updateDownloadJob?.cancel()
+        updateDownloadJob = null
+        _uiState.update {
+            it.copy(
+                showUpdateDialog = false,
+                updateDownload = it.updateDownload.copy(isDownloading = false)
+            )
+        }
+    }
+
     fun dismissUpdateBanner() {
-        _uiState.update { it.copy(updateInfo = null) }
+        _uiState.update { it.copy(updateInfo = null, showUpdateDialog = false) }
+    }
+
+    fun startUpdateDownloadAndInstall() {
+        val info = _uiState.value.updateInfo ?: return
+        val existingPath = _uiState.value.updateDownload.downloadedApkPath
+        val existingFile = existingPath?.let { File(it) }
+        if (existingFile != null && existingFile.exists() && existingFile.length() > 100_000L) {
+            triggerApkInstall(existingFile)
+            return
+        }
+
+        if (_uiState.value.updateDownload.isDownloading) return
+
+        updateDownloadJob?.cancel()
+        updateDownloadJob = viewModelScope.launch {
+            _uiState.update {
+                it.copy(
+                    updateDownload = UpdateDownloadState(
+                        isDownloading = true,
+                        progress = 0f,
+                        downloadedBytes = 0L,
+                        totalBytes = info.fileSizeBytes
+                    )
+                )
+            }
+            try {
+                val ctx = getApplication<Application>()
+                val apkFile = UpdateChecker.downloadApk(
+                    context = ctx,
+                    info = info,
+                    onProgress = { downloaded, total ->
+                        val ratio = if (total > 0L) (downloaded.toFloat() / total.toFloat()).coerceIn(0f, 1f) else 0f
+                        _uiState.update { st ->
+                            st.copy(
+                                updateDownload = st.updateDownload.copy(
+                                    isDownloading = true,
+                                    progress = ratio,
+                                    downloadedBytes = downloaded,
+                                    totalBytes = total
+                                )
+                            )
+                        }
+                    }
+                )
+                _uiState.update {
+                    it.copy(
+                        updateDownload = UpdateDownloadState(
+                            isDownloading = false,
+                            progress = 1f,
+                            downloadedBytes = apkFile.length(),
+                            totalBytes = apkFile.length(),
+                            downloadedApkPath = apkFile.absolutePath
+                        )
+                    )
+                }
+                triggerApkInstall(apkFile)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        updateDownload = UpdateDownloadState(
+                            isDownloading = false,
+                            errorMessage = e.message ?: "Không thể tải file APK."
+                        )
+                    )
+                }
+            }
+        }
+    }
+
+    fun onAppResumed() {
+        val dl = _uiState.value.updateDownload
+        if (dl.needsInstallPermission && !dl.downloadedApkPath.isNullOrBlank()) {
+            val ctx = getApplication<Application>()
+            if (UpdateChecker.canRequestPackageInstalls(ctx)) {
+                triggerPendingApkInstall()
+            }
+        }
+    }
+
+    fun triggerPendingApkInstall() {
+        val path = _uiState.value.updateDownload.downloadedApkPath ?: return
+        val file = File(path)
+        if (file.exists()) {
+            triggerApkInstall(file)
+        } else {
+            _uiState.update { it.copy(updateDownload = UpdateDownloadState()) }
+            startUpdateDownloadAndInstall()
+        }
+    }
+
+    private fun triggerApkInstall(apkFile: File) {
+        val ctx = getApplication<Application>()
+        if (!UpdateChecker.canRequestPackageInstalls(ctx)) {
+            _uiState.update {
+                it.copy(
+                    updateDownload = it.updateDownload.copy(
+                        needsInstallPermission = true,
+                        errorMessage = null
+                    )
+                )
+            }
+            UpdateChecker.openUnknownSourcesSettings(ctx)
+            return
+        }
+
+        _uiState.update {
+            it.copy(
+                updateDownload = it.updateDownload.copy(
+                    needsInstallPermission = false,
+                    errorMessage = null
+                )
+            )
+        }
+        val launched = UpdateChecker.launchApkInstaller(ctx, apkFile)
+        if (!launched) {
+            _uiState.update {
+                it.copy(
+                    updateDownload = it.updateDownload.copy(
+                        errorMessage = "Không mở được trình cài đặt Android. Hãy dùng nút mở trình duyệt."
+                    )
+                )
+            }
+        }
     }
 
     // -------------------------------------------------------------------------

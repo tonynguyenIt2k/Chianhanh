@@ -253,7 +253,21 @@ data class ConfirmDialogData(
 
 data class AppUpdateInfo(
     val latestVersion: String,
-    val apkUrl: String
+    val currentVersion: String = "",
+    val apkUrl: String,
+    val releaseUrl: String = "",
+    val releaseNotes: String = "",
+    val fileSizeBytes: Long = 0L
+)
+
+data class UpdateDownloadState(
+    val isDownloading: Boolean = false,
+    val progress: Float = 0f,
+    val downloadedBytes: Long = 0L,
+    val totalBytes: Long = 0L,
+    val downloadedApkPath: String? = null,
+    val needsInstallPermission: Boolean = false,
+    val errorMessage: String? = null
 )
 
 object CategoryLabels {

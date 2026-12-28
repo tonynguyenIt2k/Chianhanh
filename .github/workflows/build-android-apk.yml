@@ -58,6 +58,12 @@ jobs:
         with:
           gradle-version: '8.7'
 
+      - name: Restore cached Android signing keystore
+        uses: actions/cache@v4
+        with:
+          path: android/keystore.jks
+          key: chianhanh-android-signing-keystore-v1
+
       - name: Prepare Android signing keystore
         id: keystore
         env:
@@ -73,6 +79,9 @@ jobs:
           if [ -n "$ANDROID_KEYSTORE_BASE64" ]; then
             echo "$ANDROID_KEYSTORE_BASE64" | base64 --decode > android/keystore.jks
             echo "keystore_mode=secret" >> "$GITHUB_OUTPUT"
+          elif [ -f android/keystore.jks ]; then
+            echo "Reusing cached release keystore for seamless in-place APK updates."
+            echo "keystore_mode=cached" >> "$GITHUB_OUTPUT"
           else
             keytool -genkeypair -v \
               -keystore android/keystore.jks \
@@ -84,7 +93,7 @@ jobs:
               -storepass "$KS_PASS" \
               -keypass "$KS_KEY_PASS" \
               -dname "CN=ChiaNhanh, OU=Mobile, O=ChiaNhanh, L=Ho Chi Minh, C=VN"
-            echo "keystore_mode=ephemeral" >> "$GITHUB_OUTPUT"
+            echo "keystore_mode=generated-and-cached" >> "$GITHUB_OUTPUT"
           fi
 
           SHA256=$(keytool -list -v -keystore android/keystore.jks -alias "$KS_ALIAS" -storepass "$KS_PASS" 2>/dev/null \
