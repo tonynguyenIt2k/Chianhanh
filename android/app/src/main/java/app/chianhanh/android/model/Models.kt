@@ -279,7 +279,10 @@ data class PendingGroupChange(
     val reviewedByUid: String = "",
     val reviewedByName: String = "",
     val createdAtMillis: Long = 0L
-)
+) {
+    val proposerIsGuest: Boolean
+        get() = proposerUid.isBlank()
+}
 
 data class AppUpdateInfo(
     val latestVersion: String,

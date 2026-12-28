@@ -330,6 +330,8 @@ class ChiaNhanhRepository {
                 "memberCount" to 1,
                 "guestViewEnabled" to false,
                 "guestTrackEnabled" to false,
+                "guestEditEnabled" to false,
+                "requireEditApproval" to true,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
