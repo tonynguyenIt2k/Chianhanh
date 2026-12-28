@@ -9,6 +9,7 @@ import {
   Link2Off,
   QrCode,
   Settings2,
+  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -30,6 +31,7 @@ import {
 import { updateUserProfileBank } from '../lib/firestoreService';
 import { useApp } from '../contexts/AppContext';
 import { ConfirmDialog } from './ConfirmDialog';
+import { BankAppPickerModal } from './BankAppPickerModal';
 import type { PersonalDebtEntry, PersonalDebtLedger } from '../types/models';
 
 interface Props {
@@ -47,6 +49,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
   const isSettled = remaining <= 0;
 
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [publishing, setPublishing] = useState(false);
   const [revoking, setRevoking] = useState(false);
   const [confirmRevoke, setConfirmRevoke] = useState(false);
@@ -495,6 +498,14 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
                     )}
                     <div className="text-[11px] font-mono text-[#8C7B9B]">ND: {memoText}</div>
                   </div>
+                  <button
+                    type="button"
+                    onClick={() => setBankPickerOpen(true)}
+                    className="w-full h-10 px-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.99] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
+                  >
+                    <Smartphone className="w-4 h-4 shrink-0" />
+                    <span>Mở app ngân hàng để CK</span>
+                  </button>
                 </div>
               ) : (
                 <p className="text-xs text-[#564664] dark:text-[#A495B5]">
@@ -613,6 +624,23 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
         onConfirm={async () => {
           await handleRevokeLink();
           setConfirmRevoke(false);
+        }}
+      />
+      <BankAppPickerModal
+        open={bankPickerOpen}
+        bankCode={activeBankCode}
+        accountNumber={activeBankAccount}
+        accountName={activeBankName}
+        amount={remaining}
+        description={memoText}
+        onClose={() => setBankPickerOpen(false)}
+        onLaunched={(appName) => {
+          setBankPickerOpen(false);
+          pushToast({
+            title: `Đang mở ${appName}`,
+            description: 'Thông tin chuyển khoản đã được điền sẵn.',
+            tone: 'info',
+          });
         }}
       />
     </div>

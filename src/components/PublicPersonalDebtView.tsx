@@ -12,6 +12,7 @@ import {
   Plus,
   QrCode,
   Send,
+  Smartphone,
   Sun,
   Wallet,
   XCircle,
@@ -33,6 +34,7 @@ import type { PersonalDebtPaymentRequest, PersonalDebtSlip } from '../types/mode
 import { CuteBrandMark, getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { FloatingDock, type DockItem } from './FloatingDock';
 import { ListLoadingSkeleton } from './LoadingVisuals';
+import { BankAppPickerModal } from './BankAppPickerModal';
 
 interface Props {
   tokenId: string;
@@ -47,6 +49,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
   const [paymentRequests, setPaymentRequests] = useState<PersonalDebtPaymentRequest[]>([]);
   const [loading, setLoading] = useState(true);
   const [copiedKey, setCopiedKey] = useState<string | null>(null);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
   const [activeSection, setActiveSection] = useState<'summary' | 'action' | 'qr' | 'history'>('summary');
 
   // Debtor self-action state: '+' add (only if allowDebtorAdd) or '-' subtract request (always needs owner approval)
@@ -569,7 +572,15 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                         </div>
                       )}
                     </div>
-                    <div className="grid grid-cols-2 gap-2 pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setBankPickerOpen(true)}
+                      className="w-full h-11 px-3.5 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.99] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
+                    >
+                      <Smartphone className="w-4 h-4 shrink-0" />
+                      <span>Mở app ngân hàng để CK</span>
+                    </button>
+                    <div className="grid grid-cols-2 gap-2 pt-0.5">
                       <button
                         type="button"
                         onClick={() => copyVal('acc', slip.bankAccount, 'Đã sao chép số tài khoản')}
@@ -748,6 +759,26 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                 ]
               : []),
           ] as DockItem[]}
+        />
+      )}
+
+      {slip && (
+        <BankAppPickerModal
+          open={bankPickerOpen}
+          bankCode={slip.bankCode}
+          accountNumber={slip.bankAccount}
+          accountName={slip.bankAccountName}
+          amount={slip.currentBalance}
+          description={memoText}
+          onClose={() => setBankPickerOpen(false)}
+          onLaunched={(appName) => {
+            setBankPickerOpen(false);
+            pushToast({
+              title: `Đang mở ${appName}`,
+              description: 'Thông tin chuyển khoản đã được điền sẵn.',
+              tone: 'info',
+            });
+          }}
         />
       )}
     </div>

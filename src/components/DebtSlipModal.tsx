@@ -11,6 +11,7 @@ import {
   QrCode,
   Send,
   Settings2,
+  Smartphone,
   X,
 } from 'lucide-react';
 import {
@@ -41,6 +42,7 @@ import {
   type ShareLink,
 } from '../types/models';
 import { useApp } from '../contexts/AppContext';
+import { BankAppPickerModal } from './BankAppPickerModal';
 
 export type DebtSlipSource =
   | { kind: 'direct'; debt: DebtRecord }
@@ -86,6 +88,7 @@ export function DebtSlipModal({
 }: Props) {
   const { pushToast } = useApp();
   const qrWrapperRef = useRef<HTMLDivElement>(null);
+  const [bankPickerOpen, setBankPickerOpen] = useState(false);
 
   const isDirect = source.kind === 'direct';
   const debtorName = isDirect ? source.debt.debtorName : source.transfer.fromMemberName;
@@ -766,6 +769,15 @@ export function DebtSlipModal({
                   </div>
                 </div>
 
+                <button
+                  type="button"
+                  onClick={() => setBankPickerOpen(true)}
+                  className="w-full h-11 px-3.5 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.99] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] inline-flex items-center justify-center gap-2 whitespace-nowrap transition-all"
+                >
+                  <Smartphone className="w-4 h-4 shrink-0" />
+                  <span>Mở app ngân hàng để CK</span>
+                </button>
+
                 {!isGuestMode && canEditCreditorBank && (
                   <button
                     type="button"
@@ -873,6 +885,24 @@ export function DebtSlipModal({
           )}
         </div>
       </div>
+
+      <BankAppPickerModal
+        open={bankPickerOpen}
+        bankCode={activeBankCode}
+        accountNumber={activeBankAccount}
+        accountName={creditor?.bankAccountName}
+        amount={remainingAmount}
+        description={memoText}
+        onClose={() => setBankPickerOpen(false)}
+        onLaunched={(appName) => {
+          setBankPickerOpen(false);
+          pushToast({
+            title: `Đang mở ${appName}`,
+            description: 'Thông tin chuyển khoản đã được điền sẵn.',
+            tone: 'info',
+          });
+        }}
+      />
     </div>
   );
 }

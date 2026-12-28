@@ -24,15 +24,17 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
 import androidx.compose.material.icons.rounded.OpenInBrowser
+import androidx.compose.material.icons.rounded.PhoneAndroid
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material.icons.rounded.SystemUpdate
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.CircularProgressIndicator
@@ -48,6 +50,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -65,7 +68,6 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.Dp
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import app.chianhanh.android.BuildConfig
 import app.chianhanh.android.model.AppUpdateInfo
 import app.chianhanh.android.model.ConfirmDialogData
@@ -73,9 +75,11 @@ import app.chianhanh.android.model.UpdateDownloadState
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.ui.theme.ChiaColors
+import app.chianhanh.android.util.BankDeeplinkApp
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.UpdateChecker
 import app.chianhanh.android.util.VietQrGenerator
+import java.util.Locale
 
 @Composable
 fun BrandMark(size: Dp = 36.dp) {
@@ -165,6 +169,7 @@ fun VietQrDialog(
     onCopied: (String) -> Unit
 ) {
     val context = LocalContext.current
+    var showBankPicker by remember { mutableStateOf(false) }
     val payload = remember(data) {
         VietQrGenerator.buildVietQRPayload(
             bankCode = data.bankCode,
@@ -310,6 +315,25 @@ fun VietQrDialog(
                 }
 
                 Spacer(Modifier.height(14.dp))
+
+                Button(
+                    onClick = { showBankPicker = true },
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 13.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.PhoneAndroid, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = "Mở app ngân hàng để CK",
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Spacer(Modifier.height(8.dp))
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -327,7 +351,7 @@ fun VietQrDialog(
                         Spacer(Modifier.width(5.dp))
                         Text("Chép STK", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
-                    Button(
+                    OutlinedButton(
                         onClick = {
                             val text = "${data.title}\nNgân hàng: $bankName\nSTK: ${data.bankAccount}\nChủ TK: ${data.bankAccountName}\nSố tiền: ${SplittingEngine.formatVND(data.amount)}\nNội dung: ${data.description}"
                             sharePlainText(context, text)
@@ -339,6 +363,279 @@ fun VietQrDialog(
                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
                         Spacer(Modifier.width(5.dp))
                         Text("Gửi nhắc", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+
+    if (showBankPicker && data.bankAccount.isNotBlank()) {
+        BankAppPickerBottomSheet(
+            data = data,
+            bankName = bankName,
+            onDismiss = { showBankPicker = false },
+            onLaunched = { appName ->
+                showBankPicker = false
+                onCopied("Đang mở $appName với thông tin chuyển khoản sẵn sàng")
+            }
+        )
+    }
+}
+
+@Composable
+fun BankAppPickerBottomSheet(
+    data: VietQrModalData,
+    bankName: String,
+    onDismiss: () -> Unit,
+    onLaunched: (String) -> Unit
+) {
+    val context = LocalContext.current
+    val prefs = remember(context) {
+        context.getSharedPreferences("chianhanh_prefs", Context.MODE_PRIVATE)
+    }
+    var apps by remember { mutableStateOf(VietQrGenerator.VIETQR_BANK_APPS) }
+    var query by remember { mutableStateOf("") }
+    var recentAppId by remember { mutableStateOf(prefs.getString("recent_bank_app", "").orEmpty()) }
+
+    LaunchedEffect(Unit) {
+        val loaded = VietQrGenerator.fetchAndroidBankApps()
+        if (loaded.isNotEmpty()) {
+            apps = loaded
+        }
+    }
+
+    val filteredApps = remember(apps, query, recentAppId) {
+        val cleanQ = VietQrGenerator.stripVietnameseAccents(query).lowercase(Locale.US)
+        val matched = if (cleanQ.isEmpty()) {
+            apps
+        } else {
+            apps.filter { app ->
+                val hay = VietQrGenerator.stripVietnameseAccents(
+                    "${app.appName} ${app.bankName} ${app.appId} ${app.shortBadge}"
+                ).lowercase(Locale.US)
+                hay.contains(cleanQ)
+            }
+        }
+        if (recentAppId.isBlank()) {
+            matched
+        } else {
+            val recent = matched.firstOrNull { it.appId.equals(recentAppId, ignoreCase = true) }
+            if (recent == null) matched
+            else listOf(recent) + matched.filterNot { it.appId.equals(recentAppId, ignoreCase = true) }
+        }
+    }
+
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Chọn ứng dụng ngân hàng",
+                        style = MaterialTheme.typography.titleLarge,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        text = "Tự điền sẵn STK, số tiền & nội dung CK",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                IconButton(onClick = onDismiss) {
+                    Icon(
+                        Icons.Rounded.Close,
+                        contentDescription = "Đóng",
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
+
+            // Transfer summary box
+            Surface(
+                shape = RoundedCornerShape(16.dp),
+                color = MaterialTheme.colorScheme.surfaceVariant,
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                        Text(
+                            text = "$bankName · ${data.bankAccount}",
+                            style = MaterialTheme.typography.labelLarge,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        if (data.description.isNotBlank()) {
+                            Text(
+                                text = data.description,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                    if (data.amount > 0L) {
+                        Text(
+                            text = SplittingEngine.formatVND(data.amount),
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.primary,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
+            }
+
+            // Search bar
+            OutlinedTextField(
+                value = query,
+                onValueChange = { query = it },
+                placeholder = { Text("Tìm ứng dụng Ngân hàng", maxLines = 1, softWrap = false) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
+                trailingIcon = {
+                    if (query.isNotEmpty()) {
+                        IconButton(onClick = { query = "" }) {
+                            Icon(Icons.Rounded.Close, contentDescription = "Xóa")
+                        }
+                    }
+                },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            // Bank apps list
+            if (filteredApps.isEmpty()) {
+                Text(
+                    text = "Không tìm thấy ứng dụng ngân hàng phù hợp.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 20.dp)
+                )
+            } else {
+                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    filteredApps.forEach { app: BankDeeplinkApp ->
+                        val isRecent = recentAppId.equals(app.appId, ignoreCase = true)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(16.dp))
+                                .clickable {
+                                    prefs.edit().putString("recent_bank_app", app.appId).apply()
+                                    recentAppId = app.appId
+                                    copyToClipboard(context, "STK", data.bankAccount)
+                                    val url = VietQrGenerator.buildVietQrDeeplinkUrl(
+                                        appId = app.appId,
+                                        deeplinkBase = app.deeplinkBase,
+                                        bankCode = data.bankCode,
+                                        accountNumber = data.bankAccount,
+                                        accountName = data.bankAccountName,
+                                        amount = data.amount,
+                                        description = data.description
+                                    )
+                                    try {
+                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        onLaunched(app.appName)
+                                    } catch (_: Throwable) {
+                                        onLaunched(app.appName)
+                                    }
+                                }
+                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Box(
+                                modifier = Modifier
+                                    .size(44.dp)
+                                    .clip(RoundedCornerShape(14.dp))
+                                    .background(Color(app.brandColorHex)),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = app.shortBadge.take(4),
+                                    color = Color.White,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.ExtraBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Spacer(Modifier.width(12.dp))
+                            Column(modifier = Modifier.weight(1f)) {
+                                Row(
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    Text(
+                                        text = app.appName,
+                                        style = MaterialTheme.typography.titleMedium,
+                                        color = MaterialTheme.colorScheme.onSurface,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
+                                        modifier = Modifier.weight(1f, fill = false)
+                                    )
+                                    if (isRecent) {
+                                        Text(
+                                            text = "Gần đây",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
+                                    }
+                                }
+                                if (app.bankName.isNotBlank()) {
+                                    Text(
+                                        text = app.bankName,
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 2,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+                                }
+                            }
+                            Icon(
+                                imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
                     }
                 }
             }
