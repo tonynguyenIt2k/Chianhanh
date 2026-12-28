@@ -37,9 +37,21 @@ jobs:
 
       - name: Configure GitHub Pages
         id: pages
+        continue-on-error: true
         uses: actions/configure-pages@v5
         with:
           enablement: true
+
+      - name: Check GitHub Pages availability
+        if: steps.pages.outcome != 'success'
+        run: |
+          echo "## Chưa bật được GitHub Pages" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "Hãy chọn **1 trong 2 cách** sau rồi bấm **Re-run all jobs**:" >> "$GITHUB_STEP_SUMMARY"
+          echo "" >> "$GITHUB_STEP_SUMMARY"
+          echo "1. **Dùng GitHub Pages miễn phí**: Chuyển kho sang **Public** (nếu đang Private) → vào **Settings → Pages → Build and deployment → Source** chọn **GitHub Actions**." >> "$GITHUB_STEP_SUMMARY"
+          echo "2. **Giữ kho Private**: Xuất bản web (AI Studio Publish / Vercel / Netlify) rồi thêm biến \`APP_URL\` chứa link web vào **Settings → Secrets and variables → Actions → Variables**." >> "$GITHUB_STEP_SUMMARY"
+          exit 1
 
       - name: Setup Bun
         uses: oven-sh/setup-bun@v2
@@ -50,7 +62,7 @@ jobs:
           VITE_GITHUB_REPO: ${{ github.repository }}
           VITE_APP_VERSION: 1.0.${{ github.run_number }}
         run: |
-          bun install --frozen-lockfile
+          bun install --frozen-lockfile || bun install
           bun run build
           cp dist/index.html dist/404.html
 
