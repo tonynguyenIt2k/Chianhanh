@@ -124,7 +124,10 @@ fun PersonalDebtsListScreen(
                         Text(
                             "Họ nợ mình",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -133,6 +136,7 @@ fun PersonalDebtsListScreen(
                             color = tealColor,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -155,7 +159,10 @@ fun PersonalDebtsListScreen(
                         Text(
                             "Mình nợ họ",
                             style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -164,6 +171,7 @@ fun PersonalDebtsListScreen(
                             color = MaterialTheme.colorScheme.primary,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
+                            softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
                     }
@@ -322,12 +330,15 @@ fun PersonalDebtsListScreen(
                                 Text(
                                     text = ledger.personName,
                                     style = MaterialTheme.typography.titleMedium,
+                                    color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.Bold,
                                     maxLines = 1,
-                                    overflow = TextOverflow.Ellipsis
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis,
+                                    modifier = Modifier.weight(1f, fill = false)
                                 )
                                 if (ledger.pendingRequestCount > 0) {
-                                    Spacer(Modifier.width(8.dp))
+                                    Spacer(Modifier.width(6.dp))
                                     Surface(
                                         shape = RoundedCornerShape(8.dp),
                                         color = MaterialTheme.colorScheme.tertiaryContainer
@@ -337,6 +348,8 @@ fun PersonalDebtsListScreen(
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                                             fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
                                             modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                         )
                                     }
@@ -347,7 +360,10 @@ fun PersonalDebtsListScreen(
                                 text = if (isTheyOwe) "Họ nợ mình · ${ledger.entryCount} mục"
                                 else "Mình nợ họ · ${ledger.entryCount} mục",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                             if (ledger.lastEntrySummary.isNotBlank()) {
                                 Text(
@@ -355,6 +371,7 @@ fun PersonalDebtsListScreen(
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
+                                    softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
                             }
@@ -367,12 +384,16 @@ fun PersonalDebtsListScreen(
                                 color = if (ledger.currentBalance == 0L) {
                                     MaterialTheme.colorScheme.onSurfaceVariant
                                 } else if (isTheyOwe) tealColor else MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                             Text(
                                 text = if (ledger.currentBalance == 0L) "Đã xong" else "Đang mở",
                                 style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }
@@ -417,15 +438,17 @@ fun PersonalLedgerDetailScreen(
                 ) {
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .size(40.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), CircleShape)
                     ) {
                         IconButton(onClick = onBack) {
                             Icon(
                                 Icons.AutoMirrored.Rounded.ArrowBack,
                                 contentDescription = "Quay lại",
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -435,25 +458,33 @@ fun PersonalLedgerDetailScreen(
                         Text(
                             ledger.personName,
                             style = MaterialTheme.typography.titleLarge,
-                            fontWeight = FontWeight.ExtraBold
+                            color = MaterialTheme.colorScheme.onBackground,
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
                         )
                         Text(
                             text = if (ledger.direction == "they_owe_me") "Họ nợ mình" else "Mình nợ họ",
                             style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
                         )
                     }
                     Surface(
                         shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                        contentColor = MaterialTheme.colorScheme.onSurface,
                         modifier = Modifier
                             .size(40.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), CircleShape)
                     ) {
                         IconButton(onClick = onDeleteLedger) {
                             Icon(
                                 Icons.Rounded.DeleteOutline,
                                 contentDescription = "Xóa sổ nợ",
+                                tint = MaterialTheme.colorScheme.onSurface,
                                 modifier = Modifier.size(20.dp)
                             )
                         }
@@ -486,13 +517,18 @@ fun PersonalLedgerDetailScreen(
                                 Text(
                                     text = "Số dư hiện tại",
                                     style = MaterialTheme.typography.labelLarge,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = SplittingEngine.formatVND(ledger.currentBalance),
                                     style = MaterialTheme.typography.headlineLarge,
-                                    color = if (ledger.direction == "they_owe_me") tealColor else MaterialTheme.colorScheme.primary
+                                    color = if (ledger.direction == "they_owe_me") tealColor else MaterialTheme.colorScheme.primary,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(Modifier.height(14.dp))
                                 Row(
@@ -502,21 +538,33 @@ fun PersonalLedgerDetailScreen(
                                     Button(
                                         onClick = { entryModalType = "add" },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(16.dp)
+                                        shape = RoundedCornerShape(16.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Ghi thêm")
+                                        Text(
+                                            text = "Ghi thêm",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     OutlinedButton(
                                         onClick = { entryModalType = "subtract" },
                                         enabled = ledger.currentBalance > 0L,
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(16.dp)
+                                        shape = RoundedCornerShape(16.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                                     ) {
-                                        Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(4.dp))
-                                        Text("Đã trả")
+                                        Text(
+                                            text = "Đã trả",
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                 }
 
@@ -527,11 +575,15 @@ fun PersonalLedgerDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Cho phép khách tự ghi (+) nợ trên link",
+                                        text = "Khách tự ghi (+) nợ trên link",
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis,
                                         modifier = Modifier.weight(1f)
                                     )
+                                    Spacer(Modifier.width(8.dp))
                                     Switch(
                                         checked = allowDebtorAdd,
                                         onCheckedChange = { allowDebtorAdd = it }
@@ -546,11 +598,18 @@ fun PersonalLedgerDetailScreen(
                                     OutlinedButton(
                                         onClick = { onShareSlip(allowDebtorAdd) },
                                         modifier = Modifier.weight(1f),
-                                        shape = RoundedCornerShape(16.dp)
+                                        shape = RoundedCornerShape(16.dp),
+                                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                                     ) {
                                         Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                        Spacer(Modifier.width(6.dp))
-                                        Text("Link phiếu nợ")
+                                        Spacer(Modifier.width(5.dp))
+                                        Text(
+                                            text = "Link phiếu nợ",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     if (ledger.direction == "they_owe_me" && ledger.currentBalance > 0L) {
                                         OutlinedButton(
@@ -568,11 +627,18 @@ fun PersonalLedgerDetailScreen(
                                                 )
                                             },
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(16.dp)
+                                            shape = RoundedCornerShape(16.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
                                         ) {
                                             Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                                            Spacer(Modifier.width(6.dp))
-                                            Text("Mã VietQR")
+                                            Spacer(Modifier.width(5.dp))
+                                            Text(
+                                                text = "Mã VietQR",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
                                 }
@@ -584,17 +650,25 @@ fun PersonalLedgerDetailScreen(
                     if (pendingRequests.isNotEmpty()) {
                         item {
                             Text(
-                                text = "Yêu cầu báo đã trả chờ duyệt (${pendingRequests.size})",
+                                text = "Chờ duyệt báo đã trả (${pendingRequests.size})",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
                         items(pendingRequests, key = { it.id }) { req ->
+                            val pendingBg = if (isDark) Color(0xFF332615) else Color(0xFFFEF7DC)
+                            val pendingBorder = if (isDark) Color(0xFF6B4E20) else Color(0xFFF5D98B)
                             Surface(
                                 shape = RoundedCornerShape(22.dp),
-                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f),
-                                modifier = Modifier.fillMaxWidth()
+                                color = pendingBg,
+                                contentColor = MaterialTheme.colorScheme.onSurface,
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .border(1.dp, pendingBorder, RoundedCornerShape(22.dp))
                             ) {
                                 Column(modifier = Modifier.padding(14.dp)) {
                                     Row(
@@ -605,23 +679,40 @@ fun PersonalLedgerDetailScreen(
                                         Text(
                                             text = "${ledger.personName} báo đã trả",
                                             style = MaterialTheme.typography.titleMedium,
-                                            fontWeight = FontWeight.Bold
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
                                         )
+                                        Spacer(Modifier.width(8.dp))
                                         Text(
                                             text = "-${SplittingEngine.formatVND(req.amount)}",
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.ExtraBold
+                                            fontWeight = FontWeight.ExtraBold,
+                                            maxLines = 1,
+                                            softWrap = false
                                         )
                                     }
                                     if (req.note.isNotBlank()) {
                                         Spacer(Modifier.height(4.dp))
-                                        Text(req.note, style = MaterialTheme.typography.bodyMedium)
+                                        Text(
+                                            text = req.note,
+                                            style = MaterialTheme.typography.bodyMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis
+                                        )
                                     }
                                     Text(
                                         text = "Ngày ${req.entryDate}",
                                         style = MaterialTheme.typography.labelMedium,
-                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false
                                     )
                                     Spacer(Modifier.height(10.dp))
                                     Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -629,20 +720,37 @@ fun PersonalLedgerDetailScreen(
                                             onClick = { onApproveRequest(req) },
                                             modifier = Modifier.weight(1f),
                                             shape = RoundedCornerShape(14.dp),
-                                            colors = ButtonDefaults.buttonColors(containerColor = ChiaColors.TealPositive)
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp),
+                                            colors = ButtonDefaults.buttonColors(
+                                                containerColor = ChiaColors.TealPositive,
+                                                contentColor = Color.White
+                                            )
                                         ) {
                                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Duyệt trừ nợ")
+                                            Text(
+                                                text = "Duyệt trừ nợ",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                         OutlinedButton(
                                             onClick = { onRejectRequest(req) },
                                             modifier = Modifier.weight(1f),
-                                            shape = RoundedCornerShape(14.dp)
+                                            shape = RoundedCornerShape(14.dp),
+                                            contentPadding = PaddingValues(horizontal = 10.dp, vertical = 10.dp)
                                         ) {
                                             Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
-                                            Text("Từ chối")
+                                            Text(
+                                                text = "Từ chối",
+                                                style = MaterialTheme.typography.labelLarge,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
                                         }
                                     }
                                 }
@@ -674,20 +782,30 @@ fun PersonalLedgerDetailScreen(
                                 Text(
                                     text = e.note.ifBlank { if (isAdd) "Ghi thêm nợ" else "Thanh toán bớt nợ" },
                                     style = MaterialTheme.typography.titleMedium,
-                                    fontWeight = FontWeight.SemiBold
+                                    color = MaterialTheme.colorScheme.onSurface,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Text(
                                     text = "${e.entryDate} · Dư sau: ${SplittingEngine.formatVND(e.balanceAfter)}" +
                                         if (e.addedBy == "debtor") " · Khách gửi" else "",
                                     style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                             }
+                            Spacer(Modifier.width(8.dp))
                             Text(
                                 text = "${if (isAdd) "+" else "-"}${SplittingEngine.formatVND(e.amount)}",
                                 style = MaterialTheme.typography.titleMedium,
                                 color = if (isAdd) MaterialTheme.colorScheme.primary else tealColor,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
                             )
                         }
                     }

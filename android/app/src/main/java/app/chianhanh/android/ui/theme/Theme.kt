@@ -2,12 +2,14 @@ package app.chianhanh.android.ui.theme
 
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.LocalContentColor
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Shapes
 import androidx.compose.material3.Typography
 import androidx.compose.material3.darkColorScheme
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -26,15 +28,15 @@ object ChiaColors {
     val LightSurface = Color(0xFFFFFFFF)
     val LightSurfaceVariant = Color(0xFFFFEFEA)
     val LightText = Color(0xFF23192D)
-    val LightMuted = Color(0xFF6F627C)
+    val LightMuted = Color(0xFF6B5D7A)
     val LightOutline = Color(0xFFF2D8DF)
 
     val DarkBg = Color(0xFF16121C)
-    val DarkSurface = Color(0xFF211B2B)
-    val DarkSurfaceVariant = Color(0xFF2C2438)
-    val DarkText = Color(0xFFFAF5FA)
-    val DarkMuted = Color(0xFFB3A4C2)
-    val DarkOutline = Color(0xFF392F48)
+    val DarkSurface = Color(0xFF221C2D)
+    val DarkSurfaceVariant = Color(0xFF2E263D)
+    val DarkText = Color(0xFFFFF8FB)
+    val DarkMuted = Color(0xFFC9BCD9)
+    val DarkOutline = Color(0xFF433657)
 }
 
 private val LightColorScheme = lightColorScheme(
@@ -64,17 +66,17 @@ private val LightColorScheme = lightColorScheme(
 
 private val DarkColorScheme = darkColorScheme(
     primary = ChiaColors.RoseLight,
-    onPrimary = Color(0xFF3D0614),
-    primaryContainer = Color(0xFF4C1427),
-    onPrimaryContainer = Color(0xFFFFD9E0),
+    onPrimary = Color(0xFF2D0410),
+    primaryContainer = Color(0xFF4F172A),
+    onPrimaryContainer = Color(0xFFFFDDE4),
     secondary = Color(0xFFF472B6),
-    onSecondary = Color(0xFF3F0A25),
-    secondaryContainer = Color(0xFF491833),
-    onSecondaryContainer = Color(0xFFFBCFE8),
+    onSecondary = Color(0xFF33061D),
+    secondaryContainer = Color(0xFF4B1936),
+    onSecondaryContainer = Color(0xFFFCE7F3),
     tertiary = Color(0xFFFBBF24),
-    onTertiary = Color(0xFF3B2100),
-    tertiaryContainer = Color(0xFF452E0A),
-    onTertiaryContainer = Color(0xFFFDE68A),
+    onTertiary = Color(0xFF2E1900),
+    tertiaryContainer = Color(0xFF3A2A12),
+    onTertiaryContainer = Color(0xFFFEF3C7),
     background = ChiaColors.DarkBg,
     onBackground = ChiaColors.DarkText,
     surface = ChiaColors.DarkSurface,
@@ -82,7 +84,7 @@ private val DarkColorScheme = darkColorScheme(
     surfaceVariant = ChiaColors.DarkSurfaceVariant,
     onSurfaceVariant = ChiaColors.DarkMuted,
     outline = ChiaColors.DarkOutline,
-    outlineVariant = Color(0xFF2F263D),
+    outlineVariant = Color(0xFF332944),
     error = Color(0xFFFB7185),
     onError = Color(0xFF4C0519)
 )
@@ -145,10 +147,14 @@ fun ChiaNhanhTheme(
     content: @Composable () -> Unit
 ) {
     val useDark = darkThemeOverride ?: isSystemInDarkTheme()
+    val scheme = if (useDark) DarkColorScheme else LightColorScheme
     MaterialTheme(
-        colorScheme = if (useDark) DarkColorScheme else LightColorScheme,
+        colorScheme = scheme,
         typography = ChiaTypography,
-        shapes = ChiaShapes,
-        content = content
-    )
+        shapes = ChiaShapes
+    ) {
+        CompositionLocalProvider(LocalContentColor provides scheme.onBackground) {
+            content()
+        }
+    }
 }
