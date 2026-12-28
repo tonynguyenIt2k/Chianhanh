@@ -19,108 +19,123 @@ export default defineConfig(({ command }) => {
     plugins: [
       react(),
       tailwindcss(),
-      VitePWA({
-        disable: command !== 'build',
-        registerType: 'autoUpdate',
-        includeAssets: [
-          'favicon.svg',
-          'apple-touch-icon.png',
-          'pwa-192x192.png',
-          'pwa-512x512.png',
-          'pwa-maskable-512x512.png',
-        ],
-        manifest: {
-          id: base,
-          name: 'ChiaNhanh — Chia tiền & Sổ nợ',
-          short_name: 'ChiaNhanh',
-          description:
-            'Chia tiền nhóm tự động bù trừ, giữ sổ nợ cá nhân và tạo mã VietQR nhanh gọn.',
-          theme_color: '#F43F5E',
-          background_color: '#FFF9F5',
-          display: 'standalone',
-          orientation: 'portrait-primary',
-          start_url: base,
-          scope: base,
-          lang: 'vi',
-          categories: ['finance', 'utilities'],
-          shortcuts: [
+      ...(command === 'build'
+        ? [
+            VitePWA({
+              registerType: 'autoUpdate',
+              includeAssets: [
+                'favicon.svg',
+                'apple-touch-icon.png',
+                'pwa-192x192.png',
+                'pwa-512x512.png',
+                'pwa-maskable-512x512.png',
+              ],
+              manifest: {
+                id: base,
+                name: 'ChiaNhanh — Chia tiền & Sổ nợ',
+                short_name: 'ChiaNhanh',
+                description:
+                  'Chia tiền nhóm tự động bù trừ, giữ sổ nợ cá nhân và tạo mã VietQR nhanh gọn.',
+                theme_color: '#F43F5E',
+                background_color: '#FFF9F5',
+                display: 'standalone',
+                orientation: 'portrait-primary',
+                start_url: base,
+                scope: base,
+                lang: 'vi',
+                categories: ['finance', 'utilities'],
+                shortcuts: [
+                  {
+                    name: 'Thêm khoản chi mới',
+                    short_name: '+ Chi mới',
+                    url: `${base}?mode=group&action=add-expense`,
+                    icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+                  },
+                  {
+                    name: 'Ghi sổ nợ cá nhân',
+                    short_name: 'Sổ nợ',
+                    url: `${base}?mode=personal&action=add-debt`,
+                    icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
+                  },
+                ],
+                icons: [
+                  {
+                    src: `${base}pwa-192x192.png`,
+                    sizes: '192x192',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: `${base}pwa-512x512.png`,
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'any',
+                  },
+                  {
+                    src: `${base}pwa-maskable-512x512.png`,
+                    sizes: '512x512',
+                    type: 'image/png',
+                    purpose: 'maskable',
+                  },
+                ],
+              },
+              workbox: {
+                maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
+                cleanupOutdatedCaches: true,
+                clientsClaim: true,
+                skipWaiting: true,
+                navigateFallbackDenylist: [/^\/__\/auth/, /^\/api\//],
+                globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
+                globIgnores: ['**/assets/aistudio/**'],
+                runtimeCaching: [
+                  {
+                    urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'google-fonts-cache',
+                      expiration: {
+                        maxEntries: 10,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                  {
+                    urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
+                    handler: 'CacheFirst',
+                    options: {
+                      cacheName: 'gstatic-fonts-cache',
+                      expiration: {
+                        maxEntries: 10,
+                        maxAgeSeconds: 60 * 60 * 24 * 365,
+                      },
+                      cacheableResponse: {
+                        statuses: [0, 200],
+                      },
+                    },
+                  },
+                ],
+              },
+              devOptions: {
+                enabled: false,
+              },
+            }),
+          ]
+        : [
             {
-              name: 'Thêm khoản chi mới',
-              short_name: '+ Chi mới',
-              url: `${base}?mode=group&action=add-expense`,
-              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
-            },
-            {
-              name: 'Ghi sổ nợ cá nhân',
-              short_name: 'Sổ nợ',
-              url: `${base}?mode=personal&action=add-debt`,
-              icons: [{ src: `${base}pwa-192x192.png`, sizes: '192x192', type: 'image/png' }],
-            },
-          ],
-          icons: [
-            {
-              src: `${base}pwa-192x192.png`,
-              sizes: '192x192',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: `${base}pwa-512x512.png`,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'any',
-            },
-            {
-              src: `${base}pwa-maskable-512x512.png`,
-              sizes: '512x512',
-              type: 'image/png',
-              purpose: 'maskable',
-            },
-          ],
-        },
-        workbox: {
-          maximumFileSizeToCacheInBytes: 5 * 1024 * 1024,
-          cleanupOutdatedCaches: true,
-          clientsClaim: true,
-          skipWaiting: true,
-          navigateFallbackDenylist: [/^\/__\/auth/, /^\/api\//],
-          globPatterns: ['**/*.{js,css,html,ico,png,svg,woff,woff2}'],
-          globIgnores: ['**/assets/aistudio/**'],
-          runtimeCaching: [
-            {
-              urlPattern: /^https:\/\/fonts\.googleapis\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'google-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
+              name: 'pwa-register-dev-noop',
+              resolveId(id: string) {
+                if (id === 'virtual:pwa-register') return '\0virtual:pwa-register';
+              },
+              load(id: string) {
+                if (id === '\0virtual:pwa-register') {
+                  return 'export function registerSW() { return () => Promise.resolve(); }';
+                }
               },
             },
-            {
-              urlPattern: /^https:\/\/fonts\.gstatic\.com\/.*/i,
-              handler: 'CacheFirst',
-              options: {
-                cacheName: 'gstatic-fonts-cache',
-                expiration: {
-                  maxEntries: 10,
-                  maxAgeSeconds: 60 * 60 * 24 * 365,
-                },
-                cacheableResponse: {
-                  statuses: [0, 200],
-                },
-              },
-            },
-          ],
-        },
-        devOptions: {
-          enabled: false,
-        },
-      }),
+          ]),
       // Copies src/assets into dist/ so root-relative URLs like
       // "/src/assets/images/..." (e.g. generate_image output) still resolve
       // in production builds. Do not remove.

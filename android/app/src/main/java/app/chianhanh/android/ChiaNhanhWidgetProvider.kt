@@ -18,7 +18,7 @@ class ChiaNhanhWidgetProvider : AppWidgetProvider() {
         for (appWidgetId in appWidgetIds) {
             val views = RemoteViews(context.packageName, R.layout.widget_chianhanh)
             views.setOnClickPendingIntent(
-                R.id.widget_root,
+                R.id.widget_header,
                 createDeepLinkIntent(context, "chianhanh://open?mode=group", 100)
             )
             views.setOnClickPendingIntent(
@@ -26,7 +26,7 @@ class ChiaNhanhWidgetProvider : AppWidgetProvider() {
                 createDeepLinkIntent(context, "chianhanh://open?mode=group&action=add-expense", 101)
             )
             views.setOnClickPendingIntent(
-                R.id.widget_btn_personal,
+                R.id.widget_btn_personal_debt,
                 createDeepLinkIntent(context, "chianhanh://open?mode=personal&action=add-debt", 102)
             )
             views.setOnClickPendingIntent(

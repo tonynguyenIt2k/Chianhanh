@@ -191,7 +191,7 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                         val oldCount = prevPendingCounts[ledger.id] ?: 0
                         if (ledger.pendingRequestCount > oldCount) {
                             NativeNotificationHelper.showNotification(
-                                context = getApplication(),
+                                context = getApplication<Application>(),
                                 title = "Có yêu cầu báo đã trả mới",
                                 body = "${ledger.personName} vừa gửi yêu cầu trừ nợ trên sổ cá nhân. Chạm để duyệt.",
                                 deepLink = "chianhanh://open?mode=personal"
@@ -277,7 +277,7 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         _uiState.update { it.copy(nativeNotificationsEnabled = enabled) }
         if (enabled) {
             NativeNotificationHelper.showNotification(
-                context = getApplication(),
+                context = getApplication<Application>(),
                 title = "Đã bật thông báo ChiaNhanh",
                 body = "Bạn sẽ nhận thông báo tức thì khi nhóm có chi tiêu mới hoặc sổ nợ cần duyệt."
             )
@@ -351,7 +351,7 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                         seenActivityIds.add(act.id)
                         if (act.actorUid != state.uid) {
                             NativeNotificationHelper.showNotification(
-                                context = getApplication(),
+                                context = getApplication<Application>(),
                                 title = state.activeGroup?.name ?: "ChiaNhanh",
                                 body = act.summary,
                                 deepLink = "chianhanh://open?mode=group"
