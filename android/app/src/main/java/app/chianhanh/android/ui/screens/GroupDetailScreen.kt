@@ -3,6 +3,7 @@ package app.chianhanh.android.ui.screens
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -26,24 +27,32 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.AdminPanelSettings
 import androidx.compose.material.icons.rounded.Balance
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.CheckCircle
+import androidx.compose.material.icons.rounded.Close
+import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.LightMode
+import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.FilterChip
@@ -53,6 +62,8 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -74,7 +85,6 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import androidx.compose.ui.window.Dialog
 import app.chianhanh.android.model.ActivityLog
 import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.DebtTransfer
@@ -83,6 +93,7 @@ import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
 import app.chianhanh.android.model.GroupMember
 import app.chianhanh.android.model.MemberBalance
+import app.chianhanh.android.model.PendingGroupChange
 import app.chianhanh.android.model.Settlement
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
@@ -117,22 +128,33 @@ fun GroupDetailScreen(
     expenses: List<Expense>,
     settlements: List<Settlement>,
     activities: List<ActivityLog>,
+    pendingApprovals: List<PendingGroupChange>,
+    isOwner: Boolean,
+    isDarkTheme: Boolean,
+    busy: Boolean,
     nativeNotificationsEnabled: Boolean,
     personalBadgeCount: Int,
     groupsBadgeCount: Int,
     onBack: () -> Unit,
     onJumpToPersonal: () -> Unit,
     onToggleNotifications: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onOpenBankSettings: () -> Unit,
     onShareGroup: () -> Unit,
     onOpenAddExpense: () -> Unit,
     onDeleteExpense: (Expense) -> Unit,
     onOpenAddMember: () -> Unit,
     onRemoveMember: (GroupMember) -> Unit,
     onMarkSettled: (DebtTransfer) -> Unit,
-    onOpenQr: (VietQrModalData) -> Unit
+    onOpenQr: (VietQrModalData) -> Unit,
+    onApprovePendingChange: (PendingGroupChange) -> Unit,
+    onRejectPendingChange: (PendingGroupChange) -> Unit,
+    onToggleRequireApproval: (Boolean) -> Unit,
+    onToggleGuestEdit: (Boolean) -> Unit,
+    onDeleteGroup: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Tổng quan", "Chi tiêu", "Thành viên", "Lịch sử")
+    val tabs = listOf("Tổng quan", "Chi tiêu", "Thành viên", "Lịch sử", "Cài đặt")
 
     val balances = remember(members, expenses, settlements) {
         SplittingEngine.calculateMemberBalances(members, expenses, settlements)
@@ -250,7 +272,7 @@ fun GroupDetailScreen(
                     return@PastelAmbientBackground
                 }
 
-                // Cute Segmented Frosted Pill Tabs
+                // Cute Segmented Frosted Pill Tabs (horizontally scrollable so 5 tabs never wrap)
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -260,12 +282,21 @@ fun GroupDetailScreen(
                         .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
                         .padding(4.dp)
                 ) {
-                    Row(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(4.dp)
+                    ) {
                         tabs.forEachIndexed { idx, title ->
                             val selected = selectedTab == idx
+                            val label = if (idx == 0 && pendingApprovals.isNotEmpty()) {
+                                "$title (${pendingApprovals.size})"
+                            } else {
+                                title
+                            }
                             Box(
                                 modifier = Modifier
-                                    .weight(1f)
                                     .clip(RoundedCornerShape(16.dp))
                                     .background(
                                         if (selected) {
@@ -277,11 +308,11 @@ fun GroupDetailScreen(
                                         }
                                     )
                                     .clickable { selectedTab = idx }
-                                    .padding(vertical = 9.dp),
+                                    .padding(horizontal = 14.dp, vertical = 9.dp),
                                 contentAlignment = Alignment.Center
                             ) {
                                 Text(
-                                    text = title,
+                                    text = label,
                                     color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
                                     fontSize = 12.sp,
                                     fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
@@ -302,6 +333,9 @@ fun GroupDetailScreen(
                             profile = profile,
                             members = members,
                             expenses = expenses,
+                            pendingApprovals = pendingApprovals,
+                            isOwner = isOwner,
+                            busy = busy,
                             totalExpense = totalExpense,
                             perPerson = perPerson,
                             totalToPay = totalToPay,
@@ -309,7 +343,9 @@ fun GroupDetailScreen(
                             transfers = transfers,
                             balances = balances,
                             onMarkSettled = onMarkSettled,
-                            onOpenQr = onOpenQr
+                            onOpenQr = onOpenQr,
+                            onApprovePendingChange = onApprovePendingChange,
+                            onRejectPendingChange = onRejectPendingChange
                         )
                         1 -> ExpensesTab(
                             expenses = expenses,
@@ -321,7 +357,22 @@ fun GroupDetailScreen(
                             onRemoveMember = onRemoveMember,
                             onOpenAddMember = onOpenAddMember
                         )
-                        else -> ActivitiesTab(activities = activities)
+                        3 -> ActivitiesTab(activities = activities)
+                        else -> GroupSettingsTab(
+                            group = group,
+                            isOwner = isOwner,
+                            isDarkTheme = isDarkTheme,
+                            busy = busy,
+                            nativeNotificationsEnabled = nativeNotificationsEnabled,
+                            pendingCount = pendingApprovals.size,
+                            onToggleRequireApproval = onToggleRequireApproval,
+                            onToggleGuestEdit = onToggleGuestEdit,
+                            onShareGroup = onShareGroup,
+                            onToggleNotifications = onToggleNotifications,
+                            onToggleTheme = onToggleTheme,
+                            onOpenBankSettings = onOpenBankSettings,
+                            onDeleteGroup = onDeleteGroup
+                        )
                     }
                 }
             }
@@ -371,6 +422,9 @@ private fun OverviewTab(
     profile: UserProfile?,
     members: List<GroupMember>,
     expenses: List<Expense>,
+    pendingApprovals: List<PendingGroupChange>,
+    isOwner: Boolean,
+    busy: Boolean,
     totalExpense: Long,
     perPerson: Long,
     totalToPay: Long,
@@ -378,7 +432,9 @@ private fun OverviewTab(
     transfers: List<DebtTransfer>,
     balances: List<MemberBalance>,
     onMarkSettled: (DebtTransfer) -> Unit,
-    onOpenQr: (VietQrModalData) -> Unit
+    onOpenQr: (VietQrModalData) -> Unit,
+    onApprovePendingChange: (PendingGroupChange) -> Unit,
+    onRejectPendingChange: (PendingGroupChange) -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
@@ -400,6 +456,18 @@ private fun OverviewTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (pendingApprovals.isNotEmpty()) {
+            item(key = "pending_approvals_banner") {
+                PendingApprovalsCard(
+                    pendingApprovals = pendingApprovals,
+                    isOwner = isOwner,
+                    busy = busy,
+                    onApprove = onApprovePendingChange,
+                    onReject = onRejectPendingChange
+                )
+            }
+        }
+
         // 2x2 Pastel KPI Cards matching web
         item {
             Row(
@@ -1224,8 +1292,457 @@ private fun ActivitiesTab(activities: List<ActivityLog>) {
 }
 
 @Composable
+private fun PendingApprovalsCard(
+    pendingApprovals: List<PendingGroupChange>,
+    isOwner: Boolean,
+    busy: Boolean,
+    onApprove: (PendingGroupChange) -> Unit,
+    onReject: (PendingGroupChange) -> Unit
+) {
+    val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+    val amberBg = if (isDark) Color(0xFF2D2315) else Color(0xFFFFFBEB)
+    val amberBorder = if (isDark) Color(0xFF6B4E1D) else Color(0xFFFDE68A)
+    val amberText = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+    val tealBtn = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
+    val cardShape = RoundedCornerShape(24.dp)
+
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(cardShape)
+            .background(amberBg)
+            .border(1.dp, amberBorder, cardShape)
+            .padding(14.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                Icons.Rounded.PendingActions,
+                contentDescription = null,
+                tint = amberText,
+                modifier = Modifier.size(20.dp)
+            )
+            Text(
+                text = "Thay đổi chờ duyệt (${pendingApprovals.size})",
+                style = MaterialTheme.typography.titleMedium,
+                color = amberText,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f)
+            )
+        }
+
+        pendingApprovals.forEach { change ->
+            val typeLabel = when (change.changeType) {
+                "expense_create" -> "Thêm chi"
+                "expense_update" -> "Sửa chi"
+                "expense_delete" -> "Xóa chi"
+                "settlement_create" -> "Thanh toán"
+                else -> "Thay đổi"
+            }
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(18.dp))
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${change.proposerName}${if (change.proposerIsGuest) " (Khách)" else ""}",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = typeLabel,
+                        style = MaterialTheme.typography.labelMedium,
+                        color = amberText,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Text(
+                    text = change.summary,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = SplittingEngine.formatDateTime(change.createdAtMillis),
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    maxLines = 1,
+                    softWrap = false
+                )
+
+                if (isOwner) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Button(
+                            enabled = !busy,
+                            onClick = { onApprove(change) },
+                            shape = RoundedCornerShape(14.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = tealBtn,
+                                contentColor = Color.White
+                            ),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Duyệt", maxLines = 1, softWrap = false)
+                        }
+                        OutlinedButton(
+                            enabled = !busy,
+                            onClick = { onReject(change) },
+                            shape = RoundedCornerShape(14.dp),
+                            contentPadding = PaddingValues(horizontal = 12.dp, vertical = 10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                            Spacer(Modifier.width(4.dp))
+                            Text("Từ chối", maxLines = 1, softWrap = false)
+                        }
+                    }
+                } else {
+                    Text(
+                        text = "Đang chờ trưởng nhóm duyệt",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = amberText,
+                        fontWeight = FontWeight.SemiBold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun GroupSettingsTab(
+    group: Group,
+    isOwner: Boolean,
+    isDarkTheme: Boolean,
+    busy: Boolean,
+    nativeNotificationsEnabled: Boolean,
+    pendingCount: Int,
+    onToggleRequireApproval: (Boolean) -> Unit,
+    onToggleGuestEdit: (Boolean) -> Unit,
+    onShareGroup: () -> Unit,
+    onToggleNotifications: () -> Unit,
+    onToggleTheme: () -> Unit,
+    onOpenBankSettings: () -> Unit,
+    onDeleteGroup: () -> Unit
+) {
+    val cardShape = RoundedCornerShape(24.dp)
+
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        // Card 1: Kiểm duyệt & Chỉnh sửa qua link
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(14.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Icon(
+                        Icons.Rounded.AdminPanelSettings,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Text(
+                        text = "Kiểm duyệt & Chỉnh sửa qua link",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.ExtraBold,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Mọi thay đổi cần trưởng nhóm duyệt",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Thêm/sửa/xóa chi tiêu hay báo đã trả sẽ chờ trưởng nhóm duyệt trước khi cập nhật.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = group.requireEditApproval,
+                        enabled = isOwner && !busy,
+                        onCheckedChange = onToggleRequireApproval,
+                        colors = SwitchDefaults.colors(checkedTrackColor = ChiaColors.RosePrimary)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 12.dp)) {
+                        Text(
+                            text = "Chỉnh sửa không cần đăng nhập",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = "Người có link quyền Chỉnh sửa có thể mở web sửa ngay, mọi thay đổi vẫn chờ trưởng nhóm duyệt.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    }
+                    Switch(
+                        checked = group.guestEditEnabled,
+                        enabled = isOwner && !busy,
+                        onCheckedChange = onToggleGuestEdit,
+                        colors = SwitchDefaults.colors(checkedTrackColor = ChiaColors.RosePrimary)
+                    )
+                }
+
+                if (!isOwner) {
+                    Text(
+                        text = "Chỉ trưởng nhóm mới có thể bật/tắt các quy tắc kiểm duyệt trên.",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+
+                OutlinedButton(
+                    onClick = onShareGroup,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 14.dp, vertical = 12.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Icon(Icons.Rounded.Link, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text(
+                        text = if (pendingCount > 0) "Quản lý link chia sẻ ($pendingCount chờ duyệt)" else "Quản lý link chia sẻ & phân quyền",
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
+
+        // Card 2: Cài đặt chung
+        item {
+            Column(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+                    .padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Cài đặt ứng dụng",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onSurface,
+                    fontWeight = FontWeight.ExtraBold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        modifier = Modifier.weight(1f).padding(end = 10.dp)
+                    ) {
+                        Icon(
+                            if (nativeNotificationsEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Thông báo biến động nhóm",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Switch(
+                        checked = nativeNotificationsEnabled,
+                        onCheckedChange = { onToggleNotifications() },
+                        colors = SwitchDefaults.colors(checkedTrackColor = ChiaColors.RosePrimary)
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onToggleTheme() }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Giao diện hiển thị",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = if (isDarkTheme) "Chế độ Tối" else "Chế độ Sáng",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(16.dp))
+                        .clickable { onOpenBankSettings() }
+                        .padding(vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
+                        Icon(
+                            Icons.Rounded.AccountBalance,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(20.dp)
+                        )
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = "Tài khoản VietQR & Cập nhật",
+                            style = MaterialTheme.typography.titleSmall,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.SemiBold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        text = "Mở",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.primary,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+        }
+
+        // Card 3: Xóa / Rời nhóm
+        item {
+            OutlinedButton(
+                onClick = onDeleteGroup,
+                shape = RoundedCornerShape(18.dp),
+                contentPadding = PaddingValues(horizontal = 14.dp, vertical = 14.dp),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Icon(
+                    Icons.Rounded.DeleteOutline,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.size(18.dp)
+                )
+                Spacer(Modifier.width(8.dp))
+                Text(
+                    text = if (isOwner) "Xóa nhóm này" else "Rời khỏi nhóm",
+                    color = MaterialTheme.colorScheme.error,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+        }
+    }
+}
+
+@Composable
 fun AddExpenseDialog(
     members: List<GroupMember>,
+    requiresApproval: Boolean = false,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -1276,7 +1793,7 @@ fun AddExpenseDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = "Thêm khoản chi mới",
+                text = if (requiresApproval) "Đề xuất khoản chi mới" else "Thêm khoản chi mới",
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold,
@@ -1284,6 +1801,22 @@ fun AddExpenseDialog(
                 softWrap = false,
                 overflow = TextOverflow.Ellipsis
             )
+
+            if (requiresApproval) {
+                val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+                val noticeBg = if (isDark) Color(0xFF2D2315) else Color(0xFFFFFBEB)
+                val noticeText = if (isDark) Color(0xFFFCD34D) else Color(0xFFB45309)
+                Text(
+                    text = "Khoản chi này sẽ được gửi cho trưởng nhóm duyệt trước khi cộng vào quỹ nhóm.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = noticeText,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(14.dp))
+                        .background(noticeBg)
+                        .padding(12.dp)
+                )
+            }
 
             OutlinedTextField(
                 value = title,
@@ -1458,7 +1991,11 @@ fun AddExpenseDialog(
                         )
                     }
                 ) {
-                    Text("Lưu khoản chi", maxLines = 1, softWrap = false)
+                    Text(
+                        text = if (requiresApproval) "Gửi chờ duyệt" else "Lưu khoản chi",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
             }
         }

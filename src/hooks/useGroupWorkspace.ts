@@ -18,6 +18,7 @@ import {
   type Group,
   type GroupMember,
   type MemberPermissions,
+  type PendingGroupChange,
   type Settlement,
   type ShareLink,
   type UserMembership,
@@ -34,7 +35,7 @@ export interface LiveNotification {
 }
 
 export interface GuestAccessConfig {
-  mode: 'view' | 'track';
+  mode: 'view' | 'track' | 'edit';
   tokenId: string;
 }
 
@@ -96,6 +97,7 @@ export function useGroupWorkspace(
   const [debts, setDebts] = useState<DebtRecord[]>([]);
   const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
+  const [pendingChanges, setPendingChanges] = useState<PendingGroupChange[]>([]);
   const [loading, setLoading] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [notifications, setNotifications] = useState<LiveNotification[]>([]);
@@ -161,6 +163,17 @@ export function useGroupWorkspace(
 
   const myPermissions: MemberPermissions = useMemo(() => {
     if (isGuestMode && guestAccess) {
+      if (guestAccess.mode === 'edit') {
+        return {
+          canAddExpense: true,
+          canEditExpense: true,
+          canDeleteExpense: true,
+          canSettleDebt: true,
+          canManageMembers: false,
+          canCreateShareLink: false,
+          canViewActivityLog: true,
+        };
+      }
       return getPermissionsForRole(guestAccess.mode === 'track' ? 'tracker' : 'viewer');
     }
     if (!myMember) return getPermissionsForRole('viewer');
@@ -168,8 +181,19 @@ export function useGroupWorkspace(
     return myMember.permissions;
   }, [isGuestMode, guestAccess, myMember]);
 
+  const isOwnerUser = Boolean(
+    !isGuestMode &&
+      uid &&
+      (myMember?.role === 'owner' || (group && group.ownerId === uid))
+  );
+
+  // No-login guests ALWAYS require owner approval; signed-in non-owners require approval when group setting is ON (default true)
+  const requiresApproval = Boolean(
+    isGuestMode || (!isOwnerUser && (group?.requireEditApproval ?? true))
+  );
+
   const canViewActivityLog = Boolean(
-    (isGuestMode && guestAccess?.mode === 'track') ||
+    (isGuestMode && (guestAccess?.mode === 'track' || guestAccess?.mode === 'edit')) ||
       (myMember && (myMember.role === 'owner' || myMember.permissions.canViewActivityLog))
   );
   const canCreateShareLink = Boolean(
@@ -471,6 +495,39 @@ export function useGroupWorkspace(
     return unsub;
   }, [authReady, uid, groupId, canCreateShareLink]);
 
+  // 7. Subscribe to pendingChanges approval queue
+  useEffect(() => {
+    const canReadPending =
+      canSubscribe &&
+      Boolean(groupId) &&
+      (!isGuestMode || guestAccess?.mode === 'edit');
+    if (!canReadPending || !groupId) {
+      setPendingChanges([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'pendingChanges'),
+      orderBy('createdAt', 'desc'),
+      limit(60)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setPendingChanges(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<PendingGroupChange, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/pendingChanges`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId, isGuestMode, guestAccess?.mode]);
+
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
@@ -567,6 +624,11 @@ export function useGroupWorkspace(
     }
   };
 
+  const pendingApprovalList = useMemo(
+    () => pendingChanges.filter((c) => c.status === 'pending'),
+    [pendingChanges]
+  );
+
   return {
     group,
     members,
@@ -575,9 +637,13 @@ export function useGroupWorkspace(
     debts,
     activities,
     shareLinks,
+    pendingChanges,
+    pendingApprovalList,
+    pendingApprovalCount: pendingApprovalList.length,
     myMember,
     myPermissions,
     isGuestMode,
+    requiresApproval,
     loading,
     accessDenied,
     notifications,

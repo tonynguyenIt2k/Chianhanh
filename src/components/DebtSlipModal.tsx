@@ -28,6 +28,7 @@ import {
   logQrReminderActivity,
   markDebtPaid,
   recordSettlement,
+  submitPendingGroupChange,
   updateMemberBankInfo,
   type ActorInfo,
 } from '../lib/firestoreService';
@@ -54,6 +55,8 @@ interface Props {
   canCreateShareLink: boolean;
   canEditCreditorBank: boolean;
   isGuestMode?: boolean;
+  requiresApproval?: boolean;
+  shareToken?: string;
   actor: ActorInfo;
   onRequestPartialPayment?: () => void;
   onClose: () => void;
@@ -75,6 +78,8 @@ export function DebtSlipModal({
   canCreateShareLink,
   canEditCreditorBank,
   isGuestMode = false,
+  requiresApproval = false,
+  shareToken = '',
   actor,
   onRequestPartialPayment,
   onClose,
@@ -478,6 +483,33 @@ export function DebtSlipModal({
     if (!canSettle || isPaid) return;
     setSettling(true);
     try {
+      if (requiresApproval && !isDirect) {
+        await submitPendingGroupChange({
+          groupId: group.id,
+          changeType: 'settlement_create',
+          shareToken,
+          proposerUid: shareToken ? '' : actor.uid,
+          proposerName: actor.name || 'Khách',
+          summary: `Báo đã trả: ${source.transfer.fromMemberName} → ${source.transfer.toMemberName} (${formatVND(source.transfer.amount)})`,
+          payload: {
+            fromMemberId: source.transfer.fromMemberId,
+            fromMemberName: source.transfer.fromMemberName,
+            toMemberId: source.transfer.toMemberId,
+            toMemberName: source.transfer.toMemberName,
+            amount: source.transfer.amount,
+            method: qrPayload ? 'vietqr' : 'bank_transfer',
+            note: memoText,
+          },
+        });
+        pushToast({
+          title: 'Đã gửi báo thanh toán chờ trưởng nhóm duyệt',
+          description: `${debtorName} → ${creditorName}: ${formatVND(remainingAmount)}`,
+          tone: 'info',
+        });
+        onClose();
+        return;
+      }
+
       if (isDirect) {
         await markDebtPaid(group.id, source.debt, actor);
       } else {

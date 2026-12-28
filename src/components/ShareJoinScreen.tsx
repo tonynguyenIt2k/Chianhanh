@@ -11,7 +11,7 @@ import { AppSplashLoader } from './LoadingVisuals';
 
 export interface GuestSessionTarget {
   groupId: string;
-  mode: 'view' | 'track';
+  mode: 'view' | 'track' | 'edit';
   tokenId: string;
 }
 
@@ -42,8 +42,8 @@ export function ShareJoinScreen({ tokenId, onJoined, onGuestAccess, onDismiss }:
         } else {
           setLink(data);
           setNotFound(false);
-          // Instant no-login entry for view and track share links
-          if (!user && (data.accessMode === 'view' || data.accessMode === 'track')) {
+          // Instant no-login entry for view, track, and edit share links (guest edits go through owner approval)
+          if (!user && (data.accessMode === 'view' || data.accessMode === 'track' || data.accessMode === 'edit')) {
             onGuestAccess({
               groupId: data.groupId,
               mode: data.accessMode,

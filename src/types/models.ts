@@ -26,7 +26,9 @@ export type ActivityAction =
   | 'debt_created'
   | 'debt_partial_paid'
   | 'debt_paid'
-  | 'debt_deleted';
+  | 'debt_deleted'
+  | 'pending_change_approved'
+  | 'pending_change_rejected';
 
 export type DebtStatus = 'unpaid' | 'paid';
 
@@ -72,6 +74,8 @@ export interface Group {
   memberCount: number;
   guestViewEnabled?: boolean;
   guestTrackEnabled?: boolean;
+  guestEditEnabled?: boolean;
+  requireEditApproval?: boolean;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -286,6 +290,63 @@ export interface ShareLink {
   updatedAt?: Timestamp;
 }
 
+export type PendingChangeType =
+  | 'expense_create'
+  | 'expense_update'
+  | 'expense_delete'
+  | 'settlement_create';
+
+export type PendingChangeStatus = 'pending' | 'approved' | 'rejected';
+
+export interface PendingExpensePayload {
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+  paidByMemberId: string;
+  paidByName: string;
+  splitType: SplitType;
+  splits: ExpenseSplit[];
+  note: string;
+  expenseDate: string;
+}
+
+export interface PendingDeletePayload {
+  title: string;
+  amount: number;
+}
+
+export interface PendingSettlementPayload {
+  fromMemberId: string;
+  fromMemberName: string;
+  toMemberId: string;
+  toMemberName: string;
+  amount: number;
+  method: SettlementMethod;
+  note: string;
+}
+
+export type PendingChangePayload =
+  | PendingExpensePayload
+  | PendingDeletePayload
+  | PendingSettlementPayload;
+
+export interface PendingGroupChange {
+  id: string;
+  groupId: string;
+  changeType: PendingChangeType;
+  status: PendingChangeStatus;
+  shareToken: string;
+  proposerUid: string;
+  proposerName: string;
+  targetExpenseId: string;
+  summary: string;
+  payload: PendingChangePayload;
+  reviewedByUid: string;
+  reviewedByName: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
 // =========================================================================
 // Validation Limits (Synchronized verbatim with firebase-blueprint.json)
 // =========================================================================
@@ -399,7 +460,7 @@ export const SHARE_MODE_LABELS: Record<ShareAccessMode, { label: string; desc: s
   },
   edit: {
     label: 'Chỉnh sửa',
-    desc: 'Được thêm & sửa khoản chi (có lưu dấu vết chỉnh sửa) và xác nhận thanh toán — cần đăng nhập Google.',
+    desc: 'Không cần đăng nhập — được đề xuất thêm, sửa, xóa khoản chi và báo thanh toán, mọi thay đổi chờ trưởng nhóm duyệt.',
   },
 };
 

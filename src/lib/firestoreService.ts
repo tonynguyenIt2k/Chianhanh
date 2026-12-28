@@ -36,6 +36,12 @@ import {
   type GroupMember,
   type MemberPermissions,
   type MemberRole,
+  type PendingChangePayload,
+  type PendingChangeType,
+  type PendingDeletePayload,
+  type PendingExpensePayload,
+  type PendingGroupChange,
+  type PendingSettlementPayload,
   type Settlement,
   type SettlementMethod,
   type ShareAccessMode,
@@ -1040,6 +1046,11 @@ export async function createShareLink(
       guestTrackEnabled: true,
       updatedAt: serverTimestamp(),
     });
+  } else if (accessMode === 'edit') {
+    batch.update(doc(db, 'groups', group.id), {
+      guestEditEnabled: true,
+      updatedAt: serverTimestamp(),
+    });
   }
 
   batch.set(
@@ -1083,7 +1094,7 @@ export async function toggleShareLinkStatus(
     updatedAt: serverTimestamp(),
   });
 
-  if (link.accessMode === 'view' || link.accessMode === 'track') {
+  if (link.accessMode === 'view' || link.accessMode === 'track' || link.accessMode === 'edit') {
     const remainingActiveForMode = allGroupLinks.some((item) => {
       if (item.accessMode !== link.accessMode) return false;
       if (item.tokenId === link.tokenId) return nextActive;
@@ -1095,9 +1106,14 @@ export async function toggleShareLinkStatus(
         guestViewEnabled: remainingActiveForMode,
         updatedAt: serverTimestamp(),
       });
-    } else {
+    } else if (link.accessMode === 'track') {
       batch.update(doc(db, 'groups', link.groupId), {
         guestTrackEnabled: remainingActiveForMode,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(doc(db, 'groups', link.groupId), {
+        guestEditEnabled: remainingActiveForMode,
         updatedAt: serverTimestamp(),
       });
     }
@@ -1516,3 +1532,260 @@ export async function deleteDebtRecord(
     handleFirestoreError(error, OperationType.DELETE, `groups/${groupId}/debts/${debt.id}`);
   }
 }
+
+// =========================================================================
+// Group Settings & Pending Change Approval Queue
+// =========================================================================
+
+export async function updateGroupSettings(
+  groupId: string,
+  patch: {
+    requireEditApproval?: boolean;
+    guestEditEnabled?: boolean;
+  }
+): Promise<void> {
+  const updateData: Record<string, unknown> = {
+    updatedAt: serverTimestamp(),
+  };
+  if (typeof patch.requireEditApproval === 'boolean') {
+    updateData.requireEditApproval = patch.requireEditApproval;
+  }
+  if (typeof patch.guestEditEnabled === 'boolean') {
+    updateData.guestEditEnabled = patch.guestEditEnabled;
+  }
+
+  try {
+    await updateDoc(doc(db, 'groups', groupId), updateData);
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}`);
+  }
+}
+
+export async function submitPendingGroupChange(params: {
+  groupId: string;
+  changeType: PendingChangeType;
+  shareToken: string;
+  proposerUid: string;
+  proposerName: string;
+  targetExpenseId?: string;
+  summary: string;
+  payload: PendingChangePayload;
+}): Promise<string> {
+  const changeId = generateSafeId('chg', 14);
+  const cleanName = sanitizeStr(params.proposerName || 'Khách', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Khách';
+  const cleanSummary = sanitizeStr(params.summary, SCHEMA_LIMITS.ACTIVITY_SUMMARY_MAX) || 'Đề xuất thay đổi';
+
+  let cleanPayload: Record<string, unknown>;
+  if (params.changeType === 'expense_create' || params.changeType === 'expense_update') {
+    const p = params.payload as PendingExpensePayload;
+    cleanPayload = {
+      title: sanitizeStr(p.title, SCHEMA_LIMITS.EXPENSE_TITLE_MAX),
+      amount: Math.min(SCHEMA_LIMITS.EXPENSE_AMOUNT_MAX, Math.max(1, Math.round(p.amount))),
+      category: p.category,
+      paidByMemberId: p.paidByMemberId,
+      paidByName: sanitizeStr(p.paidByName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      splitType: p.splitType,
+      splits: p.splits.slice(0, SCHEMA_LIMITS.MAX_MEMBERS).map((s) => ({
+        memberId: s.memberId,
+        memberName: sanitizeStr(s.memberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+        amount: Math.max(0, Math.round(s.amount)),
+        percentage: Math.max(0, Math.min(100, Number(s.percentage.toFixed(2)))),
+      })),
+      note: sanitizeStr(p.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX),
+      expenseDate: sanitizeStr(p.expenseDate || new Date().toISOString().slice(0, 10), 30),
+    };
+  } else if (params.changeType === 'expense_delete') {
+    const p = params.payload as PendingDeletePayload;
+    cleanPayload = {
+      title: sanitizeStr(p.title, SCHEMA_LIMITS.EXPENSE_TITLE_MAX),
+      amount: Math.min(SCHEMA_LIMITS.EXPENSE_AMOUNT_MAX, Math.max(1, Math.round(p.amount))),
+    };
+  } else {
+    const p = params.payload as PendingSettlementPayload;
+    cleanPayload = {
+      fromMemberId: p.fromMemberId,
+      fromMemberName: sanitizeStr(p.fromMemberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      toMemberId: p.toMemberId,
+      toMemberName: sanitizeStr(p.toMemberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      amount: Math.min(SCHEMA_LIMITS.EXPENSE_AMOUNT_MAX, Math.max(1, Math.round(p.amount))),
+      method: p.method,
+      note: sanitizeStr(p.note || '', SCHEMA_LIMITS.SETTLEMENT_NOTE_MAX),
+    };
+  }
+
+  const ref = doc(db, 'groups', params.groupId, 'pendingChanges', changeId);
+  try {
+    await setDoc(ref, {
+      id: changeId,
+      groupId: params.groupId,
+      changeType: params.changeType,
+      status: 'pending',
+      shareToken: sanitizeStr(params.shareToken || '', 64),
+      proposerUid: sanitizeStr(params.proposerUid || '', 128),
+      proposerName: cleanName,
+      targetExpenseId: sanitizeStr(params.targetExpenseId || '', 128),
+      summary: cleanSummary,
+      payload: cleanPayload,
+      reviewedByUid: '',
+      reviewedByName: '',
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    return changeId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `groups/${params.groupId}/pendingChanges/${changeId}`);
+  }
+}
+
+export async function approvePendingGroupChange(
+  groupId: string,
+  currentTotalExpense: number,
+  change: PendingGroupChange,
+  existingExpenses: Expense[],
+  ownerActor: ActorInfo
+): Promise<void> {
+  const batch = writeBatch(db);
+  const changeRef = doc(db, 'groups', groupId, 'pendingChanges', change.id);
+  const reviewerName = sanitizeStr(ownerActor.name || 'Trưởng nhóm', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Trưởng nhóm';
+
+  batch.update(changeRef, {
+    status: 'approved',
+    reviewedByUid: ownerActor.uid,
+    reviewedByName: reviewerName,
+    updatedAt: serverTimestamp(),
+  });
+
+  if (change.changeType === 'expense_create') {
+    const p = change.payload as PendingExpensePayload;
+    const expenseId = generateSafeId('exp', 14);
+    const nextTotal = Math.max(0, Math.round(currentTotalExpense + p.amount));
+    batch.set(doc(db, 'groups', groupId, 'expenses', expenseId), {
+      groupId,
+      title: sanitizeStr(p.title, SCHEMA_LIMITS.EXPENSE_TITLE_MAX),
+      amount: Math.round(p.amount),
+      category: p.category,
+      paidByMemberId: p.paidByMemberId,
+      paidByName: sanitizeStr(p.paidByName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      splitType: p.splitType,
+      splits: p.splits,
+      note: sanitizeStr(p.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX),
+      expenseDate: p.expenseDate,
+      createdByUid: ownerActor.uid,
+      createdByName: sanitizeStr(change.proposerName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      lastEditedByUid: ownerActor.uid,
+      lastEditedByName: reviewerName,
+      editCount: 0,
+      createdAt: serverTimestamp(),
+      updatedAt: serverTimestamp(),
+    });
+    batch.update(doc(db, 'groups', groupId), {
+      totalExpense: nextTotal,
+      updatedAt: serverTimestamp(),
+    });
+  } else if (change.changeType === 'expense_update') {
+    const p = change.payload as PendingExpensePayload;
+    const existing = existingExpenses.find((e) => e.id === change.targetExpenseId);
+    if (existing) {
+      const nextTotal = Math.max(0, Math.round(currentTotalExpense - existing.amount + p.amount));
+      batch.update(doc(db, 'groups', groupId, 'expenses', existing.id), {
+        title: sanitizeStr(p.title, SCHEMA_LIMITS.EXPENSE_TITLE_MAX),
+        amount: Math.round(p.amount),
+        category: p.category,
+        paidByMemberId: p.paidByMemberId,
+        paidByName: sanitizeStr(p.paidByName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+        splitType: p.splitType,
+        splits: p.splits,
+        note: sanitizeStr(p.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX),
+        expenseDate: p.expenseDate,
+        lastEditedByUid: ownerActor.uid,
+        lastEditedByName: sanitizeStr(`${change.proposerName} (duyệt bởi ${reviewerName})`, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+        editCount: existing.editCount + 1,
+        updatedAt: serverTimestamp(),
+      });
+      batch.update(doc(db, 'groups', groupId), {
+        totalExpense: nextTotal,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } else if (change.changeType === 'expense_delete') {
+    const existing = existingExpenses.find((e) => e.id === change.targetExpenseId);
+    if (existing) {
+      const nextTotal = Math.max(0, Math.round(currentTotalExpense - existing.amount));
+      batch.delete(doc(db, 'groups', groupId, 'expenses', existing.id));
+      batch.update(doc(db, 'groups', groupId), {
+        totalExpense: nextTotal,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  } else if (change.changeType === 'settlement_create') {
+    const p = change.payload as PendingSettlementPayload;
+    const settleId = generateSafeId('stl', 14);
+    batch.set(doc(db, 'groups', groupId, 'settlements', settleId), {
+      groupId,
+      fromMemberId: p.fromMemberId,
+      fromMemberName: sanitizeStr(p.fromMemberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      toMemberId: p.toMemberId,
+      toMemberName: sanitizeStr(p.toMemberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      amount: Math.round(p.amount),
+      method: p.method,
+      paidDate: new Date().toISOString().slice(0, 10),
+      note: sanitizeStr(p.note || `Đề xuất bởi ${change.proposerName}`, SCHEMA_LIMITS.SETTLEMENT_NOTE_MAX),
+      recordedByUid: ownerActor.uid,
+      recordedByName: reviewerName,
+      createdAt: serverTimestamp(),
+    });
+  }
+
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action: 'pending_change_approved',
+      actor: ownerActor,
+      targetId: change.id,
+      targetLabel: sanitizeStr(change.proposerName, SCHEMA_LIMITS.ACTIVITY_LABEL_MAX),
+      summary: `${reviewerName} đã duyệt đề xuất của ${change.proposerName}: ${change.summary}`,
+    })
+  );
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}/pendingChanges/${change.id}`);
+  }
+}
+
+export async function rejectPendingGroupChange(
+  groupId: string,
+  change: PendingGroupChange,
+  ownerActor: ActorInfo
+): Promise<void> {
+  const batch = writeBatch(db);
+  const reviewerName = sanitizeStr(ownerActor.name || 'Trưởng nhóm', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Trưởng nhóm';
+
+  batch.update(doc(db, 'groups', groupId, 'pendingChanges', change.id), {
+    status: 'rejected',
+    reviewedByUid: ownerActor.uid,
+    reviewedByName: reviewerName,
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action: 'pending_change_rejected',
+      actor: ownerActor,
+      targetId: change.id,
+      targetLabel: sanitizeStr(change.proposerName, SCHEMA_LIMITS.ACTIVITY_LABEL_MAX),
+      summary: `${reviewerName} đã từ chối đề xuất của ${change.proposerName}: ${change.summary}`,
+    })
+  );
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}/pendingChanges/${change.id}`);
+  }
+}
+

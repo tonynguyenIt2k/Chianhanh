@@ -13,6 +13,7 @@ import app.chianhanh.android.model.Expense
 import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
 import app.chianhanh.android.model.GroupMember
+import app.chianhanh.android.model.PendingGroupChange
 import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
@@ -56,6 +57,7 @@ data class ChiaNhanhUiState(
     val settlements: List<Settlement> = emptyList(),
     val activities: List<ActivityLog> = emptyList(),
     val shareLinks: List<ShareLink> = emptyList(),
+    val pendingChanges: List<PendingGroupChange> = emptyList(),
 
     // Personal Debts
     val personalLedgers: List<PersonalDebtLedger> = emptyList(),
@@ -89,9 +91,18 @@ data class ChiaNhanhUiState(
     val currentMember: GroupMember?
         get() = members.firstOrNull { it.id == uid || (uid != null && it.linkedUid == uid) }
 
-    val canCreateShareLink: Boolean
+    val isActiveGroupOwner: Boolean
         get() = (activeGroup != null && activeGroup.ownerId == uid) ||
-            currentMember?.role == "owner" ||
+            currentMember?.role == "owner"
+
+    val requiresApproval: Boolean
+        get() = !isActiveGroupOwner && (activeGroup?.requireEditApproval ?: true)
+
+    val pendingApprovals: List<PendingGroupChange>
+        get() = pendingChanges.filter { it.status == "pending" }
+
+    val canCreateShareLink: Boolean
+        get() = isActiveGroupOwner ||
             currentMember?.permissions?.canCreateShareLink == true
 
     val totalPendingRequests: Int
@@ -532,6 +543,11 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
             }
         }
         groupJobs += viewModelScope.launch {
+            repo.observeGroupPendingChanges(groupId).collect { changes ->
+                _uiState.update { it.copy(pendingChanges = changes) }
+            }
+        }
+        groupJobs += viewModelScope.launch {
             repo.observeGroupActivities(groupId).collect { acts ->
                 val state = _uiState.value
                 if (initialActivityLoadedForGroup != groupId) {
@@ -567,6 +583,7 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 settlements = emptyList(),
                 activities = emptyList(),
                 shareLinks = emptyList(),
+                pendingChanges = emptyList(),
                 openShareLinksModal = false
             )
         }
@@ -676,23 +693,47 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val group = state.activeGroup ?: return
         val profile = state.profile ?: return
+        val actorName = profile.displayName.ifBlank { "Bạn" }
         runBusy {
-            repo.addExpense(
-                groupId = group.id,
-                actorUid = profile.uid,
-                actorName = profile.displayName.ifBlank { "Bạn" },
-                title = title,
-                amount = amount,
-                category = category,
-                payer = payer,
-                splitType = splitType,
-                splits = splits,
-                note = note,
-                expenseDate = expenseDate,
-                currentGroupTotal = state.expenses.sumOf { it.amount }
-            )
-            _uiState.update { it.copy(openAddExpenseModal = false) }
-            showMessage("Đã thêm khoản chi \"$title\"")
+            if (state.requiresApproval) {
+                repo.submitPendingGroupChange(
+                    groupId = group.id,
+                    changeType = "expense_create",
+                    proposerUid = profile.uid,
+                    proposerName = actorName,
+                    summary = "Thêm \"$title\" (${SplittingEngine.formatVND(amount)})",
+                    payload = mapOf(
+                        "title" to title.trim().take(120),
+                        "amount" to amount,
+                        "category" to category,
+                        "paidByMemberId" to payer.id,
+                        "paidByName" to payer.name.take(80),
+                        "splitType" to splitType,
+                        "splits" to splits.map { it.toFirestoreMap() },
+                        "note" to note.trim().take(300),
+                        "expenseDate" to expenseDate
+                    )
+                )
+                _uiState.update { it.copy(openAddExpenseModal = false) }
+                showMessage("Đã gửi đề xuất chờ trưởng nhóm duyệt")
+            } else {
+                repo.addExpense(
+                    groupId = group.id,
+                    actorUid = profile.uid,
+                    actorName = actorName,
+                    title = title,
+                    amount = amount,
+                    category = category,
+                    payer = payer,
+                    splitType = splitType,
+                    splits = splits,
+                    note = note,
+                    expenseDate = expenseDate,
+                    currentGroupTotal = state.expenses.sumOf { it.amount }
+                )
+                _uiState.update { it.copy(openAddExpenseModal = false) }
+                showMessage("Đã thêm khoản chi \"$title\"")
+            }
         }
     }
 
@@ -700,22 +741,43 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val group = state.activeGroup ?: return
         val profile = state.profile ?: return
+        val needsApproval = state.requiresApproval
         showConfirmDialog(
             ConfirmDialogData(
-                title = "Xóa khoản chi này?",
-                message = "\"${expense.title}\" (${SplittingEngine.formatVND(expense.amount)}) sẽ bị xóa vĩnh viễn và tính lại số dư nhóm.",
-                confirmLabel = "Xóa khoản chi",
+                title = if (needsApproval) "Gửi đề xuất xóa khoản chi?" else "Xóa khoản chi này?",
+                message = if (needsApproval) {
+                    "Đề xuất xóa \"${expense.title}\" (${SplittingEngine.formatVND(expense.amount)}) sẽ chờ trưởng nhóm duyệt."
+                } else {
+                    "\"${expense.title}\" (${SplittingEngine.formatVND(expense.amount)}) sẽ bị xóa vĩnh viễn và tính lại số dư nhóm."
+                },
+                confirmLabel = if (needsApproval) "Gửi duyệt xóa" else "Xóa khoản chi",
                 onConfirm = {
                     showConfirmDialog(null)
                     runBusy {
-                        repo.deleteExpense(
-                            groupId = group.id,
-                            actorUid = profile.uid,
-                            actorName = profile.displayName.ifBlank { "Bạn" },
-                            expense = expense,
-                            currentGroupTotal = state.expenses.sumOf { it.amount }
-                        )
-                        showMessage("Đã xóa khoản chi")
+                        if (needsApproval) {
+                            repo.submitPendingGroupChange(
+                                groupId = group.id,
+                                changeType = "expense_delete",
+                                proposerUid = profile.uid,
+                                proposerName = profile.displayName.ifBlank { "Bạn" },
+                                targetExpenseId = expense.id,
+                                summary = "Xóa khoản chi \"${expense.title}\" (${SplittingEngine.formatVND(expense.amount)})",
+                                payload = mapOf(
+                                    "title" to expense.title.take(120),
+                                    "amount" to expense.amount
+                                )
+                            )
+                            showMessage("Đã gửi đề xuất xóa chờ trưởng nhóm duyệt")
+                        } else {
+                            repo.deleteExpense(
+                                groupId = group.id,
+                                actorUid = profile.uid,
+                                actorName = profile.displayName.ifBlank { "Bạn" },
+                                expense = expense,
+                                currentGroupTotal = state.expenses.sumOf { it.amount }
+                            )
+                            showMessage("Đã xóa khoản chi")
+                        }
                     }
                 }
             )
@@ -732,30 +794,113 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val group = state.activeGroup ?: return
         val profile = state.profile ?: return
+        val needsApproval = state.requiresApproval
         showConfirmDialog(
             ConfirmDialogData(
-                title = "Xác nhận đã thanh toán?",
-                message = "Ghi nhận $fromMemberName đã chuyển ${SplittingEngine.formatVND(amount)} cho $toMemberName.",
-                confirmLabel = "Đã thanh toán",
+                title = if (needsApproval) "Gửi báo đã thanh toán?" else "Xác nhận đã thanh toán?",
+                message = if (needsApproval) {
+                    "Gửi đề xuất $fromMemberName đã chuyển ${SplittingEngine.formatVND(amount)} cho $toMemberName chờ trưởng nhóm duyệt."
+                } else {
+                    "Ghi nhận $fromMemberName đã chuyển ${SplittingEngine.formatVND(amount)} cho $toMemberName."
+                },
+                confirmLabel = if (needsApproval) "Gửi duyệt" else "Đã thanh toán",
                 isDestructive = false,
                 onConfirm = {
                     showConfirmDialog(null)
                     runBusy {
-                        repo.recordSettlement(
-                            groupId = group.id,
-                            actorUid = profile.uid,
-                            actorName = profile.displayName.ifBlank { "Bạn" },
-                            fromMemberId = fromMemberId,
-                            fromMemberName = fromMemberName,
-                            toMemberId = toMemberId,
-                            toMemberName = toMemberName,
-                            amount = amount
-                        )
-                        showMessage("Đã ghi nhận tất toán!")
+                        if (needsApproval) {
+                            repo.submitPendingGroupChange(
+                                groupId = group.id,
+                                changeType = "settlement_create",
+                                proposerUid = profile.uid,
+                                proposerName = profile.displayName.ifBlank { "Bạn" },
+                                summary = "Báo đã trả: $fromMemberName → $toMemberName (${SplittingEngine.formatVND(amount)})",
+                                payload = mapOf(
+                                    "fromMemberId" to fromMemberId,
+                                    "fromMemberName" to fromMemberName.take(80),
+                                    "toMemberId" to toMemberId,
+                                    "toMemberName" to toMemberName.take(80),
+                                    "amount" to amount,
+                                    "method" to "vietqr",
+                                    "note" to "Đề xuất xác nhận thanh toán"
+                                )
+                            )
+                            showMessage("Đã gửi báo thanh toán chờ trưởng nhóm duyệt")
+                        } else {
+                            repo.recordSettlement(
+                                groupId = group.id,
+                                actorUid = profile.uid,
+                                actorName = profile.displayName.ifBlank { "Bạn" },
+                                fromMemberId = fromMemberId,
+                                fromMemberName = fromMemberName,
+                                toMemberId = toMemberId,
+                                toMemberName = toMemberName,
+                                amount = amount
+                            )
+                            showMessage("Đã ghi nhận tất toán!")
+                        }
                     }
                 }
             )
         )
+    }
+
+    fun updateGroupSettings(requireEditApproval: Boolean? = null, guestEditEnabled: Boolean? = null) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        if (!state.isActiveGroupOwner) {
+            showMessage("Chỉ trưởng nhóm mới có thể đổi cài đặt này")
+            return
+        }
+        runBusy {
+            repo.updateGroupSettings(
+                groupId = group.id,
+                requireEditApproval = requireEditApproval,
+                guestEditEnabled = guestEditEnabled
+            )
+            val msg = when {
+                requireEditApproval == true -> "Đã bật: Mọi thay đổi cần trưởng nhóm duyệt"
+                requireEditApproval == false -> "Đã tắt yêu cầu duyệt cho thành viên đã đăng nhập"
+                guestEditEnabled == true -> "Đã bật chỉnh sửa không cần đăng nhập qua link"
+                guestEditEnabled == false -> "Đã tạm tắt chỉnh sửa không cần đăng nhập"
+                else -> "Đã lưu cài đặt nhóm"
+            }
+            showMessage(msg)
+        }
+    }
+
+    fun approvePendingChange(change: PendingGroupChange) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        if (!state.isActiveGroupOwner) return
+        runBusy {
+            repo.approvePendingGroupChange(
+                groupId = group.id,
+                currentGroupTotal = state.expenses.sumOf { it.amount },
+                change = change,
+                existingExpenses = state.expenses,
+                ownerUid = profile.uid,
+                ownerName = profile.displayName.ifBlank { "Trưởng nhóm" }
+            )
+            showMessage("Đã duyệt đề xuất của ${change.proposerName}")
+        }
+    }
+
+    fun rejectPendingChange(change: PendingGroupChange) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        if (!state.isActiveGroupOwner) return
+        runBusy {
+            repo.rejectPendingGroupChange(
+                groupId = group.id,
+                change = change,
+                ownerUid = profile.uid,
+                ownerName = profile.displayName.ifBlank { "Trưởng nhóm" }
+            )
+            showMessage("Đã từ chối đề xuất của ${change.proposerName}")
+        }
     }
 
     fun createGroupShareLink(accessMode: String, onReady: (String) -> Unit) {

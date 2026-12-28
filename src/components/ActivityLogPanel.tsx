@@ -31,6 +31,8 @@ const ACTION_GROUP_MAP: Record<ActivityAction, FilterGroup[]> = {
   debt_partial_paid: ['settlements'],
   debt_paid: ['settlements'],
   debt_deleted: ['settlements', 'edits'],
+  pending_change_approved: ['edits'],
+  pending_change_rejected: ['edits'],
 };
 
 const ACTION_LABELS: Record<ActivityAction, string> = {
@@ -53,6 +55,8 @@ const ACTION_LABELS: Record<ActivityAction, string> = {
   debt_partial_paid: 'Trả nợ',
   debt_paid: 'Đã trả',
   debt_deleted: 'Xóa nợ',
+  pending_change_approved: 'Đã duyệt',
+  pending_change_rejected: 'Từ chối',
 };
 
 const FILTER_OPTIONS: Array<{ key: FilterGroup; label: string }> = [

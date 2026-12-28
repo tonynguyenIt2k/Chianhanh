@@ -43,6 +43,7 @@ import {
   deleteSettlement,
   recordSettlement,
   removeGroupFromMyList,
+  submitPendingGroupChange,
   updateGroupDetails,
   updateGroupMetaQuick,
   type ActorInfo,
@@ -64,6 +65,7 @@ import { DebtsPanel } from './DebtsPanel';
 import { ShareLinksModal } from './ShareLinksModal';
 import { MembersAndRolesPanel } from './MembersAndRolesPanel';
 import { ActivityLogPanel } from './ActivityLogPanel';
+import { GroupSettingsPanel, PendingApprovalsBanner } from './GroupSettingsPanel';
 import { BankSettingsModal } from './BankSettingsModal';
 import { PersonalDebtsWorkspace } from './PersonalDebtsWorkspace';
 import { CuteBrandMark, getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
@@ -75,7 +77,7 @@ import { ConfirmDialog } from './ConfirmDialog';
 import { usePersonalDebts } from '../hooks/usePersonalDebts';
 import { formatShortK } from '../lib/personalDebtService';
 
-type WorkspaceTab = 'overview' | 'debts' | 'transactions' | 'members' | 'activity';
+type WorkspaceTab = 'overview' | 'debts' | 'transactions' | 'members' | 'activity' | 'settings';
 
 const CATEGORY_BAR_COLORS: Record<ExpenseCategory, string> = {
   an_uong: 'bg-rose-400 dark:bg-rose-400',
@@ -115,9 +117,11 @@ export function GroupWorkspace({
     settlements,
     activities,
     shareLinks,
+    pendingApprovalList,
     myMember,
     myPermissions,
     isGuestMode,
+    requiresApproval,
     loading: loadingGroup,
     accessDenied,
     notifications,
@@ -126,6 +130,25 @@ export function GroupWorkspace({
     browserAlertsEnabled,
     toggleBrowserAlerts,
   } = useGroupWorkspace(resolvedGroupId, guestAccess);
+
+  const [guestName, setGuestName] = useState<string>(() => {
+    try {
+      return localStorage.getItem('chianhanh_guest_name') || '';
+    } catch {
+      return '';
+    }
+  });
+
+  const handleChangeGuestName = (next: string) => {
+    const clean = next.trim().slice(0, 60);
+    setGuestName(clean);
+    try {
+      if (clean) localStorage.setItem('chianhanh_guest_name', clean);
+      else localStorage.removeItem('chianhanh_guest_name');
+    } catch {
+      // ignore storage errors
+    }
+  };
 
   const { ledgers: personalLedgers } = usePersonalDebts();
   const openPersonalCount = useMemo(
@@ -315,9 +338,11 @@ export function GroupWorkspace({
   const actor: ActorInfo = useMemo(
     () => ({
       uid: user?.uid || '',
-      name: myMember?.name || profile?.displayName || user?.displayName || 'Thành viên',
+      name: isGuestMode
+        ? guestName.trim() || 'Khách'
+        : myMember?.name || profile?.displayName || user?.displayName || 'Thành viên',
     }),
-    [user, profile, myMember]
+    [user, profile, myMember, isGuestMode, guestName]
   );
 
   const balances = useMemo(
@@ -394,6 +419,31 @@ export function GroupWorkspace({
 
   const handleQuickSettle = async (transfer: DebtTransfer) => {
     if (!group || !myPermissions.canSettleDebt) return;
+    if (requiresApproval) {
+      await submitPendingGroupChange({
+        groupId: group.id,
+        changeType: 'settlement_create',
+        shareToken: isGuestMode ? guestAccess?.tokenId || '' : '',
+        proposerUid: isGuestMode ? '' : actor.uid,
+        proposerName: actor.name,
+        summary: `Báo đã trả: ${transfer.fromMemberName} → ${transfer.toMemberName} (${formatVND(transfer.amount)})`,
+        payload: {
+          fromMemberId: transfer.fromMemberId,
+          fromMemberName: transfer.fromMemberName,
+          toMemberId: transfer.toMemberId,
+          toMemberName: transfer.toMemberName,
+          amount: transfer.amount,
+          method: 'bank_transfer',
+          note: 'Đề xuất xác nhận thanh toán',
+        },
+      });
+      pushToast({
+        title: 'Đã gửi báo thanh toán chờ trưởng nhóm duyệt',
+        description: `${transfer.fromMemberName} → ${transfer.toMemberName}: ${formatVND(transfer.amount)}`,
+        tone: 'info',
+      });
+      return;
+    }
     await recordSettlement(
       group.id,
       {
@@ -508,12 +558,32 @@ export function GroupWorkspace({
   const handleDeleteExpenseDirect = (exp: Expense) => {
     if (!group) return;
     setConfirmState({
-      title: 'Xóa khoản chi này?',
-      description: `Khoản chi "${exp.title}" (${formatVND(exp.amount)}) sẽ bị xóa và số dư nhóm sẽ tự động tính lại.`,
-      confirmLabel: 'Xóa khoản chi',
+      title: requiresApproval ? 'Gửi đề xuất xóa khoản chi?' : 'Xóa khoản chi này?',
+      description: requiresApproval
+        ? `Đề xuất xóa "${exp.title}" (${formatVND(exp.amount)}) sẽ được gửi chờ Trưởng nhóm duyệt.`
+        : `Khoản chi "${exp.title}" (${formatVND(exp.amount)}) sẽ bị xóa và số dư nhóm sẽ tự động tính lại.`,
+      confirmLabel: requiresApproval ? 'Gửi duyệt xóa' : 'Xóa khoản chi',
       onConfirm: async () => {
-        await deleteExpense(group.id, totalExpenseAmount, exp, actor);
-        pushToast({ title: `Đã xóa "${exp.title}"`, tone: 'info' });
+        if (requiresApproval) {
+          await submitPendingGroupChange({
+            groupId: group.id,
+            changeType: 'expense_delete',
+            shareToken: isGuestMode ? guestAccess?.tokenId || '' : '',
+            proposerUid: isGuestMode ? '' : actor.uid,
+            proposerName: actor.name,
+            targetExpenseId: exp.id,
+            summary: `Xóa khoản chi "${exp.title}" (${formatVND(exp.amount)})`,
+            payload: { title: exp.title, amount: exp.amount },
+          });
+          pushToast({
+            title: 'Đã gửi đề xuất xóa chờ trưởng nhóm duyệt',
+            description: exp.title,
+            tone: 'info',
+          });
+        } else {
+          await deleteExpense(group.id, totalExpenseAmount, exp, actor);
+          pushToast({ title: `Đã xóa "${exp.title}"`, tone: 'info' });
+        }
         setConfirmState(null);
       },
     });
@@ -704,7 +774,11 @@ export function GroupWorkspace({
   );
 
   const guestRoleLabel =
-    guestAccess?.mode === 'track' ? 'Theo dõi (Không cần đăng nhập)' : 'Chỉ xem (Không cần đăng nhập)';
+    guestAccess?.mode === 'edit'
+      ? 'Chỉnh sửa · Không cần đăng nhập (Chờ duyệt)'
+      : guestAccess?.mode === 'track'
+      ? 'Theo dõi (Không cần đăng nhập)'
+      : 'Chỉ xem (Không cần đăng nhập)';
 
   const slipCreditor = useMemo(() => {
     if (!resolvedSlipSource) return undefined;
@@ -1037,6 +1111,7 @@ export function GroupWorkspace({
                     ['transactions', `Giao dịch (${expenses.length + settlements.length})`],
                     ['members', `Thành viên (${members.length})`],
                     ['activity', 'Hoạt động'],
+                    ['settings', 'Cài đặt'],
                   ] as [WorkspaceTab, string][]
                 ).map(([key, label]) => (
                   <button
@@ -1388,6 +1463,15 @@ export function GroupWorkspace({
                     </div>
                   </form>
                 )}
+
+                <PendingApprovalsBanner
+                  group={group}
+                  pendingList={pendingApprovalList}
+                  expenses={expenses}
+                  totalExpenseAmount={totalExpenseAmount}
+                  isOwner={Boolean(isOwner)}
+                  actor={actor}
+                />
 
                 {/* TAB 1: EXECUTIVE OVERVIEW */}
                 {tab === 'overview' && (
@@ -2041,11 +2125,48 @@ export function GroupWorkspace({
                     onToggleBrowserAlerts={toggleBrowserAlerts}
                   />
                 )}
+
+                {/* TAB 6: GROUP SETTINGS */}
+                {tab === 'settings' && (
+                  <GroupSettingsPanel
+                    group={group}
+                    isOwner={Boolean(isOwner)}
+                    isGuestMode={isGuestMode}
+                    guestName={guestName}
+                    onChangeGuestName={handleChangeGuestName}
+                    canCreateShareLink={myPermissions.canCreateShareLink}
+                    browserAlertsEnabled={browserAlertsEnabled}
+                    onToggleBrowserAlerts={toggleBrowserAlerts}
+                    theme={theme}
+                    onToggleTheme={toggleTheme}
+                    onOpenShareLinks={() => setShowShareModal(true)}
+                    onOpenBankSettings={() => setShowBankSettings(true)}
+                    onRemoveGroup={handleRemoveGroup}
+                    actor={actor}
+                  />
+                )}
               </div>
             )}
           </div>
         </main>
       </div>
+
+      {/* Floating CTA for No-Login Guest Edit Mode */}
+      {isGuestMode && guestAccess?.mode === 'edit' && group && !accessDenied && (
+        <div className="fixed bottom-5 right-5 z-30">
+          <button
+            type="button"
+            onClick={() => {
+              setEditingExpense(null);
+              setShowExpenseForm(true);
+            }}
+            className="h-12 px-5 rounded-full bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-sm font-display font-bold shadow-xl inline-flex items-center gap-2 whitespace-nowrap"
+          >
+            <Plus className="w-4 h-4" />
+            Đề xuất khoản chi
+          </button>
+        </div>
+      )}
 
       {/* Adaptive Liquid Glass Floating Dock for Group Mode (2 main tabs: Bạn & Nhóm + contextual CTA) */}
       {!isPersonalMode && !isGuestMode && (
@@ -2202,6 +2323,10 @@ export function GroupWorkspace({
           members={members}
           defaultPayerId={myMember?.id || members[0]?.id || ''}
           editingExpense={editingExpense}
+          requiresApproval={requiresApproval}
+          shareToken={isGuestMode ? guestAccess?.tokenId || '' : ''}
+          proposerName={guestName}
+          onUpdateProposerName={handleChangeGuestName}
           actor={actor}
           onClose={() => {
             setShowExpenseForm(false);
@@ -2225,12 +2350,30 @@ export function GroupWorkspace({
             setShowExpenseForm(true);
           }}
           onDelete={async () => {
-            await deleteExpense(group.id, totalExpenseAmount, selectedExpense, actor);
-            pushToast({
-              title: 'Đã xóa khoản chi',
-              description: 'Hành động xóa đã được ghi vào lịch sử hoạt động.',
-              tone: 'info',
-            });
+            if (requiresApproval) {
+              await submitPendingGroupChange({
+                groupId: group.id,
+                changeType: 'expense_delete',
+                shareToken: isGuestMode ? guestAccess?.tokenId || '' : '',
+                proposerUid: isGuestMode ? '' : actor.uid,
+                proposerName: actor.name,
+                targetExpenseId: selectedExpense.id,
+                summary: `Xóa khoản chi "${selectedExpense.title}" (${formatVND(selectedExpense.amount)})`,
+                payload: { title: selectedExpense.title, amount: selectedExpense.amount },
+              });
+              pushToast({
+                title: 'Đã gửi đề xuất xóa chờ trưởng nhóm duyệt',
+                description: selectedExpense.title,
+                tone: 'info',
+              });
+            } else {
+              await deleteExpense(group.id, totalExpenseAmount, selectedExpense, actor);
+              pushToast({
+                title: 'Đã xóa khoản chi',
+                description: 'Hành động xóa đã được ghi vào lịch sử hoạt động.',
+                tone: 'info',
+              });
+            }
           }}
           onClose={() => setSelectedExpense(null)}
         />
@@ -2248,6 +2391,8 @@ export function GroupWorkspace({
             !isGuestMode && (myPermissions.canManageMembers || slipCreditorId === user?.uid)
           )}
           isGuestMode={isGuestMode}
+          requiresApproval={requiresApproval}
+          shareToken={isGuestMode ? guestAccess?.tokenId || '' : ''}
           actor={actor}
           onClose={() => setDebtSlipSource(null)}
         />

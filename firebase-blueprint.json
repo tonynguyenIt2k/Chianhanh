@@ -45,6 +45,8 @@
         "memberCount": { "type": "number" },
         "guestViewEnabled": { "type": "boolean" },
         "guestTrackEnabled": { "type": "boolean" },
+        "guestEditEnabled": { "type": "boolean" },
+        "requireEditApproval": { "type": "boolean" },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -166,7 +168,9 @@
             "debt_created",
             "debt_partial_paid",
             "debt_paid",
-            "debt_deleted"
+            "debt_deleted",
+            "pending_change_approved",
+            "pending_change_rejected"
           ]
         },
         "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -257,6 +261,28 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["tokenId", "ownerUid", "ownerName", "ledgerId", "personName", "direction", "currentBalance", "status", "active", "bankCode", "bankAccount", "bankAccountName", "recentEntries", "createdAt", "updatedAt"]
+    },
+    "PendingGroupChange": {
+      "title": "PendingGroupChange",
+      "description": "A proposed group expense or settlement change submitted by a no-login guest editor or non-owner member awaiting group owner approval.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "changeType": { "type": "string", "enum": ["expense_create", "expense_update", "expense_delete", "settlement_create"] },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "shareToken": { "type": "string", "maxLength": 64 },
+        "proposerUid": { "type": "string", "maxLength": 128 },
+        "proposerName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "targetExpenseId": { "type": "string", "maxLength": 128 },
+        "summary": { "type": "string", "minLength": 1, "maxLength": 300 },
+        "payload": { "type": "object" },
+        "reviewedByUid": { "type": "string", "maxLength": 128 },
+        "reviewedByName": { "type": "string", "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "groupId", "changeType", "status", "shareToken", "proposerUid", "proposerName", "targetExpenseId", "summary", "payload", "reviewedByUid", "reviewedByName", "createdAt", "updatedAt"]
     }
   },
   "firestore": {
@@ -299,6 +325,10 @@
     "/groups/{groupId}/activities/{activityId}": {
       "schema": { "$ref": "#/entities/ActivityLog" },
       "description": "Immutable append-only activity log and edit diff history."
+    },
+    "/groups/{groupId}/pendingChanges/{changeId}": {
+      "schema": { "$ref": "#/entities/PendingGroupChange" },
+      "description": "Pending group changes proposed by no-login guest editors or members awaiting owner approval."
     },
     "/shareLinks/{tokenId}": {
       "schema": { "$ref": "#/entities/ShareLink" },

@@ -8,6 +8,7 @@ import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
 import app.chianhanh.android.model.GroupMember
 import app.chianhanh.android.model.MemberPermissions
+import app.chianhanh.android.model.PendingGroupChange
 import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
@@ -172,6 +173,8 @@ class ChiaNhanhRepository {
                             memberCount = (doc.getLong("memberCount")?.toInt() ?: 1),
                             guestViewEnabled = doc.getBoolean("guestViewEnabled") ?: false,
                             guestTrackEnabled = doc.getBoolean("guestTrackEnabled") ?: false,
+                            guestEditEnabled = doc.getBoolean("guestEditEnabled") ?: false,
+                            requireEditApproval = doc.getBoolean("requireEditApproval") ?: true,
                             updatedAtMillis = doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
                         )
                     )
@@ -722,6 +725,14 @@ class ChiaNhanhRepository {
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
+        } else if (safeMode == "edit") {
+            batch.update(
+                groupRef,
+                mapOf(
+                    "guestEditEnabled" to true,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
         }
         batch.set(
             actRef,
@@ -760,29 +771,24 @@ class ChiaNhanhRepository {
             )
         )
 
-        if (link.accessMode == "view" || link.accessMode == "track") {
+        if (link.accessMode == "view" || link.accessMode == "track" || link.accessMode == "edit") {
             val remainingActiveForMode = allGroupLinks.any { item ->
                 if (item.accessMode != link.accessMode) false
                 else if (item.tokenId == link.tokenId) nextActive
                 else item.active
             }
-            if (link.accessMode == "view") {
-                batch.update(
-                    groupRef,
-                    mapOf(
-                        "guestViewEnabled" to remainingActiveForMode,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
-            } else {
-                batch.update(
-                    groupRef,
-                    mapOf(
-                        "guestTrackEnabled" to remainingActiveForMode,
-                        "updatedAt" to FieldValue.serverTimestamp()
-                    )
-                )
+            val flagKey = when (link.accessMode) {
+                "view" -> "guestViewEnabled"
+                "track" -> "guestTrackEnabled"
+                else -> "guestEditEnabled"
             }
+            batch.update(
+                groupRef,
+                mapOf(
+                    flagKey to remainingActiveForMode,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
         }
 
         batch.set(
@@ -799,6 +805,271 @@ class ChiaNhanhRepository {
                 } else {
                     "$actorName đã tắt link chia sẻ quyền \"$modeLabel\""
                 }
+            )
+        )
+        batch.commit().await()
+    }
+
+    // -------------------------------------------------------------------------
+    // Group Settings & Pending Change Approvals
+    // -------------------------------------------------------------------------
+
+    fun observeGroupPendingChanges(groupId: String): Flow<List<PendingGroupChange>> = callbackFlow {
+        val reg = db.collection("groups").document(groupId)
+            .collection("pendingChanges")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(60)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.map { doc ->
+                    val rawPayload = (doc.get("payload") as? Map<*, *>)
+                        ?.entries
+                        ?.mapNotNull { (k, v) -> (k as? String)?.let { it to v } }
+                        ?.toMap()
+                        ?: emptyMap()
+                    PendingGroupChange(
+                        id = doc.getString("id") ?: doc.id,
+                        groupId = doc.getString("groupId") ?: groupId,
+                        changeType = doc.getString("changeType") ?: "expense_create",
+                        status = doc.getString("status") ?: "pending",
+                        shareToken = doc.getString("shareToken") ?: "",
+                        proposerUid = doc.getString("proposerUid") ?: "",
+                        proposerName = doc.getString("proposerName") ?: "Khách",
+                        targetExpenseId = doc.getString("targetExpenseId") ?: "",
+                        summary = doc.getString("summary") ?: "",
+                        payload = rawPayload,
+                        reviewedByUid = doc.getString("reviewedByUid") ?: "",
+                        reviewedByName = doc.getString("reviewedByName") ?: "",
+                        createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    )
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun updateGroupSettings(
+        groupId: String,
+        requireEditApproval: Boolean? = null,
+        guestEditEnabled: Boolean? = null
+    ) {
+        val updates = mutableMapOf<String, Any>(
+            "updatedAt" to FieldValue.serverTimestamp()
+        )
+        if (requireEditApproval != null) updates["requireEditApproval"] = requireEditApproval
+        if (guestEditEnabled != null) updates["guestEditEnabled"] = guestEditEnabled
+        db.collection("groups").document(groupId).update(updates).await()
+    }
+
+    suspend fun submitPendingGroupChange(
+        groupId: String,
+        changeType: String,
+        proposerUid: String,
+        proposerName: String,
+        targetExpenseId: String = "",
+        summary: String,
+        payload: Map<String, Any>
+    ) {
+        val changeId = "chg_${randomToken(14)}"
+        val ref = db.collection("groups").document(groupId)
+            .collection("pendingChanges").document(changeId)
+        ref.set(
+            mapOf(
+                "id" to changeId,
+                "groupId" to groupId,
+                "changeType" to changeType,
+                "status" to "pending",
+                "shareToken" to "",
+                "proposerUid" to proposerUid.take(128),
+                "proposerName" to proposerName.ifBlank { "Thành viên" }.take(80),
+                "targetExpenseId" to targetExpenseId.take(128),
+                "summary" to summary.ifBlank { "Đề xuất thay đổi" }.take(300),
+                "payload" to payload,
+                "reviewedByUid" to "",
+                "reviewedByName" to "",
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        ).await()
+    }
+
+    suspend fun approvePendingGroupChange(
+        groupId: String,
+        currentGroupTotal: Long,
+        change: PendingGroupChange,
+        existingExpenses: List<Expense>,
+        ownerUid: String,
+        ownerName: String
+    ) {
+        val reviewerName = ownerName.ifBlank { "Trưởng nhóm" }.take(80)
+        val groupRef = db.collection("groups").document(groupId)
+        val changeRef = groupRef.collection("pendingChanges").document(change.id)
+        val actRef = groupRef.collection("activities").document()
+        val p = change.payload
+
+        val batch = db.batch()
+        batch.update(
+            changeRef,
+            mapOf(
+                "status" to "approved",
+                "reviewedByUid" to ownerUid,
+                "reviewedByName" to reviewerName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+
+        when (change.changeType) {
+            "expense_create" -> {
+                val amount = (p["amount"] as? Number)?.toLong() ?: 0L
+                val expRef = groupRef.collection("expenses").document()
+                val rawSplits = (p["splits"] as? List<*>) ?: emptyList<Any>()
+                batch.set(
+                    expRef,
+                    mapOf(
+                        "groupId" to groupId,
+                        "title" to ((p["title"] as? String) ?: "Khoản chi").take(120),
+                        "amount" to maxOf(1L, amount),
+                        "category" to ((p["category"] as? String) ?: "an_uong"),
+                        "paidByMemberId" to ((p["paidByMemberId"] as? String) ?: ""),
+                        "paidByName" to ((p["paidByName"] as? String) ?: "").take(80),
+                        "splitType" to ((p["splitType"] as? String) ?: "equal"),
+                        "splits" to rawSplits,
+                        "note" to ((p["note"] as? String) ?: "").take(300),
+                        "expenseDate" to ((p["expenseDate"] as? String) ?: SplittingEngine.todayIso()).take(30),
+                        "createdByUid" to ownerUid,
+                        "createdByName" to change.proposerName.ifBlank { "Khách" }.take(80),
+                        "lastEditedByUid" to ownerUid,
+                        "lastEditedByName" to reviewerName,
+                        "editCount" to 0,
+                        "createdAt" to FieldValue.serverTimestamp(),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+                batch.update(
+                    groupRef,
+                    mapOf(
+                        "totalExpense" to maxOf(0L, currentGroupTotal + amount),
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+
+            "expense_update" -> {
+                val existing = existingExpenses.firstOrNull { it.id == change.targetExpenseId }
+                if (existing != null) {
+                    val amount = (p["amount"] as? Number)?.toLong() ?: existing.amount
+                    val rawSplits = (p["splits"] as? List<*>) ?: existing.splits.map { it.toFirestoreMap() }
+                    val expRef = groupRef.collection("expenses").document(existing.id)
+                    batch.update(
+                        expRef,
+                        mapOf(
+                            "title" to ((p["title"] as? String) ?: existing.title).take(120),
+                            "amount" to maxOf(1L, amount),
+                            "category" to ((p["category"] as? String) ?: existing.category),
+                            "paidByMemberId" to ((p["paidByMemberId"] as? String) ?: existing.paidByMemberId),
+                            "paidByName" to ((p["paidByName"] as? String) ?: existing.paidByName).take(80),
+                            "splitType" to ((p["splitType"] as? String) ?: existing.splitType),
+                            "splits" to rawSplits,
+                            "note" to ((p["note"] as? String) ?: existing.note).take(300),
+                            "expenseDate" to ((p["expenseDate"] as? String) ?: existing.expenseDate).take(30),
+                            "lastEditedByUid" to ownerUid,
+                            "lastEditedByName" to "${change.proposerName} (duyệt bởi $reviewerName)".take(80),
+                            "editCount" to (existing.editCount + 1),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                    batch.update(
+                        groupRef,
+                        mapOf(
+                            "totalExpense" to maxOf(0L, currentGroupTotal - existing.amount + amount),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+
+            "expense_delete" -> {
+                val existing = existingExpenses.firstOrNull { it.id == change.targetExpenseId }
+                if (existing != null) {
+                    batch.delete(groupRef.collection("expenses").document(existing.id))
+                    batch.update(
+                        groupRef,
+                        mapOf(
+                            "totalExpense" to maxOf(0L, currentGroupTotal - existing.amount),
+                            "updatedAt" to FieldValue.serverTimestamp()
+                        )
+                    )
+                }
+            }
+
+            "settlement_create" -> {
+                val amount = (p["amount"] as? Number)?.toLong() ?: 0L
+                val stRef = groupRef.collection("settlements").document()
+                batch.set(
+                    stRef,
+                    mapOf(
+                        "groupId" to groupId,
+                        "fromMemberId" to ((p["fromMemberId"] as? String) ?: ""),
+                        "fromMemberName" to ((p["fromMemberName"] as? String) ?: "").take(80),
+                        "toMemberId" to ((p["toMemberId"] as? String) ?: ""),
+                        "toMemberName" to ((p["toMemberName"] as? String) ?: "").take(80),
+                        "amount" to maxOf(1L, amount),
+                        "method" to ((p["method"] as? String) ?: "vietqr"),
+                        "paidDate" to SplittingEngine.todayIso(),
+                        "note" to ((p["note"] as? String) ?: "Đề xuất bởi ${change.proposerName}").take(200),
+                        "recordedByUid" to ownerUid,
+                        "recordedByName" to reviewerName,
+                        "createdAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+        }
+
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "pending_change_approved",
+                actorUid = ownerUid,
+                actorName = reviewerName,
+                targetId = change.id,
+                targetLabel = change.proposerName.take(140),
+                summary = "$reviewerName đã duyệt đề xuất của ${change.proposerName}: ${change.summary}"
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun rejectPendingGroupChange(
+        groupId: String,
+        change: PendingGroupChange,
+        ownerUid: String,
+        ownerName: String
+    ) {
+        val reviewerName = ownerName.ifBlank { "Trưởng nhóm" }.take(80)
+        val groupRef = db.collection("groups").document(groupId)
+        val changeRef = groupRef.collection("pendingChanges").document(change.id)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.update(
+            changeRef,
+            mapOf(
+                "status" to "rejected",
+                "reviewedByUid" to ownerUid,
+                "reviewedByName" to reviewerName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "pending_change_rejected",
+                actorUid = ownerUid,
+                actorName = reviewerName,
+                targetId = change.id,
+                targetLabel = change.proposerName.take(140),
+                summary = "$reviewerName đã từ chối đề xuất của ${change.proposerName}: ${change.summary}"
             )
         )
         batch.commit().await()

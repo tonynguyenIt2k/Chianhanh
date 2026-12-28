@@ -8,7 +8,12 @@ import {
   type SplitType,
 } from '../types/models';
 import { computeEqualSplits, computePercentageSplits, formatVND } from '../lib/splitting';
-import { addExpense, updateExpense, type ActorInfo } from '../lib/firestoreService';
+import {
+  addExpense,
+  submitPendingGroupChange,
+  updateExpense,
+  type ActorInfo,
+} from '../lib/firestoreService';
 import { useApp } from '../contexts/AppContext';
 
 interface Props {
@@ -17,6 +22,10 @@ interface Props {
   members: GroupMember[];
   defaultPayerId: string;
   editingExpense?: Expense | null;
+  requiresApproval?: boolean;
+  shareToken?: string;
+  proposerName?: string;
+  onUpdateProposerName?: (name: string) => void;
   actor: ActorInfo;
   onClose: () => void;
 }
@@ -38,10 +47,15 @@ export function ExpenseFormModal({
   members,
   defaultPayerId,
   editingExpense,
+  requiresApproval = false,
+  shareToken = '',
+  proposerName = '',
+  onUpdateProposerName,
   actor,
   onClose,
 }: Props) {
   const { pushToast } = useApp();
+  const [guestLabel, setGuestLabel] = useState(proposerName || actor.name || '');
 
   const [title, setTitle] = useState(editingExpense?.title || '');
   const [amountStr, setAmountStr] = useState(
@@ -204,7 +218,29 @@ export function ExpenseFormModal({
         expenseDate,
       };
 
-      if (editingExpense) {
+      if (requiresApproval) {
+        const finalProposer = guestLabel.trim() || actor.name || 'Khách';
+        if (shareToken && onUpdateProposerName) {
+          onUpdateProposerName(finalProposer);
+        }
+        await submitPendingGroupChange({
+          groupId,
+          changeType: editingExpense ? 'expense_update' : 'expense_create',
+          shareToken,
+          proposerUid: shareToken ? '' : actor.uid,
+          proposerName: finalProposer,
+          targetExpenseId: editingExpense?.id || '',
+          summary: editingExpense
+            ? `Sửa "${payload.title}" (${formatVND(payload.amount)})`
+            : `Thêm "${payload.title}" (${formatVND(payload.amount)})`,
+          payload,
+        });
+        pushToast({
+          title: 'Đã gửi đề xuất chờ trưởng nhóm duyệt',
+          description: `${payload.title} · ${formatVND(payload.amount)}`,
+          tone: 'info',
+        });
+      } else if (editingExpense) {
         await updateExpense(groupId, currentTotalExpense, editingExpense, payload, actor);
         pushToast({
           title: 'Đã cập nhật khoản chi',
@@ -550,6 +586,29 @@ export function ExpenseFormModal({
             />
           </div>
 
+          {requiresApproval && (
+            <div className="rounded-xl bg-amber-50 dark:bg-amber-950/40 border border-amber-200/80 dark:border-amber-700/50 p-3 space-y-2">
+              <div className="text-xs font-semibold text-amber-800 dark:text-amber-200">
+                Thay đổi này sẽ được gửi vào hàng chờ để Trưởng nhóm duyệt trước khi áp dụng.
+              </div>
+              {shareToken && (
+                <div>
+                  <label className="block text-[11px] font-medium text-amber-900/80 dark:text-amber-200/80 mb-1">
+                    Tên người đề xuất
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={60}
+                    value={guestLabel}
+                    onChange={(e) => setGuestLabel(e.target.value)}
+                    placeholder="VD: Minh, Lan..."
+                    className="w-full h-9 px-3 rounded-lg bg-white dark:bg-slate-900 border border-amber-200 dark:border-amber-700/60 text-xs text-slate-900 dark:text-slate-100"
+                  />
+                </div>
+              )}
+            </div>
+          )}
+
           <div className="pt-2 pb-safe">
             <button
               type="submit"
@@ -557,7 +616,11 @@ export function ExpenseFormModal({
               className="w-full h-12 rounded-xl bg-emerald-600 hover:bg-emerald-700 active:scale-[0.99] text-white text-sm font-semibold transition-all disabled:opacity-40 disabled:cursor-not-allowed"
             >
               {submitting
-                ? 'Đang lưu...'
+                ? 'Đang gửi...'
+                : requiresApproval
+                ? editingExpense
+                  ? 'Gửi duyệt chỉnh sửa'
+                  : 'Gửi duyệt khoản chi'
                 : editingExpense
                 ? 'Lưu thay đổi & Ghi dấu vết'
                 : 'Thêm khoản chi ngay'}

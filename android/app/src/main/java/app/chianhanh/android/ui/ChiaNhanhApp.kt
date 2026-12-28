@@ -128,6 +128,10 @@ fun ChiaNhanhApp(
                         expenses = state.expenses,
                         settlements = state.settlements,
                         activities = state.activities,
+                        pendingApprovals = state.pendingApprovals,
+                        isOwner = state.isActiveGroupOwner,
+                        isDarkTheme = isDark,
+                        busy = state.busy,
                         nativeNotificationsEnabled = state.nativeNotificationsEnabled,
                         personalBadgeCount = personalBadge,
                         groupsBadgeCount = groupsBadge,
@@ -141,6 +145,8 @@ fun ChiaNhanhApp(
                             if (next) onRequestNotificationPermission()
                             viewModel.toggleNativeNotifications(next)
                         },
+                        onToggleTheme = { viewModel.toggleTheme(isDark) },
+                        onOpenBankSettings = { viewModel.setBankSettingsModal(true) },
                         onShareGroup = { viewModel.setShareLinksModal(true) },
                         onOpenAddExpense = { viewModel.setAddExpenseModal(true) },
                         onDeleteExpense = { viewModel.requestDeleteExpense(it) },
@@ -155,7 +161,20 @@ fun ChiaNhanhApp(
                                 amount = t.amount
                             )
                         },
-                        onOpenQr = { viewModel.showQrModal(it) }
+                        onOpenQr = { viewModel.showQrModal(it) },
+                        onApprovePendingChange = { viewModel.approvePendingChange(it) },
+                        onRejectPendingChange = { viewModel.rejectPendingChange(it) },
+                        onToggleRequireApproval = { enabled ->
+                            viewModel.updateGroupSettings(requireEditApproval = enabled)
+                        },
+                        onToggleGuestEdit = { enabled ->
+                            viewModel.updateGroupSettings(guestEditEnabled = enabled)
+                        },
+                        onDeleteGroup = {
+                            state.memberships.firstOrNull { it.groupId == state.selectedGroupId }?.let {
+                                viewModel.requestDeleteGroup(it)
+                            }
+                        }
                     )
                 }
 
@@ -345,6 +364,7 @@ fun ChiaNhanhApp(
             if (state.openAddExpenseModal && state.members.isNotEmpty()) {
                 AddExpenseDialog(
                     members = state.members,
+                    requiresApproval = state.requiresApproval,
                     onDismiss = { viewModel.setAddExpenseModal(false) },
                     onSave = { title, amount, cat, payer, splitType, splits, note, date ->
                         viewModel.addExpense(title, amount, cat, payer, splitType, splits, note, date)

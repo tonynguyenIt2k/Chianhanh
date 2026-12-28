@@ -96,6 +96,8 @@ data class Group(
     val memberCount: Int = 1,
     val guestViewEnabled: Boolean = false,
     val guestTrackEnabled: Boolean = false,
+    val guestEditEnabled: Boolean = false,
+    val requireEditApproval: Boolean = true,
     val updatedAtMillis: Long = 0L
 )
 
@@ -263,6 +265,22 @@ data class ShareLink(
     val createdAtMillis: Long = 0L
 )
 
+data class PendingGroupChange(
+    val id: String = "",
+    val groupId: String = "",
+    val changeType: String = "expense_create",
+    val status: String = "pending",
+    val shareToken: String = "",
+    val proposerUid: String = "",
+    val proposerName: String = "",
+    val targetExpenseId: String = "",
+    val summary: String = "",
+    val payload: Map<String, Any?> = emptyMap(),
+    val reviewedByUid: String = "",
+    val reviewedByName: String = "",
+    val createdAtMillis: Long = 0L
+)
+
 data class AppUpdateInfo(
     val latestVersion: String,
     val currentVersion: String = "",
@@ -297,7 +315,7 @@ object CategoryLabels {
         Triple(
             "edit",
             "Chỉnh sửa",
-            "Được thêm & sửa khoản chi (có lưu dấu vết chỉnh sửa) và xác nhận thanh toán — cần đăng nhập Google."
+            "Không cần đăng nhập — được đề xuất thêm, sửa, xóa khoản chi và báo thanh toán, mọi thay đổi chờ trưởng nhóm duyệt."
         )
     )
 

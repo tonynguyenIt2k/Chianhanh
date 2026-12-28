@@ -66,14 +66,22 @@ service cloud.firestore {
     function hasGuestViewAccess(groupId) {
       return exists(/databases/$(database)/documents/groups/$(groupId)) && (
         ('guestViewEnabled' in groupDocData(groupId) && groupDocData(groupId).guestViewEnabled == true) ||
-        ('guestTrackEnabled' in groupDocData(groupId) && groupDocData(groupId).guestTrackEnabled == true)
+        ('guestTrackEnabled' in groupDocData(groupId) && groupDocData(groupId).guestTrackEnabled == true) ||
+        ('guestEditEnabled' in groupDocData(groupId) && groupDocData(groupId).guestEditEnabled == true)
       );
     }
 
     function hasGuestTrackAccess(groupId) {
+      return exists(/databases/$(database)/documents/groups/$(groupId)) && (
+        ('guestTrackEnabled' in groupDocData(groupId) && groupDocData(groupId).guestTrackEnabled == true) ||
+        ('guestEditEnabled' in groupDocData(groupId) && groupDocData(groupId).guestEditEnabled == true)
+      );
+    }
+
+    function hasGuestEditAccess(groupId) {
       return exists(/databases/$(database)/documents/groups/$(groupId)) &&
-        'guestTrackEnabled' in groupDocData(groupId) &&
-        groupDocData(groupId).guestTrackEnabled == true;
+        'guestEditEnabled' in groupDocData(groupId) &&
+        groupDocData(groupId).guestEditEnabled == true;
     }
 
     function isValidPermissionsMap(perms) {
@@ -251,6 +259,8 @@ service cloud.firestore {
           'memberCount',
           'guestViewEnabled',
           'guestTrackEnabled',
+          'guestEditEnabled',
+          'requireEditApproval',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -264,6 +274,8 @@ service cloud.firestore {
         data.memberCount is number && data.memberCount >= 1 && data.memberCount <= 50 &&
         (!('guestViewEnabled' in data) || data.guestViewEnabled is bool) &&
         (!('guestTrackEnabled' in data) || data.guestTrackEnabled is bool) &&
+        (!('guestEditEnabled' in data) || data.guestEditEnabled is bool) &&
+        (!('requireEditApproval' in data) || data.requireEditApproval is bool) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -552,7 +564,9 @@ service cloud.firestore {
           'debt_created',
           'debt_partial_paid',
           'debt_paid',
-          'debt_deleted'
+          'debt_deleted',
+          'pending_change_approved',
+          'pending_change_rejected'
         ] &&
         isValidId(data.actorUid) &&
         data.actorUid == request.auth.uid &&
@@ -570,6 +584,145 @@ service cloud.firestore {
           data.changes[0].after is string && data.changes[0].after.size() <= 160
         )) &&
         data.createdAt is timestamp;
+    }
+
+    function isValidPendingExpensePayload(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'title',
+          'amount',
+          'category',
+          'paidByMemberId',
+          'paidByName',
+          'splitType',
+          'splits',
+          'note',
+          'expenseDate'
+        ]) &&
+        p.keys().hasOnly([
+          'title',
+          'amount',
+          'category',
+          'paidByMemberId',
+          'paidByName',
+          'splitType',
+          'splits',
+          'note',
+          'expenseDate'
+        ]) &&
+        p.title is string && p.title.size() >= 1 && p.title.size() <= 120 &&
+        p.amount is number && p.amount > 0 && p.amount <= 10000000000 &&
+        p.category in ['an_uong', 'di_chuyen', 'luu_tru', 'vui_choi', 'mua_sam', 'khac'] &&
+        isValidId(p.paidByMemberId) &&
+        p.paidByName is string && p.paidByName.size() >= 1 && p.paidByName.size() <= 80 &&
+        p.splitType in ['equal', 'percentage'] &&
+        p.splits is list && p.splits.size() >= 1 && p.splits.size() <= 50 &&
+        p.splits[0] is map &&
+        p.splits[0].keys().hasAll(['memberId', 'memberName', 'amount', 'percentage']) &&
+        p.splits[0].keys().hasOnly(['memberId', 'memberName', 'amount', 'percentage']) &&
+        isValidId(p.splits[0].memberId) &&
+        p.splits[0].memberName is string && p.splits[0].memberName.size() <= 80 &&
+        p.splits[0].amount is number && p.splits[0].amount >= 0 &&
+        p.splits[0].percentage is number && p.splits[0].percentage >= 0 && p.splits[0].percentage <= 100 &&
+        p.note is string && p.note.size() <= 300 &&
+        p.expenseDate is string && p.expenseDate.size() >= 8 && p.expenseDate.size() <= 30;
+    }
+
+    function isValidPendingDeletePayload(p) {
+      return p is map &&
+        p.keys().hasAll(['title', 'amount']) &&
+        p.keys().hasOnly(['title', 'amount']) &&
+        p.title is string && p.title.size() >= 1 && p.title.size() <= 120 &&
+        p.amount is number && p.amount > 0 && p.amount <= 10000000000;
+    }
+
+    function isValidPendingSettlementPayload(p) {
+      return p is map &&
+        p.keys().hasAll([
+          'fromMemberId',
+          'fromMemberName',
+          'toMemberId',
+          'toMemberName',
+          'amount',
+          'method',
+          'note'
+        ]) &&
+        p.keys().hasOnly([
+          'fromMemberId',
+          'fromMemberName',
+          'toMemberId',
+          'toMemberName',
+          'amount',
+          'method',
+          'note'
+        ]) &&
+        isValidId(p.fromMemberId) &&
+        p.fromMemberName is string && p.fromMemberName.size() >= 1 && p.fromMemberName.size() <= 80 &&
+        isValidId(p.toMemberId) &&
+        p.toMemberName is string && p.toMemberName.size() >= 1 && p.toMemberName.size() <= 80 &&
+        p.fromMemberId != p.toMemberId &&
+        p.amount is number && p.amount > 0 && p.amount <= 10000000000 &&
+        p.method in ['vietqr', 'bank_transfer', 'cash'] &&
+        p.note is string && p.note.size() <= 200;
+    }
+
+    function isValidPendingChange(data, groupId, changeId) {
+      return data.keys().hasAll([
+          'id',
+          'groupId',
+          'changeType',
+          'status',
+          'shareToken',
+          'proposerUid',
+          'proposerName',
+          'targetExpenseId',
+          'summary',
+          'payload',
+          'reviewedByUid',
+          'reviewedByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'id',
+          'groupId',
+          'changeType',
+          'status',
+          'shareToken',
+          'proposerUid',
+          'proposerName',
+          'targetExpenseId',
+          'summary',
+          'payload',
+          'reviewedByUid',
+          'reviewedByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.id) &&
+        data.id == changeId &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.changeType in ['expense_create', 'expense_update', 'expense_delete', 'settlement_create'] &&
+        data.status in ['pending', 'approved', 'rejected'] &&
+        data.shareToken is string && data.shareToken.size() <= 64 &&
+        (data.shareToken == '' || isValidId(data.shareToken)) &&
+        data.proposerUid is string && data.proposerUid.size() <= 128 &&
+        (data.proposerUid == '' || isValidId(data.proposerUid)) &&
+        data.proposerName is string && data.proposerName.size() >= 1 && data.proposerName.size() <= 80 &&
+        data.targetExpenseId is string && data.targetExpenseId.size() <= 128 &&
+        (data.targetExpenseId == '' || isValidId(data.targetExpenseId)) &&
+        data.summary is string && data.summary.size() >= 1 && data.summary.size() <= 300 &&
+        (
+          ((data.changeType == 'expense_create' || data.changeType == 'expense_update') && isValidPendingExpensePayload(data.payload)) ||
+          (data.changeType == 'expense_delete' && data.targetExpenseId != '' && isValidPendingDeletePayload(data.payload)) ||
+          (data.changeType == 'settlement_create' && isValidPendingSettlementPayload(data.payload))
+        ) &&
+        data.reviewedByUid is string && data.reviewedByUid.size() <= 128 &&
+        (data.reviewedByUid == '' || isValidId(data.reviewedByUid)) &&
+        data.reviewedByName is string && data.reviewedByName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
     }
 
     function isValidShareLink(data, tokenId) {
@@ -1000,7 +1153,8 @@ service cloud.firestore {
         (isVerified() && (isGroupMember(groupId) || (resource != null && existing().ownerId == request.auth.uid))) ||
         (resource != null && (
           ('guestViewEnabled' in existing() && existing().guestViewEnabled == true) ||
-          ('guestTrackEnabled' in existing() && existing().guestTrackEnabled == true)
+          ('guestTrackEnabled' in existing() && existing().guestTrackEnabled == true) ||
+          ('guestEditEnabled' in existing() && existing().guestEditEnabled == true)
         ))
       );
 
@@ -1014,6 +1168,7 @@ service cloud.firestore {
         incoming().memberCount == 1 &&
         (!('guestViewEnabled' in incoming()) || incoming().guestViewEnabled == false) &&
         (!('guestTrackEnabled' in incoming()) || incoming().guestTrackEnabled == false) &&
+        (!('guestEditEnabled' in incoming()) || incoming().guestEditEnabled == false) &&
         incoming().createdAt == request.time &&
         incoming().updatedAt == request.time &&
         existsAfter(/databases/$(database)/documents/groups/$(groupId)/members/$(request.auth.uid));
@@ -1025,7 +1180,7 @@ service cloud.firestore {
         incoming().currency == existing().currency &&
         incoming().createdAt == existing().createdAt &&
         incoming().updatedAt == request.time && (
-          // Action 1: Creator updates group metadata
+          // Action 1: Creator updates group metadata and approval/guest settings
           (
             isGroupOwner(groupId) &&
             incoming().diff(existing()).affectedKeys().hasOnly([
@@ -1033,6 +1188,8 @@ service cloud.firestore {
               'description',
               'category',
               'ownerName',
+              'requireEditApproval',
+              'guestEditEnabled',
               'updatedAt'
             ])
           ) ||
@@ -1062,12 +1219,13 @@ service cloud.firestore {
               'updatedAt'
             ])
           ) ||
-          // Action 5: Share link manager toggles guest view/track access flags
+          // Action 5: Share link manager toggles guest view/track/edit access flags
           (
             hasGroupPerm(groupId, 'canCreateShareLink') &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'guestViewEnabled',
               'guestTrackEnabled',
+              'guestEditEnabled',
               'updatedAt'
             ])
           )
@@ -1383,6 +1541,87 @@ service cloud.firestore {
 
         allow update: if false;
         allow delete: if false;
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/pendingChanges/{changeId}
+      // -----------------------------------------------------------------------
+      match /pendingChanges/{changeId} {
+        allow get: if isValidId(groupId) && isValidId(changeId) && (
+          isGroupMember(groupId) ||
+          isGroupOwner(groupId) ||
+          hasGuestEditAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          isGroupOwner(groupId) ||
+          hasGuestEditAccess(groupId)
+        );
+
+        allow create: if isValidId(groupId) &&
+          isValidId(changeId) &&
+          isValidPendingChange(incoming(), groupId, changeId) &&
+          incoming().status == 'pending' &&
+          incoming().reviewedByUid == '' &&
+          incoming().reviewedByName == '' &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time && (
+            // Action 1: No-login guest (or user) with active 'edit' Share Link proposes a change for owner approval
+            (
+              hasGuestEditAccess(groupId) &&
+              incoming().shareToken.size() >= 12 &&
+              incoming().shareToken.size() <= 64 &&
+              exists(/databases/$(database)/documents/shareLinks/$(incoming().shareToken)) &&
+              get(/databases/$(database)/documents/shareLinks/$(incoming().shareToken)).data.active == true &&
+              get(/databases/$(database)/documents/shareLinks/$(incoming().shareToken)).data.groupId == groupId &&
+              get(/databases/$(database)/documents/shareLinks/$(incoming().shareToken)).data.accessMode == 'edit' &&
+              (incoming().proposerUid == '' || (isVerified() && incoming().proposerUid == request.auth.uid))
+            ) ||
+            // Action 2: Authenticated non-owner member with edit/add/settle permission proposes a change when approval is required
+            (
+              isVerified() &&
+              incoming().proposerUid == request.auth.uid &&
+              incoming().shareToken == '' &&
+              (
+                hasGroupPerm(groupId, 'canAddExpense') ||
+                hasGroupPerm(groupId, 'canEditExpense') ||
+                hasGroupPerm(groupId, 'canDeleteExpense') ||
+                hasGroupPerm(groupId, 'canSettleDebt')
+              )
+            )
+          );
+
+        allow update: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(changeId) &&
+          isGroupOwner(groupId) &&
+          isValidPendingChange(incoming(), groupId, changeId) &&
+          existing().status == 'pending' &&
+          incoming().status in ['approved', 'rejected'] &&
+          incoming().id == existing().id &&
+          incoming().groupId == existing().groupId &&
+          incoming().changeType == existing().changeType &&
+          incoming().shareToken == existing().shareToken &&
+          incoming().proposerUid == existing().proposerUid &&
+          incoming().proposerName == existing().proposerName &&
+          incoming().targetExpenseId == existing().targetExpenseId &&
+          incoming().summary == existing().summary &&
+          incoming().payload == existing().payload &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().reviewedByUid == request.auth.uid &&
+          incoming().reviewedByName.size() >= 1 &&
+          incoming().updatedAt == request.time &&
+          incoming().diff(existing()).affectedKeys().hasOnly([
+            'status',
+            'reviewedByUid',
+            'reviewedByName',
+            'updatedAt'
+          ]);
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(changeId) &&
+          isGroupOwner(groupId);
       }
     }
 
