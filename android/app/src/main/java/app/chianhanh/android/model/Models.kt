@@ -1,0 +1,288 @@
+package app.chianhanh.android.model
+
+data class MemberPermissions(
+    val canAddExpense: Boolean = false,
+    val canEditExpense: Boolean = false,
+    val canDeleteExpense: Boolean = false,
+    val canSettleDebt: Boolean = false,
+    val canManageMembers: Boolean = false,
+    val canCreateShareLink: Boolean = false,
+    val canViewActivityLog: Boolean = false
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "canAddExpense" to canAddExpense,
+        "canEditExpense" to canEditExpense,
+        "canDeleteExpense" to canDeleteExpense,
+        "canSettleDebt" to canSettleDebt,
+        "canManageMembers" to canManageMembers,
+        "canCreateShareLink" to canCreateShareLink,
+        "canViewActivityLog" to canViewActivityLog
+    )
+
+    companion object {
+        fun owner() = MemberPermissions(
+            canAddExpense = true,
+            canEditExpense = true,
+            canDeleteExpense = true,
+            canSettleDebt = true,
+            canManageMembers = true,
+            canCreateShareLink = true,
+            canViewActivityLog = true
+        )
+
+        fun editor() = MemberPermissions(
+            canAddExpense = true,
+            canEditExpense = true,
+            canDeleteExpense = true,
+            canSettleDebt = true,
+            canManageMembers = false,
+            canCreateShareLink = false,
+            canViewActivityLog = true
+        )
+
+        fun tracker() = MemberPermissions(
+            canAddExpense = false,
+            canEditExpense = false,
+            canDeleteExpense = false,
+            canSettleDebt = false,
+            canManageMembers = false,
+            canCreateShareLink = false,
+            canViewActivityLog = true
+        )
+
+        fun viewer() = MemberPermissions()
+
+        fun fromMap(map: Map<*, *>?): MemberPermissions {
+            if (map == null) return viewer()
+            return MemberPermissions(
+                canAddExpense = map["canAddExpense"] as? Boolean ?: false,
+                canEditExpense = map["canEditExpense"] as? Boolean ?: false,
+                canDeleteExpense = map["canDeleteExpense"] as? Boolean ?: false,
+                canSettleDebt = map["canSettleDebt"] as? Boolean ?: false,
+                canManageMembers = map["canManageMembers"] as? Boolean ?: false,
+                canCreateShareLink = map["canCreateShareLink"] as? Boolean ?: false,
+                canViewActivityLog = map["canViewActivityLog"] as? Boolean ?: false
+            )
+        }
+    }
+}
+
+data class UserProfile(
+    val uid: String = "",
+    val displayName: String = "",
+    val email: String = "",
+    val bankCode: String = "",
+    val bankAccount: String = "",
+    val bankAccountName: String = ""
+)
+
+data class UserMembership(
+    val groupId: String = "",
+    val groupName: String = "",
+    val category: String = "an_uong",
+    val role: String = "owner",
+    val updatedAtMillis: Long = 0L
+)
+
+data class Group(
+    val id: String = "",
+    val name: String = "",
+    val description: String = "",
+    val category: String = "an_uong",
+    val currency: String = "VND",
+    val ownerId: String = "",
+    val ownerName: String = "",
+    val totalExpense: Long = 0L,
+    val memberCount: Int = 1,
+    val guestViewEnabled: Boolean = false,
+    val guestTrackEnabled: Boolean = false,
+    val updatedAtMillis: Long = 0L
+)
+
+data class GroupMember(
+    val id: String = "",
+    val groupId: String = "",
+    val name: String = "",
+    val linkedUid: String = "",
+    val role: String = "viewer",
+    val permissions: MemberPermissions = MemberPermissions(),
+    val bankCode: String = "",
+    val bankAccount: String = "",
+    val bankAccountName: String = "",
+    val joinToken: String = ""
+)
+
+data class ExpenseSplit(
+    val memberId: String = "",
+    val memberName: String = "",
+    val amount: Long = 0L,
+    val percentage: Double = 0.0
+) {
+    fun toFirestoreMap(): Map<String, Any> = mapOf(
+        "memberId" to memberId,
+        "memberName" to memberName,
+        "amount" to amount,
+        "percentage" to percentage
+    )
+}
+
+data class Expense(
+    val id: String = "",
+    val groupId: String = "",
+    val title: String = "",
+    val amount: Long = 0L,
+    val category: String = "an_uong",
+    val paidByMemberId: String = "",
+    val paidByName: String = "",
+    val splitType: String = "equal",
+    val splits: List<ExpenseSplit> = emptyList(),
+    val note: String = "",
+    val expenseDate: String = "",
+    val createdByUid: String = "",
+    val createdByName: String = "",
+    val lastEditedByUid: String = "",
+    val lastEditedByName: String = "",
+    val editCount: Int = 0,
+    val createdAtMillis: Long = 0L
+)
+
+data class Settlement(
+    val id: String = "",
+    val groupId: String = "",
+    val fromMemberId: String = "",
+    val fromMemberName: String = "",
+    val toMemberId: String = "",
+    val toMemberName: String = "",
+    val amount: Long = 0L,
+    val method: String = "vietqr",
+    val note: String = "",
+    val paidDate: String = "",
+    val recordedByUid: String = "",
+    val recordedByName: String = "",
+    val createdAtMillis: Long = 0L
+)
+
+data class ActivityLog(
+    val id: String = "",
+    val groupId: String = "",
+    val action: String = "",
+    val actorUid: String = "",
+    val actorName: String = "",
+    val targetId: String = "",
+    val targetLabel: String = "",
+    val summary: String = "",
+    val createdAtMillis: Long = 0L
+)
+
+data class MemberBalance(
+    val memberId: String,
+    val memberName: String,
+    val totalPaid: Long,
+    val totalOwed: Long,
+    val settledOut: Long,
+    val settledIn: Long,
+    val netBalance: Long
+)
+
+data class DebtTransfer(
+    val fromMemberId: String,
+    val fromMemberName: String,
+    val toMemberId: String,
+    val toMemberName: String,
+    val amount: Long
+)
+
+data class PersonalDebtLedger(
+    val id: String = "",
+    val ownerUid: String = "",
+    val personName: String = "",
+    val direction: String = "they_owe_me",
+    val note: String = "",
+    val currentBalance: Long = 0L,
+    val status: String = "open",
+    val entryCount: Int = 0,
+    val lastEntrySummary: String = "",
+    val shareToken: String = "",
+    val allowDebtorAdd: Boolean = false,
+    val pendingRequestCount: Int = 0,
+    val updatedAtMillis: Long = 0L
+)
+
+data class PersonalDebtEntry(
+    val id: String = "",
+    val ledgerId: String = "",
+    val ownerUid: String = "",
+    val type: String = "add",
+    val amount: Long = 0L,
+    val entryDate: String = "",
+    val note: String = "",
+    val balanceAfter: Long = 0L,
+    val addedBy: String = "owner",
+    val createdAtMillis: Long = 0L
+)
+
+data class PersonalDebtPaymentRequest(
+    val id: String = "",
+    val tokenId: String = "",
+    val ownerUid: String = "",
+    val ledgerId: String = "",
+    val amount: Long = 0L,
+    val entryDate: String = "",
+    val note: String = "",
+    val status: String = "pending",
+    val createdAtMillis: Long = 0L
+)
+
+data class VietQrModalData(
+    val title: String,
+    val subtitle: String,
+    val bankCode: String,
+    val bankAccount: String,
+    val bankAccountName: String,
+    val amount: Long,
+    val description: String
+)
+
+data class ConfirmDialogData(
+    val title: String,
+    val message: String,
+    val confirmLabel: String = "Xóa",
+    val isDestructive: Boolean = true,
+    val onConfirm: () -> Unit
+)
+
+data class AppUpdateInfo(
+    val latestVersion: String,
+    val apkUrl: String
+)
+
+object CategoryLabels {
+    val groupCategories = listOf(
+        "an_uong" to "Ăn uống",
+        "du_lich" to "Du lịch",
+        "vui_choi" to "Vui chơi",
+        "khac" to "Khác"
+    )
+
+    val expenseCategories = listOf(
+        "an_uong" to "Ăn uống",
+        "di_chuyen" to "Di chuyển",
+        "luu_tru" to "Lưu trú",
+        "vui_choi" to "Vui chơi",
+        "mua_sam" to "Mua sắm",
+        "khac" to "Khác"
+    )
+
+    fun groupLabel(code: String): String =
+        groupCategories.firstOrNull { it.first == code }?.second ?: "Khác"
+
+    fun expenseLabel(code: String): String =
+        expenseCategories.firstOrNull { it.first == code }?.second ?: "Khác"
+
+    fun roleLabel(role: String): String = when (role) {
+        "owner" -> "Trưởng nhóm"
+        "editor" -> "Chỉnh sửa"
+        "tracker" -> "Theo dõi"
+        else -> "Chỉ xem"
+    }
+}

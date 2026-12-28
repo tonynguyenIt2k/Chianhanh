@@ -101,7 +101,12 @@ export function useGroupWorkspace(
   const [notifications, setNotifications] = useState<LiveNotification[]>([]);
   const [browserAlertsEnabled, setBrowserAlertsEnabled] = useState<boolean>(() => {
     try {
-      return localStorage.getItem('chianhanh_browser_alerts') === 'true';
+      const saved = localStorage.getItem('chianhanh_browser_alerts');
+      if (typeof window !== 'undefined' && window.ChiaNhanhAndroid?.hasNotificationPermission) {
+        if (saved === 'false') return false;
+        return Boolean(window.ChiaNhanhAndroid.hasNotificationPermission());
+      }
+      return saved === 'true';
     } catch {
       return false;
     }
@@ -111,6 +116,8 @@ export function useGroupWorkspace(
   const activitiesBootstrappedRef = useRef(false);
   const seenExpenseVersionsRef = useRef<Map<string, number>>(new Map());
   const expensesBootstrappedRef = useRef(false);
+  const groupNameRef = useRef<string>('');
+  groupNameRef.current = group?.name || '';
 
   // Reset refs when switching groups or modes
   useEffect(() => {
@@ -396,17 +403,28 @@ export function useGroupWorkspace(
                 tone: 'info',
               });
 
-              if (
-                browserAlertsEnabled &&
-                typeof Notification !== 'undefined' &&
-                Notification.permission === 'granted'
-              ) {
-                try {
-                  new Notification('ChiaNhanh · Thay đổi dữ liệu', {
-                    body: item.summary,
-                  });
-                } catch {
-                  // ignore notification errors in restricted iframes
+              if (browserAlertsEnabled) {
+                if (typeof window !== 'undefined' && window.ChiaNhanhAndroid?.showNativeNotification) {
+                  try {
+                    window.ChiaNhanhAndroid.showNativeNotification(
+                      `ChiaNhanh · ${groupNameRef.current || 'Cập nhật nhóm'}`,
+                      item.summary,
+                      'mode=group'
+                    );
+                  } catch {
+                    // ignore native notification errors
+                  }
+                } else if (
+                  typeof Notification !== 'undefined' &&
+                  Notification.permission === 'granted'
+                ) {
+                  try {
+                    new Notification('ChiaNhanh · Thay đổi dữ liệu', {
+                      body: item.summary,
+                    });
+                  } catch {
+                    // ignore notification errors in restricted iframes
+                  }
                 }
               }
             }
@@ -465,11 +483,63 @@ export function useGroupWorkspace(
       } catch {
         // ignore
       }
+      pushToast({
+        title: 'Đã tắt thông báo',
+        description: 'Bạn vẫn có thể xem cập nhật trong biểu tượng chuông.',
+        tone: 'info',
+      });
       return;
     }
+
+    // Real native Android app notifications via NotificationManager
+    if (typeof window !== 'undefined' && window.ChiaNhanhAndroid?.requestNotificationPermission) {
+      const finishNativeGrant = (granted: boolean) => {
+        if (granted) {
+          setBrowserAlertsEnabled(true);
+          try {
+            localStorage.setItem('chianhanh_browser_alerts', 'true');
+          } catch {
+            // ignore
+          }
+          try {
+            window.ChiaNhanhAndroid?.showNativeNotification?.(
+              'ChiaNhanh · Đã bật thông báo',
+              'Mọi khoản chi mới và thay đổi trong nhóm sẽ báo trực tiếp trên điện thoại.',
+              'mode=group'
+            );
+          } catch {
+            // ignore
+          }
+          pushToast({
+            title: 'Đã bật thông báo ứng dụng',
+            description: 'Thông báo sẽ hiện trực tiếp trên thanh trạng thái điện thoại.',
+            tone: 'success',
+          });
+        } else {
+          pushToast({
+            title: 'Chưa cấp quyền thông báo',
+            description: 'Hãy bật quyền thông báo cho ChiaNhanh trong Cài đặt ứng dụng Android.',
+            tone: 'warning',
+          });
+        }
+      };
+
+      if (window.ChiaNhanhAndroid.hasNotificationPermission?.()) {
+        finishNativeGrant(true);
+        return;
+      }
+
+      window.__onChiaNhanhNotifPermission = (granted: boolean) => {
+        delete window.__onChiaNhanhNotifPermission;
+        finishNativeGrant(granted);
+      };
+      window.ChiaNhanhAndroid.requestNotificationPermission();
+      return;
+    }
+
     if (typeof Notification === 'undefined') {
       pushToast({
-        title: 'Trình duyệt không hỗ trợ thông báo đẩy',
+        title: 'Thiết bị chưa hỗ trợ thông báo hệ thống',
         description: 'Bạn vẫn nhận thông báo tức thì ngay trên màn hình ứng dụng.',
         tone: 'warning',
       });
@@ -484,7 +554,7 @@ export function useGroupWorkspace(
         // ignore
       }
       pushToast({
-        title: 'Đã bật thông báo trình duyệt',
+        title: 'Đã bật thông báo',
         description: 'Mọi thay đổi trong nhóm sẽ báo ngay lập tức.',
         tone: 'success',
       });

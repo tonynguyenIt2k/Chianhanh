@@ -1,4 +1,4 @@
-name: Build & Release ChiaNhanh Android APK
+name: Build & Release ChiaNhanh Native Android APK
 
 on:
   push:
@@ -21,7 +21,7 @@ concurrency:
 
 jobs:
   build-apk:
-    name: Build Self-Contained APK & Publish Release
+    name: Build 100% Native Kotlin + Compose APK & Publish Release
     runs-on: ubuntu-latest
 
     steps:
@@ -40,22 +40,7 @@ jobs:
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Using public APP_URL: $URL"
 
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Build web bundle & embed directly inside Android APK
-        env:
-          VITE_BASE_PATH: ./
-          VITE_GITHUB_REPO: ${{ github.repository }}
-          VITE_APP_VERSION: 1.0.${{ github.run_number }}
-        run: |
-          bun install --frozen-lockfile || bun install
-          bun run build
-          rm -rf android/app/src/main/assets/www
-          mkdir -p android/app/src/main/assets/www
-          cp -r dist/* android/app/src/main/assets/www/
-
-      - name: Sync Android launcher & splash icons from PWA assets
+      - name: Sync Android launcher icons from public assets
         run: |
           mkdir -p android/app/src/main/res/mipmap-xxxhdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/drawable-nodpi
           cp public/pwa-512x512.png android/app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
@@ -107,10 +92,11 @@ jobs:
             | awk '{print $2}' || true)
           echo "sha256=${SHA256:-N/A}" >> "$GITHUB_OUTPUT"
 
-      - name: Build signed self-contained Release APK
+      - name: Build signed 100% Native Release APK
         working-directory: android
         env:
           APP_URL: ${{ steps.app_url.outputs.url }}
+          GITHUB_REPO: ${{ github.repository }}
           APP_VERSION_CODE: ${{ github.run_number }}
           APP_VERSION_NAME: 1.0.${{ github.run_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -136,25 +122,28 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v1.0.${{ github.run_number }}
-          name: ChiaNhanh Android v1.0.${{ github.run_number }}
+          name: ChiaNhanh Android Native v1.0.${{ github.run_number }}
           make_latest: true
           files: |
             release-assets/ChiaNhanh-v1.0.${{ github.run_number }}.apk
             release-assets/ChiaNhanh-latest.apk
           body: |
-            ## ChiaNhanh Android v1.0.${{ github.run_number }}
+            ## ChiaNhanh Android Native v1.0.${{ github.run_number }}
 
-            Bản dựng APK **toàn màn hình độc lập** (tích hợp sẵn toàn bộ giao diện ngay trong APK, đồng bộ link chia sẻ và đăng nhập Google qua `https://chianhanh.vercel.app`).
+            Ứng dụng **Android 100% Native** viết bằng **Kotlin + Jetpack Compose (Material 3)** — không sử dụng WebView.
 
-            ### Tính năng có trong bản APK
-            - Giao diện ứng dụng Android toàn màn hình, tự động đổi Sáng/Tối theo hệ thống.
-            - **Widget Màn hình chính Android**: Chạm giữ màn hình chính → chọn **Widget** → tìm **ChiaNhanh** để thêm lối tắt nhanh (`+ Chi mới`, `Sổ nợ`, `Chia nhóm`).
-            - Tự động kiểm tra và báo tải bản APK mới khi đẩy code lên GitHub.
+            ### Điểm nổi bật
+            - **100% Native UI & Hiệu năng mượt mà**: Giao diện pastel đặc trưng của ChiaNhanh, tự động chuyển Sáng/Tối theo hệ thống.
+            - **Firebase Android SDK trực tiếp**: Đồng bộ thời gian thực & hỗ trợ ngoại tuyến cùng dữ liệu trên `https://chianhanh.vercel.app`.
+            - **Thông báo Native Android thật**: Đẩy thông báo trực tiếp lên thanh trạng thái Android khi có chi tiêu mới hoặc yêu cầu duyệt sổ nợ.
+            - **Mã VietQR ngoại tuyến**: Tạo mã QR chuẩn ngân hàng trực tiếp bằng bộ máy ZXing ngay trên máy.
+            - **Widget Màn hình chính & Phím tắt**: Thêm nhanh khoản chi và mở sổ nợ cá nhân từ màn hình chính.
+            - **Tự kiểm tra cập nhật APK**: Tự động báo khi có bản mới trên GitHub Releases.
 
-            ### Thông tin cài đặt
-            - Tải file **`ChiaNhanh-v1.0.${{ github.run_number }}.apk`** bên dưới và mở trên điện thoại Android để cài đặt / cập nhật.
+            ### Cài đặt
+            - Tải **`ChiaNhanh-v1.0.${{ github.run_number }}.apk`** bên dưới và mở trên điện thoại Android để cài đặt / cập nhật.
             - **Commit**: `${{ github.sha }}`
-            - **Web URL**: `${{ steps.app_url.outputs.url }}/`
+            - **Web URL đồng bộ**: `${{ steps.app_url.outputs.url }}/`
             - **SHA-256 Fingerprint**:
               ```
               ${{ steps.keystore.outputs.sha256 }}

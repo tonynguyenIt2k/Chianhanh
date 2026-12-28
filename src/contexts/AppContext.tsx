@@ -18,12 +18,16 @@ interface ChiaNhanhAndroidBridge {
   consumePendingAuth?: () => string;
   setSystemBars?: (isDark: boolean) => void;
   shareText?: (title: string, text: string) => void;
+  hasNotificationPermission?: () => boolean;
+  requestNotificationPermission?: () => void;
+  showNativeNotification?: (title: string, body: string, queryParams: string) => void;
 }
 
 declare global {
   interface Window {
     ChiaNhanhAndroid?: ChiaNhanhAndroidBridge;
     __onChiaNhanhNativeAuth?: (idToken: string, accessToken: string) => void;
+    __onChiaNhanhNotifPermission?: (granted: boolean) => void;
   }
 }
 

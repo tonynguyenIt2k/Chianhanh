@@ -1,0 +1,735 @@
+package app.chianhanh.android.ui
+
+import android.app.Application
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import app.chianhanh.android.data.ChiaNhanhRepository
+import app.chianhanh.android.data.FirebaseManager
+import app.chianhanh.android.model.ActivityLog
+import app.chianhanh.android.model.AppUpdateInfo
+import app.chianhanh.android.model.ConfirmDialogData
+import app.chianhanh.android.model.Expense
+import app.chianhanh.android.model.ExpenseSplit
+import app.chianhanh.android.model.Group
+import app.chianhanh.android.model.GroupMember
+import app.chianhanh.android.model.PersonalDebtEntry
+import app.chianhanh.android.model.PersonalDebtLedger
+import app.chianhanh.android.model.PersonalDebtPaymentRequest
+import app.chianhanh.android.model.Settlement
+import app.chianhanh.android.model.UserMembership
+import app.chianhanh.android.model.UserProfile
+import app.chianhanh.android.model.VietQrModalData
+import app.chianhanh.android.util.NativeNotificationHelper
+import app.chianhanh.android.util.SplittingEngine
+import app.chianhanh.android.util.UpdateChecker
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+
+enum class WorkspaceTab {
+    GROUPS,
+    PERSONAL_DEBTS
+}
+
+data class ChiaNhanhUiState(
+    val authChecked: Boolean = false,
+    val authLoading: Boolean = false,
+    val uid: String? = null,
+    val profile: UserProfile? = null,
+    val darkThemeOverride: Boolean? = null,
+    val activeTab: WorkspaceTab = WorkspaceTab.GROUPS,
+
+    // Groups
+    val memberships: List<UserMembership> = emptyList(),
+    val selectedGroupId: String? = null,
+    val activeGroup: Group? = null,
+    val members: List<GroupMember> = emptyList(),
+    val expenses: List<Expense> = emptyList(),
+    val settlements: List<Settlement> = emptyList(),
+    val activities: List<ActivityLog> = emptyList(),
+
+    // Personal Debts
+    val personalLedgers: List<PersonalDebtLedger> = emptyList(),
+    val selectedLedgerId: String? = null,
+    val ledgerEntries: List<PersonalDebtEntry> = emptyList(),
+    val pendingPaymentRequests: List<PersonalDebtPaymentRequest> = emptyList(),
+
+    // Modals & Deep Links
+    val openCreateGroupModal: Boolean = false,
+    val openAddExpenseModal: Boolean = false,
+    val openAddMemberModal: Boolean = false,
+    val openCreateLedgerModal: Boolean = false,
+    val openBankSettingsModal: Boolean = false,
+    val qrModal: VietQrModalData? = null,
+    val confirmDialog: ConfirmDialogData? = null,
+
+    // Alerts & Updates
+    val nativeNotificationsEnabled: Boolean = true,
+    val snackbarMessage: String? = null,
+    val updateInfo: AppUpdateInfo? = null,
+    val busy: Boolean = false
+) {
+    val selectedLedger: PersonalDebtLedger?
+        get() = personalLedgers.firstOrNull { it.id == selectedLedgerId }
+
+    val currentMember: GroupMember?
+        get() = members.firstOrNull { it.id == uid || (uid != null && it.linkedUid == uid) }
+
+    val totalPendingRequests: Int
+        get() = personalLedgers.sumOf { it.pendingRequestCount }
+}
+
+class ChiaNhanhViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val repo = ChiaNhanhRepository()
+
+    private val _uiState = MutableStateFlow(ChiaNhanhUiState())
+    val uiState: StateFlow<ChiaNhanhUiState> = _uiState.asStateFlow()
+
+    private var userJobs: MutableList<Job> = mutableListOf()
+    private var groupJobs: MutableList<Job> = mutableListOf()
+    private var ledgerJobs: MutableList<Job> = mutableListOf()
+
+    private var seenActivityIds = mutableSetOf<String>()
+    private var initialActivityLoadedForGroup: String? = null
+    private var prevPendingCounts = mutableMapOf<String, Int>()
+    private var pendingWidgetAction: String? = null
+
+    init {
+        FirebaseManager.init(application)
+        NativeNotificationHelper.ensureChannel(application)
+
+        viewModelScope.launch {
+            val update = UpdateChecker.checkLatestRelease()
+            if (update != null) {
+                _uiState.update { it.copy(updateInfo = update) }
+            }
+        }
+
+        viewModelScope.launch {
+            repo.observeAuthUser().collect { user ->
+                cancelUserSubscriptions()
+                if (user == null) {
+                    _uiState.update {
+                        it.copy(
+                            authChecked = true,
+                            authLoading = false,
+                            uid = null,
+                            profile = null,
+                            memberships = emptyList(),
+                            selectedGroupId = null,
+                            activeGroup = null,
+                            members = emptyList(),
+                            expenses = emptyList(),
+                            settlements = emptyList(),
+                            activities = emptyList(),
+                            personalLedgers = emptyList(),
+                            selectedLedgerId = null,
+                            ledgerEntries = emptyList(),
+                            pendingPaymentRequests = emptyList()
+                        )
+                    }
+                } else {
+                    _uiState.update { it.copy(authChecked = true, authLoading = false, uid = user.uid) }
+                    launch {
+                        try {
+                            val profile = repo.ensureUserProfile(user)
+                            _uiState.update { it.copy(profile = profile) }
+                        } catch (e: Exception) {
+                            showMessage("Lỗi tải hồ sơ: ${e.message}")
+                        }
+                    }
+                    subscribeUserData(user.uid)
+                }
+            }
+        }
+    }
+
+    private fun cancelUserSubscriptions() {
+        userJobs.forEach { it.cancel() }
+        userJobs.clear()
+        cancelGroupSubscriptions()
+        cancelLedgerSubscriptions()
+    }
+
+    private fun cancelGroupSubscriptions() {
+        groupJobs.forEach { it.cancel() }
+        groupJobs.clear()
+    }
+
+    private fun cancelLedgerSubscriptions() {
+        ledgerJobs.forEach { it.cancel() }
+        ledgerJobs.clear()
+    }
+
+    private fun subscribeUserData(uid: String) {
+        userJobs += viewModelScope.launch {
+            repo.observeUserProfile(uid).collect { prof ->
+                if (prof != null) _uiState.update { it.copy(profile = prof) }
+            }
+        }
+
+        userJobs += viewModelScope.launch {
+            repo.observeMemberships(uid).collect { list ->
+                _uiState.update { it.copy(memberships = list) }
+                if (pendingWidgetAction == "add-expense" && list.isNotEmpty()) {
+                    pendingWidgetAction = null
+                    openGroup(list.first().groupId)
+                    _uiState.update { it.copy(openAddExpenseModal = true) }
+                }
+            }
+        }
+
+        userJobs += viewModelScope.launch {
+            repo.observePersonalLedgers(uid).collect { ledgers ->
+                val state = _uiState.value
+                if (prevPendingCounts.isNotEmpty() && state.nativeNotificationsEnabled) {
+                    for (ledger in ledgers) {
+                        val oldCount = prevPendingCounts[ledger.id] ?: 0
+                        if (ledger.pendingRequestCount > oldCount) {
+                            NativeNotificationHelper.showNotification(
+                                context = getApplication(),
+                                title = "Có yêu cầu báo đã trả mới",
+                                body = "${ledger.personName} vừa gửi yêu cầu trừ nợ trên sổ cá nhân. Chạm để duyệt.",
+                                deepLink = "chianhanh://open?mode=personal"
+                            )
+                        }
+                    }
+                }
+                prevPendingCounts = ledgers.associate { it.id to it.pendingRequestCount }.toMutableMap()
+                _uiState.update { it.copy(personalLedgers = ledgers) }
+
+                val currentLedgerId = _uiState.value.selectedLedgerId
+                if (currentLedgerId != null && ledgers.none { it.id == currentLedgerId }) {
+                    closeLedger()
+                } else if (currentLedgerId != null) {
+                    val active = ledgers.firstOrNull { it.id == currentLedgerId }
+                    if (active != null && active.shareToken.isNotBlank()) {
+                        subscribeLedgerPaymentRequests(active.shareToken)
+                    }
+                }
+            }
+        }
+    }
+
+    fun handleGoogleAuthCallback(idToken: String?, accessToken: String?) {
+        if (idToken.isNullOrBlank() && accessToken.isNullOrBlank()) {
+            showMessage("Đăng nhập Google chưa hoàn tất.")
+            return
+        }
+        viewModelScope.launch {
+            _uiState.update { it.copy(authLoading = true) }
+            try {
+                repo.signInWithGoogleTokens(idToken, accessToken)
+                showMessage("Đăng nhập thành công!")
+            } catch (e: Exception) {
+                _uiState.update { it.copy(authLoading = false) }
+                showMessage("Không thể đăng nhập: ${e.message}")
+            }
+        }
+    }
+
+    fun handleDeepLink(mode: String?, action: String?) {
+        when (mode) {
+            "personal" -> {
+                _uiState.update {
+                    it.copy(
+                        activeTab = WorkspaceTab.PERSONAL_DEBTS,
+                        selectedGroupId = null,
+                        openCreateLedgerModal = action == "add-debt"
+                    )
+                }
+            }
+            "group" -> {
+                _uiState.update { it.copy(activeTab = WorkspaceTab.GROUPS) }
+                if (action == "add-expense") {
+                    val currentGroup = _uiState.value.selectedGroupId
+                    val firstGroup = _uiState.value.memberships.firstOrNull()?.groupId
+                    when {
+                        currentGroup != null -> _uiState.update { it.copy(openAddExpenseModal = true) }
+                        firstGroup != null -> {
+                            openGroup(firstGroup)
+                            _uiState.update { it.copy(openAddExpenseModal = true) }
+                        }
+                        else -> pendingWidgetAction = "add-expense"
+                    }
+                }
+            }
+        }
+    }
+
+    fun signOut() {
+        repo.signOut()
+    }
+
+    fun toggleTheme(currentlyDark: Boolean) {
+        _uiState.update { it.copy(darkThemeOverride = !currentlyDark) }
+    }
+
+    fun setTab(tab: WorkspaceTab) {
+        _uiState.update { it.copy(activeTab = tab) }
+    }
+
+    fun toggleNativeNotifications(enabled: Boolean) {
+        _uiState.update { it.copy(nativeNotificationsEnabled = enabled) }
+        if (enabled) {
+            NativeNotificationHelper.showNotification(
+                context = getApplication(),
+                title = "Đã bật thông báo ChiaNhanh",
+                body = "Bạn sẽ nhận thông báo tức thì khi nhóm có chi tiêu mới hoặc sổ nợ cần duyệt."
+            )
+            showMessage("Đã bật thông báo native Android")
+        } else {
+            showMessage("Đã tắt thông báo tức thì")
+        }
+    }
+
+    fun clearSnackbar() {
+        _uiState.update { it.copy(snackbarMessage = null) }
+    }
+
+    fun showMessage(msg: String) {
+        _uiState.update { it.copy(snackbarMessage = msg) }
+    }
+
+    fun dismissUpdateBanner() {
+        _uiState.update { it.copy(updateInfo = null) }
+    }
+
+    // -------------------------------------------------------------------------
+    // Group Navigation & Actions
+    // -------------------------------------------------------------------------
+
+    fun openGroup(groupId: String) {
+        cancelGroupSubscriptions()
+        seenActivityIds.clear()
+        initialActivityLoadedForGroup = null
+
+        _uiState.update {
+            it.copy(
+                selectedGroupId = groupId,
+                activeGroup = null,
+                members = emptyList(),
+                expenses = emptyList(),
+                settlements = emptyList(),
+                activities = emptyList()
+            )
+        }
+
+        groupJobs += viewModelScope.launch {
+            repo.observeGroup(groupId).collect { g ->
+                _uiState.update { it.copy(activeGroup = g) }
+            }
+        }
+        groupJobs += viewModelScope.launch {
+            repo.observeGroupMembers(groupId).collect { m ->
+                _uiState.update { it.copy(members = m) }
+            }
+        }
+        groupJobs += viewModelScope.launch {
+            repo.observeGroupExpenses(groupId).collect { e ->
+                _uiState.update { it.copy(expenses = e) }
+            }
+        }
+        groupJobs += viewModelScope.launch {
+            repo.observeGroupSettlements(groupId).collect { s ->
+                _uiState.update { it.copy(settlements = s) }
+            }
+        }
+        groupJobs += viewModelScope.launch {
+            repo.observeGroupActivities(groupId).collect { acts ->
+                val state = _uiState.value
+                if (initialActivityLoadedForGroup != groupId) {
+                    seenActivityIds.addAll(acts.map { it.id })
+                    initialActivityLoadedForGroup = groupId
+                } else if (state.nativeNotificationsEnabled) {
+                    val fresh = acts.filter { it.id !in seenActivityIds }
+                    for (act in fresh) {
+                        seenActivityIds.add(act.id)
+                        if (act.actorUid != state.uid) {
+                            NativeNotificationHelper.showNotification(
+                                context = getApplication(),
+                                title = state.activeGroup?.name ?: "ChiaNhanh",
+                                body = act.summary,
+                                deepLink = "chianhanh://open?mode=group"
+                            )
+                        }
+                    }
+                }
+                _uiState.update { it.copy(activities = acts) }
+            }
+        }
+    }
+
+    fun closeGroup() {
+        cancelGroupSubscriptions()
+        _uiState.update {
+            it.copy(
+                selectedGroupId = null,
+                activeGroup = null,
+                members = emptyList(),
+                expenses = emptyList(),
+                settlements = emptyList(),
+                activities = emptyList()
+            )
+        }
+    }
+
+    fun setCreateGroupModal(open: Boolean) = _uiState.update { it.copy(openCreateGroupModal = open) }
+    fun setAddExpenseModal(open: Boolean) = _uiState.update { it.copy(openAddExpenseModal = open) }
+    fun setAddMemberModal(open: Boolean) = _uiState.update { it.copy(openAddMemberModal = open) }
+    fun setCreateLedgerModal(open: Boolean) = _uiState.update { it.copy(openCreateLedgerModal = open) }
+    fun setBankSettingsModal(open: Boolean) = _uiState.update { it.copy(openBankSettingsModal = open) }
+    fun showQrModal(data: VietQrModalData?) = _uiState.update { it.copy(qrModal = data) }
+    fun showConfirmDialog(data: ConfirmDialogData?) = _uiState.update { it.copy(confirmDialog = data) }
+
+    fun createGroup(name: String, description: String, category: String, rawMembers: String) {
+        val profile = _uiState.value.profile ?: return
+        val guestList = rawMembers.split(",", "\n").map { it.trim() }.filter { it.isNotEmpty() }
+        runBusy {
+            val id = repo.createGroup(profile, name, description, category, guestList)
+            _uiState.update { it.copy(openCreateGroupModal = false) }
+            openGroup(id)
+            showMessage("Đã tạo nhóm \"$name\"")
+        }
+    }
+
+    fun requestDeleteGroup(membership: UserMembership) {
+        val uid = _uiState.value.uid ?: return
+        val isOwner = membership.role == "owner"
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = if (isOwner) "Xóa nhóm \"${membership.groupName}\"?" else "Rời khỏi nhóm?",
+                message = if (isOwner) {
+                    "Nhóm này sẽ bị xóa khỏi danh sách của bạn. Hành động này không thể hoàn tác."
+                } else {
+                    "Bạn sẽ rời khỏi nhóm \"${membership.groupName}\"."
+                },
+                confirmLabel = if (isOwner) "Xóa nhóm" else "Rời nhóm",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.deleteGroup(uid, membership.groupId, isOwner)
+                        if (_uiState.value.selectedGroupId == membership.groupId) closeGroup()
+                        showMessage(if (isOwner) "Đã xóa nhóm" else "Đã rời nhóm")
+                    }
+                }
+            )
+        )
+    }
+
+    fun addMember(name: String, bankCode: String, bankAccount: String, bankAccountName: String) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        runBusy {
+            repo.addGuestMember(
+                groupId = group.id,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" },
+                memberName = name,
+                currentMemberCount = state.members.size,
+                bankCode = bankCode,
+                bankAccount = bankAccount,
+                bankAccountName = bankAccountName
+            )
+            _uiState.update { it.copy(openAddMemberModal = false) }
+            showMessage("Đã thêm $name vào nhóm")
+        }
+    }
+
+    fun requestRemoveMember(member: GroupMember) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Xóa ${member.name} khỏi nhóm?",
+                message = "Thành viên này sẽ được loại khỏi các phép tính chia tiền và số dư hiện tại của nhóm.",
+                confirmLabel = "Xóa thành viên",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.removeMember(
+                            groupId = group.id,
+                            actorUid = profile.uid,
+                            actorName = profile.displayName.ifBlank { "Bạn" },
+                            member = member,
+                            currentMemberCount = state.members.size
+                        )
+                        showMessage("Đã xóa ${member.name} khỏi nhóm")
+                    }
+                }
+            )
+        )
+    }
+
+    fun addExpense(
+        title: String,
+        amount: Long,
+        category: String,
+        payer: GroupMember,
+        splitType: String,
+        splits: List<ExpenseSplit>,
+        note: String,
+        expenseDate: String
+    ) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        runBusy {
+            repo.addExpense(
+                groupId = group.id,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" },
+                title = title,
+                amount = amount,
+                category = category,
+                payer = payer,
+                splitType = splitType,
+                splits = splits,
+                note = note,
+                expenseDate = expenseDate,
+                currentGroupTotal = state.expenses.sumOf { it.amount }
+            )
+            _uiState.update { it.copy(openAddExpenseModal = false) }
+            showMessage("Đã thêm khoản chi \"$title\"")
+        }
+    }
+
+    fun requestDeleteExpense(expense: Expense) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Xóa khoản chi này?",
+                message = "\"${expense.title}\" (${SplittingEngine.formatVND(expense.amount)}) sẽ bị xóa vĩnh viễn và tính lại số dư nhóm.",
+                confirmLabel = "Xóa khoản chi",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.deleteExpense(
+                            groupId = group.id,
+                            actorUid = profile.uid,
+                            actorName = profile.displayName.ifBlank { "Bạn" },
+                            expense = expense,
+                            currentGroupTotal = state.expenses.sumOf { it.amount }
+                        )
+                        showMessage("Đã xóa khoản chi")
+                    }
+                }
+            )
+        )
+    }
+
+    fun markTransferSettled(
+        fromMemberId: String,
+        fromMemberName: String,
+        toMemberId: String,
+        toMemberName: String,
+        amount: Long
+    ) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Xác nhận đã thanh toán?",
+                message = "Ghi nhận $fromMemberName đã chuyển ${SplittingEngine.formatVND(amount)} cho $toMemberName.",
+                confirmLabel = "Đã thanh toán",
+                isDestructive = false,
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.recordSettlement(
+                            groupId = group.id,
+                            actorUid = profile.uid,
+                            actorName = profile.displayName.ifBlank { "Bạn" },
+                            fromMemberId = fromMemberId,
+                            fromMemberName = fromMemberName,
+                            toMemberId = toMemberId,
+                            toMemberName = toMemberName,
+                            amount = amount
+                        )
+                        showMessage("Đã ghi nhận tất toán!")
+                    }
+                }
+            )
+        )
+    }
+
+    fun createGroupShareLink(onReady: (String) -> Unit) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        runBusy {
+            val url = repo.createShareLink(group, profile.uid, profile.displayName.ifBlank { "Bạn" }, "view")
+            onReady(url)
+        }
+    }
+
+    fun saveBankSettings(displayName: String, bankCode: String, bankAccount: String, bankAccountName: String) {
+        val uid = _uiState.value.uid ?: return
+        runBusy {
+            repo.updateBankSettings(uid, displayName, bankCode, bankAccount, bankAccountName)
+            _uiState.update { it.copy(openBankSettingsModal = false) }
+            showMessage("Đã lưu thông tin ngân hàng VietQR")
+        }
+    }
+
+    // -------------------------------------------------------------------------
+    // Personal Debts
+    // -------------------------------------------------------------------------
+
+    fun openLedger(ledgerId: String) {
+        val uid = _uiState.value.uid ?: return
+        cancelLedgerSubscriptions()
+        _uiState.update {
+            it.copy(
+                selectedLedgerId = ledgerId,
+                ledgerEntries = emptyList(),
+                pendingPaymentRequests = emptyList()
+            )
+        }
+        ledgerJobs += viewModelScope.launch {
+            repo.observePersonalEntries(uid, ledgerId).collect { entries ->
+                _uiState.update { it.copy(ledgerEntries = entries) }
+            }
+        }
+        val token = _uiState.value.personalLedgers.firstOrNull { it.id == ledgerId }?.shareToken.orEmpty()
+        if (token.isNotBlank()) {
+            subscribeLedgerPaymentRequests(token)
+        }
+    }
+
+    private var activePaymentReqToken: String? = null
+    private var paymentReqJob: Job? = null
+
+    private fun subscribeLedgerPaymentRequests(tokenId: String) {
+        if (activePaymentReqToken == tokenId && paymentReqJob?.isActive == true) return
+        paymentReqJob?.cancel()
+        activePaymentReqToken = tokenId
+        paymentReqJob = viewModelScope.launch {
+            repo.observePendingPaymentRequests(tokenId).collect { reqs ->
+                _uiState.update { it.copy(pendingPaymentRequests = reqs) }
+            }
+        }
+        ledgerJobs += paymentReqJob!!
+    }
+
+    fun closeLedger() {
+        cancelLedgerSubscriptions()
+        activePaymentReqToken = null
+        paymentReqJob = null
+        _uiState.update {
+            it.copy(
+                selectedLedgerId = null,
+                ledgerEntries = emptyList(),
+                pendingPaymentRequests = emptyList()
+            )
+        }
+    }
+
+    fun createPersonalLedger(personName: String, direction: String, initialAmount: Long, note: String) {
+        val uid = _uiState.value.uid ?: return
+        runBusy {
+            val id = repo.createPersonalLedger(uid, personName, direction, initialAmount, note)
+            _uiState.update { it.copy(openCreateLedgerModal = false) }
+            openLedger(id)
+            showMessage("Đã tạo sổ nợ với $personName")
+        }
+    }
+
+    fun addPersonalEntry(type: String, amount: Long, note: String) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        val ledger = state.selectedLedger ?: return
+        runBusy {
+            repo.addPersonalEntry(
+                profile = profile,
+                ledger = ledger,
+                existingEntries = state.ledgerEntries,
+                type = type,
+                amount = amount,
+                note = note
+            )
+            showMessage(if (type == "add") "Đã cộng thêm vào sổ nợ" else "Đã trừ khoản thanh toán")
+        }
+    }
+
+    fun requestDeletePersonalLedger(ledger: PersonalDebtLedger) {
+        val uid = _uiState.value.uid ?: return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Xóa sổ nợ \"${ledger.personName}\"?",
+                message = "Toàn bộ sổ nợ và phiếu chia sẻ công khai liên kết sẽ bị xóa vĩnh viễn.",
+                confirmLabel = "Xóa sổ nợ",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.deletePersonalLedger(uid, ledger)
+                        if (_uiState.value.selectedLedgerId == ledger.id) closeLedger()
+                        showMessage("Đã xóa sổ nợ")
+                    }
+                }
+            )
+        )
+    }
+
+    fun sharePersonalSlip(allowDebtorAdd: Boolean, onReady: (String) -> Unit) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        val ledger = state.selectedLedger ?: return
+        runBusy {
+            val url = repo.createOrGetPersonalSlipUrl(profile, ledger, state.ledgerEntries, allowDebtorAdd)
+            onReady(url)
+        }
+    }
+
+    fun approvePaymentRequest(request: PersonalDebtPaymentRequest) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        val ledger = state.selectedLedger ?: return
+        runBusy {
+            repo.approvePaymentRequest(profile, ledger, state.ledgerEntries, request)
+            showMessage("Đã duyệt khoản báo trả ${SplittingEngine.formatVND(request.amount)}")
+        }
+    }
+
+    fun rejectPaymentRequest(request: PersonalDebtPaymentRequest) {
+        val state = _uiState.value
+        val uid = state.uid ?: return
+        val ledger = state.selectedLedger ?: return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Từ chối yêu cầu trừ nợ?",
+                message = "Khoản báo trả ${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và không trừ vào số dư.",
+                confirmLabel = "Từ chối",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.rejectPaymentRequest(uid, ledger, request)
+                        showMessage("Đã từ chối yêu cầu")
+                    }
+                }
+            )
+        )
+    }
+
+    private fun runBusy(block: suspend () -> Unit) {
+        viewModelScope.launch {
+            _uiState.update { it.copy(busy = true) }
+            try {
+                block()
+            } catch (e: Exception) {
+                showMessage("Có lỗi xảy ra: ${e.message ?: "Vui lòng thử lại"}")
+            } finally {
+                _uiState.update { it.copy(busy = false) }
+            }
+        }
+    }
+}

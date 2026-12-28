@@ -801,17 +801,18 @@ export function GroupWorkspace({
                 <button
                   type="button"
                   onClick={() => {
+                    setAccountMenuOpen(false);
                     setNotifPopoverOpen((v) => !v);
                     if (!notifPopoverOpen && unreadCount > 0) {
                       markAllNotificationsRead();
                     }
                   }}
                   aria-label="Thông báo thay đổi tức thì"
-                  className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+                  className="relative min-h-[44px] min-w-[44px] flex items-center justify-center rounded-xl text-[#6A5978] dark:text-[#C5B7D6] hover:bg-rose-50/80 dark:hover:bg-[#2A2236] transition-colors cursor-pointer"
                 >
                   <Bell className="w-4.5 h-4.5" />
                   {unreadCount > 0 && (
-                    <span className="absolute top-2 right-2 min-w-[16px] h-4 px-1 rounded-full bg-emerald-600 text-white text-[10px] font-mono font-bold flex items-center justify-center">
+                    <span className="absolute top-2 right-2 min-w-[16px] h-4 px-1 rounded-full bg-rose-500 text-white text-[10px] font-mono font-bold flex items-center justify-center">
                       {unreadCount}
                     </span>
                   )}
@@ -820,34 +821,42 @@ export function GroupWorkspace({
                 {notifPopoverOpen && (
                   <>
                     <div
-                      className="fixed inset-0 z-10"
+                      className="fixed inset-0 z-30"
                       onClick={() => setNotifPopoverOpen(false)}
                     />
-                    <div className="absolute right-0 mt-1.5 w-80 max-w-[calc(100vw-1.5rem)] rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 shadow-xl z-20 overflow-hidden">
-                      <div className="px-4 py-3 border-b border-slate-100 dark:border-slate-800 flex items-center justify-between">
-                        <span className="text-xs font-semibold text-slate-900 dark:text-slate-100">
+                    <div className="fixed inset-x-3 top-16 sm:absolute sm:inset-x-auto sm:right-0 sm:top-full sm:mt-2 sm:w-80 rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#342942] shadow-2xl z-40 overflow-hidden">
+                      <div className="px-4 py-3 border-b border-rose-100/90 dark:border-[#2A2236] flex items-center justify-between gap-2">
+                        <span className="text-xs font-display font-bold text-[#2D2235] dark:text-[#FFF8FB]">
                           Thông báo trực tiếp
                         </span>
-                        <button
-                          type="button"
-                          onClick={toggleBrowserAlerts}
-                          className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
-                        >
-                          {browserAlertsEnabled ? 'Tắt báo đẩy' : 'Bật báo đẩy'}
-                        </button>
+                        {(typeof window !== 'undefined' &&
+                          Boolean(window.ChiaNhanhAndroid?.requestNotificationPermission)) ||
+                        typeof Notification !== 'undefined' ? (
+                          <button
+                            type="button"
+                            onClick={toggleBrowserAlerts}
+                            className="text-[11px] font-semibold text-rose-500 dark:text-rose-400 hover:underline cursor-pointer"
+                          >
+                            {browserAlertsEnabled ? 'Tắt thông báo' : 'Bật thông báo'}
+                          </button>
+                        ) : (
+                          <span className="text-[11px] font-semibold text-teal-600 dark:text-teal-400">
+                            Đang bật trong app
+                          </span>
+                        )}
                       </div>
-                      <div className="max-h-72 overflow-y-auto divide-y divide-slate-100 dark:divide-slate-800">
+                      <div className="max-h-72 overflow-y-auto divide-y divide-rose-100/70 dark:divide-[#2A2236]">
                         {notifications.length === 0 ? (
-                          <div className="p-5 text-center text-xs text-slate-500 dark:text-slate-400">
+                          <div className="p-5 text-center text-xs text-[#7D6B8B] dark:text-[#B4A3C8] leading-relaxed">
                             Chưa có thông báo mới trong phiên này. Mọi thay đổi dữ liệu sẽ hiện tức thì tại đây.
                           </div>
                         ) : (
                           notifications.map((n) => (
-                            <div key={n.id} className="px-4 py-3 text-xs space-y-0.5">
-                              <div className="text-slate-800 dark:text-slate-200 leading-snug">
+                            <div key={n.id} className="px-4 py-3 text-xs space-y-1">
+                              <div className="text-[#2D2235] dark:text-[#F2EBF8] leading-snug">
                                 {n.summary}
                               </div>
-                              <div className="text-[11px] font-mono text-slate-400">
+                              <div className="text-[11px] font-mono text-[#9A89A8] dark:text-[#8E7EA3]">
                                 {new Intl.DateTimeFormat('vi-VN', {
                                   hour: '2-digit',
                                   minute: '2-digit',
