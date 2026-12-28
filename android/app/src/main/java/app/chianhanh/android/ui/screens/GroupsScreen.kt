@@ -1,6 +1,7 @@
 package app.chianhanh.android.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -19,17 +20,16 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -40,13 +40,27 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.UserMembership
+import app.chianhanh.android.ui.components.SwipeActionItem
+import app.chianhanh.android.ui.components.SwipeActionTone
+import app.chianhanh.android.ui.components.SwipeRevealCard
+import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.SplittingEngine
+
+private fun groupCategoryGradient(cat: String): List<Color> = when (cat) {
+    "an_uong" -> listOf(Color(0xFFF43F5E), Color(0xFFFB7185))
+    "du_lich" -> listOf(Color(0xFF0D9488), Color(0xFF2DD4BF))
+    "vui_choi" -> listOf(Color(0xFF8B5CF6), Color(0xFFEC4899))
+    else -> listOf(Color(0xFFF59E0B), Color(0xFFFB923C))
+}
 
 @Composable
 fun GroupsScreen(
@@ -64,7 +78,7 @@ fun GroupsScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
@@ -72,45 +86,82 @@ fun GroupsScreen(
                 value = search,
                 onValueChange = { search = it },
                 placeholder = { Text("Tìm nhóm chi tiêu...") },
-                leadingIcon = { Icon(Icons.Rounded.Search, contentDescription = null) },
+                leadingIcon = {
+                    Icon(
+                        Icons.Rounded.Search,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                },
                 singleLine = true,
-                shape = RoundedCornerShape(18.dp),
+                shape = RoundedCornerShape(20.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
+        }
+
+        if (filtered.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Nhóm của bạn (${filtered.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Kéo trái để thao tác",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         if (filtered.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    tonalElevation = 1.dp,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), RoundedCornerShape(26.dp))
                 ) {
                     Column(
                         modifier = Modifier.padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(20.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(64.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(66.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(ChiaColors.RosePrimary, ChiaColors.PinkAccent, ChiaColors.AmberAccent)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Groups,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary,
-                                    modifier = Modifier.size(34.dp)
-                                )
-                            }
+                            Icon(
+                                Icons.Rounded.Groups,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp)
+                            )
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
                             text = if (search.isBlank()) "Chưa có nhóm chia tiền nào" else "Không tìm thấy nhóm phù hợp",
-                            style = MaterialTheme.typography.titleMedium
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
@@ -129,13 +180,19 @@ fun GroupsScreen(
             }
         } else {
             items(filtered, key = { it.groupId }) { item ->
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenGroup(item.groupId) }
+                val isOwner = item.role == "owner"
+                SwipeRevealCard(
+                    rowId = "group_${item.groupId}",
+                    actions = listOf(
+                        SwipeActionItem(
+                            id = "del",
+                            label = if (isOwner) "Xóa" else "Rời",
+                            icon = Icons.Rounded.DeleteOutline,
+                            tone = SwipeActionTone.ROSE,
+                            onClick = { onDeleteGroup(item) }
+                        )
+                    ),
+                    onClick = { onOpenGroup(item.groupId) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -143,24 +200,26 @@ fun GroupsScreen(
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Surface(
-                            shape = RoundedCornerShape(16.dp),
-                            color = MaterialTheme.colorScheme.primaryContainer,
-                            modifier = Modifier.size(48.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(48.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(Brush.linearGradient(groupCategoryGradient(item.category))),
+                            contentAlignment = Alignment.Center
                         ) {
-                            Box(contentAlignment = Alignment.Center) {
-                                Icon(
-                                    Icons.Rounded.Groups,
-                                    contentDescription = null,
-                                    tint = MaterialTheme.colorScheme.primary
-                                )
-                            }
+                            Icon(
+                                Icons.Rounded.Groups,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(24.dp)
+                            )
                         }
                         Spacer(Modifier.width(14.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
                                 text = item.groupName,
                                 style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
                                 maxLines = 1,
                                 overflow = TextOverflow.Ellipsis
                             )
@@ -196,13 +255,11 @@ fun GroupsScreen(
                                 )
                             }
                         }
-                        IconButton(onClick = { onDeleteGroup(item) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Xóa nhóm",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Icon(
+                            Icons.Rounded.ChevronRight,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.6f)
+                        )
                     }
                 }
             }
@@ -222,7 +279,7 @@ fun CreateGroupDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -239,6 +296,7 @@ fun CreateGroupDialog(
                     label = { Text("Tên nhóm *") },
                     placeholder = { Text("VD: Ăn lẩu cuối tuần, Đà Lạt...") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -258,6 +316,7 @@ fun CreateGroupDialog(
                     onValueChange = { membersText = it },
                     label = { Text("Thêm nhanh thành viên (cách nhau dấu phẩy)") },
                     placeholder = { Text("VD: Minh, Lan, Huy") },
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -266,6 +325,7 @@ fun CreateGroupDialog(
                     onValueChange = { description = it },
                     label = { Text("Ghi chú (không bắt buộc)") },
                     maxLines = 2,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -277,7 +337,8 @@ fun CreateGroupDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         onClick = { onCreate(name, description, category, membersText) },
-                        enabled = name.trim().isNotEmpty()
+                        enabled = name.trim().isNotEmpty(),
+                        shape = RoundedCornerShape(14.dp)
                     ) {
                         Text("Tạo nhóm")
                     }

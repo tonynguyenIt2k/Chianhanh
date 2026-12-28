@@ -1,6 +1,7 @@
 package app.chianhanh.android.ui.screens
 
-import androidx.compose.foundation.clickable
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -12,9 +13,11 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
@@ -24,27 +27,23 @@ import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Groups
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.Remove
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -52,6 +51,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
@@ -62,21 +65,27 @@ import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
+import app.chianhanh.android.ui.components.DockTone
+import app.chianhanh.android.ui.components.LiquidDockItem
+import app.chianhanh.android.ui.components.LiquidGlassDock
+import app.chianhanh.android.ui.components.PastelAmbientBackground
+import app.chianhanh.android.ui.components.SwipeActionItem
+import app.chianhanh.android.ui.components.SwipeActionTone
+import app.chianhanh.android.ui.components.SwipeRevealCard
 import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.SplittingEngine
 
 @Composable
 fun PersonalDebtsListScreen(
     ledgers: List<PersonalDebtLedger>,
+    profile: UserProfile?,
     onOpenLedger: (String) -> Unit,
     onDeleteLedger: (PersonalDebtLedger) -> Unit,
+    onOpenQr: (VietQrModalData) -> Unit,
     onOpenCreateLedger: () -> Unit
 ) {
-    val tealColor = if (MaterialTheme.colorScheme.background == ChiaColors.DarkBg) {
-        ChiaColors.TealPositiveDark
-    } else {
-        ChiaColors.TealPositive
-    }
+    val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+    val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
 
     val totalTheyOwe = remember(ledgers) {
         ledgers.filter { it.direction == "they_owe_me" }.sumOf { it.currentBalance }
@@ -87,53 +96,98 @@ fun PersonalDebtsListScreen(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // Pastel 2-column KPI Summary
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.weight(1f)
+                val cardShape = RoundedCornerShape(22.dp)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .shadow(
+                            elevation = if (isDark) 4.dp else 8.dp,
+                            shape = cardShape,
+                            ambientColor = ChiaColors.TealPositive.copy(alpha = 0.14f),
+                            spotColor = ChiaColors.TealPositive.copy(alpha = 0.14f)
+                        )
+                        .clip(cardShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+                        .padding(14.dp)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column {
                         Text(
                             "Họ nợ mình",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = SplittingEngine.formatVND(totalTheyOwe),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = tealColor,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                 }
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.weight(1f)
+                Box(
+                    modifier = Modifier
+                        .weight(1f)
+                        .shadow(
+                            elevation = if (isDark) 4.dp else 8.dp,
+                            shape = cardShape,
+                            ambientColor = ChiaColors.RosePrimary.copy(alpha = 0.14f),
+                            spotColor = ChiaColors.RosePrimary.copy(alpha = 0.14f)
+                        )
+                        .clip(cardShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+                        .padding(14.dp)
                 ) {
-                    Column(modifier = Modifier.padding(14.dp)) {
+                    Column {
                         Text(
                             "Mình nợ họ",
-                            style = MaterialTheme.typography.labelMedium,
+                            style = MaterialTheme.typography.labelLarge,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
-                        Spacer(Modifier.height(4.dp))
+                        Spacer(Modifier.height(6.dp))
                         Text(
                             text = SplittingEngine.formatVND(totalIOwe),
-                            style = MaterialTheme.typography.titleMedium,
+                            style = MaterialTheme.typography.titleLarge,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.ExtraBold
+                            fontWeight = FontWeight.ExtraBold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
+                }
+            }
+        }
+
+        if (ledgers.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Sổ nợ cá nhân (${ledgers.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = "Kéo trái để thao tác",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -141,24 +195,41 @@ fun PersonalDebtsListScreen(
         if (ledgers.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(24.dp),
+                    shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
                         .padding(top = 12.dp)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), RoundedCornerShape(26.dp))
                 ) {
                     Column(
                         modifier = Modifier.padding(28.dp),
                         horizontalAlignment = Alignment.CenterHorizontally
                     ) {
-                        Icon(
-                            Icons.Rounded.AccountBalanceWallet,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(48.dp)
+                        Box(
+                            modifier = Modifier
+                                .size(66.dp)
+                                .clip(RoundedCornerShape(22.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        listOf(Color(0xFF8B5CF6), ChiaColors.PinkAccent)
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.AccountBalanceWallet,
+                                contentDescription = null,
+                                tint = Color.White,
+                                modifier = Modifier.size(34.dp)
+                            )
+                        }
+                        Spacer(Modifier.height(14.dp))
+                        Text(
+                            "Chưa có sổ nợ cá nhân nào",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold
                         )
-                        Spacer(Modifier.height(12.dp))
-                        Text("Chưa có sổ nợ cá nhân nào", style = MaterialTheme.typography.titleMedium)
                         Spacer(Modifier.height(6.dp))
                         Text(
                             "Ghi nhận các khoản vay mượn 1-1, chia sẻ phiếu đối chiếu công khai & duyệt yêu cầu báo trả.",
@@ -177,12 +248,45 @@ fun PersonalDebtsListScreen(
         } else {
             items(ledgers, key = { it.id }) { ledger ->
                 val isTheyOwe = ledger.direction == "they_owe_me"
-                Card(
-                    shape = RoundedCornerShape(22.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clickable { onOpenLedger(ledger.id) }
+                val swipeActions = buildList {
+                    if (isTheyOwe && ledger.currentBalance > 0L) {
+                        add(
+                            SwipeActionItem(
+                                id = "qr",
+                                label = "VietQR",
+                                icon = Icons.Rounded.QrCode2,
+                                tone = SwipeActionTone.AMBER,
+                                onClick = {
+                                    onOpenQr(
+                                        VietQrModalData(
+                                            title = "VietQR thanh toán sổ nợ",
+                                            subtitle = "${ledger.personName} thanh toán cho bạn",
+                                            bankCode = profile?.bankCode.orEmpty(),
+                                            bankAccount = profile?.bankAccount.orEmpty(),
+                                            bankAccountName = profile?.bankAccountName.orEmpty(),
+                                            amount = ledger.currentBalance,
+                                            description = "Tra no ${ledger.personName}"
+                                        )
+                                    )
+                                }
+                            )
+                        )
+                    }
+                    add(
+                        SwipeActionItem(
+                            id = "del",
+                            label = "Xóa",
+                            icon = Icons.Rounded.DeleteOutline,
+                            tone = SwipeActionTone.ROSE,
+                            onClick = { onDeleteLedger(ledger) }
+                        )
+                    )
+                }
+
+                SwipeRevealCard(
+                    rowId = "ledger_${ledger.id}",
+                    actions = swipeActions,
+                    onClick = { onOpenLedger(ledger.id) }
                 ) {
                     Row(
                         modifier = Modifier
@@ -190,11 +294,35 @@ fun PersonalDebtsListScreen(
                             .padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
+                        Box(
+                            modifier = Modifier
+                                .size(46.dp)
+                                .clip(RoundedCornerShape(16.dp))
+                                .background(
+                                    Brush.linearGradient(
+                                        if (isTheyOwe) {
+                                            listOf(ChiaColors.TealPositive.copy(alpha = 0.22f), ChiaColors.TealPositive.copy(alpha = 0.08f))
+                                        } else {
+                                            listOf(ChiaColors.RosePrimary.copy(alpha = 0.22f), ChiaColors.PinkAccent.copy(alpha = 0.1f))
+                                        }
+                                    )
+                                ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                text = ledger.personName.take(1).uppercase(),
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = if (isTheyOwe) tealColor else MaterialTheme.colorScheme.primary
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
                         Column(modifier = Modifier.weight(1f)) {
                             Row(verticalAlignment = Alignment.CenterVertically) {
                                 Text(
                                     text = ledger.personName,
                                     style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.Bold,
                                     maxLines = 1,
                                     overflow = TextOverflow.Ellipsis
                                 )
@@ -205,7 +333,7 @@ fun PersonalDebtsListScreen(
                                         color = MaterialTheme.colorScheme.tertiaryContainer
                                     ) {
                                         Text(
-                                            text = "${ledger.pendingRequestCount} chờ duyệt",
+                                            text = "${ledger.pendingRequestCount} duyệt",
                                             style = MaterialTheme.typography.labelMedium,
                                             color = MaterialTheme.colorScheme.onTertiaryContainer,
                                             fontWeight = FontWeight.Bold,
@@ -214,10 +342,10 @@ fun PersonalDebtsListScreen(
                                     }
                                 }
                             }
-                            Spacer(Modifier.height(4.dp))
+                            Spacer(Modifier.height(3.dp))
                             Text(
-                                text = if (isTheyOwe) "Họ nợ mình · ${ledger.entryCount} giao dịch"
-                                else "Mình nợ họ · ${ledger.entryCount} giao dịch",
+                                text = if (isTheyOwe) "Họ nợ mình · ${ledger.entryCount} mục"
+                                else "Mình nợ họ · ${ledger.entryCount} mục",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -247,13 +375,6 @@ fun PersonalDebtsListScreen(
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
-                        IconButton(onClick = { onDeleteLedger(ledger) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Xóa sổ nợ",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
                     }
                 }
             }
@@ -261,14 +382,16 @@ fun PersonalDebtsListScreen(
     }
 }
 
-@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun PersonalLedgerDetailScreen(
     ledger: PersonalDebtLedger,
     profile: UserProfile?,
     entries: List<PersonalDebtEntry>,
     pendingRequests: List<PersonalDebtPaymentRequest>,
+    personalBadgeCount: Int,
+    groupsBadgeCount: Int,
     onBack: () -> Unit,
+    onJumpToGroups: () -> Unit,
     onAddEntry: (type: String, amount: Long, note: String) -> Unit,
     onShareSlip: (allowDebtorAdd: Boolean) -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
@@ -278,258 +401,331 @@ fun PersonalLedgerDetailScreen(
 ) {
     var entryModalType by remember { mutableStateOf<String?>(null) }
     var allowDebtorAdd by remember(ledger.allowDebtorAdd) { mutableStateOf(ledger.allowDebtorAdd) }
-    val tealColor = if (MaterialTheme.colorScheme.background == ChiaColors.DarkBg) {
-        ChiaColors.TealPositiveDark
-    } else {
-        ChiaColors.TealPositive
-    }
+    val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+    val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
-                        Text(ledger.personName, style = MaterialTheme.typography.titleLarge)
+    PastelAmbientBackground {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Frosted Top Bar
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Quay lại",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            ledger.personName,
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold
+                        )
                         Text(
                             text = if (ledger.direction == "they_owe_me") "Họ nợ mình" else "Mình nợ họ",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onDeleteLedger) {
-                        Icon(Icons.Rounded.DeleteOutline, contentDescription = "Xóa sổ nợ")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        }
-    ) { innerPadding ->
-        LazyColumn(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding),
-            contentPadding = PaddingValues(16.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
-        ) {
-            // Balance Hero Card
-            item {
-                Card(
-                    shape = RoundedCornerShape(24.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Column(modifier = Modifier.padding(18.dp)) {
-                        Text(
-                            text = "Số dư hiện tại",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Spacer(Modifier.height(4.dp))
-                        Text(
-                            text = SplittingEngine.formatVND(ledger.currentBalance),
-                            style = MaterialTheme.typography.headlineLarge,
-                            color = if (ledger.direction == "they_owe_me") tealColor else MaterialTheme.colorScheme.primary
-                        )
-                        Spacer(Modifier.height(14.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            Button(
-                                onClick = { entryModalType = "add" },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Ghi thêm")
-                            }
-                            OutlinedButton(
-                                onClick = { entryModalType = "subtract" },
-                                enabled = ledger.currentBalance > 0L,
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
-                                Spacer(Modifier.width(4.dp))
-                                Text("Đã trả")
-                            }
-                        }
-
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
-                        ) {
-                            Text(
-                                text = "Cho phép khách tự ghi (+) nợ trên link",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.weight(1f)
-                            )
-                            Switch(
-                                checked = allowDebtorAdd,
-                                onCheckedChange = { allowDebtorAdd = it }
-                            )
-                        }
-
-                        Spacer(Modifier.height(8.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = { onShareSlip(allowDebtorAdd) },
-                                modifier = Modifier.weight(1f),
-                                shape = RoundedCornerShape(14.dp)
-                            ) {
-                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Link phiếu nợ")
-                            }
-                            if (ledger.direction == "they_owe_me" && ledger.currentBalance > 0L) {
-                                OutlinedButton(
-                                    onClick = {
-                                        onOpenQr(
-                                            VietQrModalData(
-                                                title = "VietQR thanh toán sổ nợ",
-                                                subtitle = "${ledger.personName} thanh toán cho bạn",
-                                                bankCode = profile?.bankCode.orEmpty(),
-                                                bankAccount = profile?.bankAccount.orEmpty(),
-                                                bankAccountName = profile?.bankAccountName.orEmpty(),
-                                                amount = ledger.currentBalance,
-                                                description = "Tra no ${ledger.personName}"
-                                            )
-                                        )
-                                    },
-                                    modifier = Modifier.weight(1f),
-                                    shape = RoundedCornerShape(14.dp)
-                                ) {
-                                    Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(6.dp))
-                                    Text("Mã VietQR")
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-
-            // Pending debtor payment requests
-            if (pendingRequests.isNotEmpty()) {
-                item {
-                    Text(
-                        text = "Yêu cầu báo đã trả chờ duyệt (${pendingRequests.size})",
-                        style = MaterialTheme.typography.titleMedium,
-                        color = MaterialTheme.colorScheme.primary
-                    )
-                }
-                items(pendingRequests, key = { it.id }) { req ->
                     Surface(
-                        shape = RoundedCornerShape(20.dp),
-                        color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.7f),
-                        modifier = Modifier.fillMaxWidth()
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
                     ) {
-                        Column(modifier = Modifier.padding(14.dp)) {
-                            Row(
-                                modifier = Modifier.fillMaxWidth(),
-                                horizontalArrangement = Arrangement.SpaceBetween,
-                                verticalAlignment = Alignment.CenterVertically
-                            ) {
-                                Text(
-                                    text = "${ledger.personName} báo đã trả",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = "-${SplittingEngine.formatVND(req.amount)}",
-                                    style = MaterialTheme.typography.titleMedium,
-                                    color = MaterialTheme.colorScheme.primary,
-                                    fontWeight = FontWeight.ExtraBold
-                                )
-                            }
-                            if (req.note.isNotBlank()) {
-                                Spacer(Modifier.height(4.dp))
-                                Text(req.note, style = MaterialTheme.typography.bodyMedium)
-                            }
-                            Text(
-                                text = "Ngày ${req.entryDate}",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                        IconButton(onClick = onDeleteLedger) {
+                            Icon(
+                                Icons.Rounded.DeleteOutline,
+                                contentDescription = "Xóa sổ nợ",
+                                modifier = Modifier.size(20.dp)
                             )
-                            Spacer(Modifier.height(10.dp))
-                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                Button(
-                                    onClick = { onApproveRequest(req) },
-                                    modifier = Modifier.weight(1f),
-                                    colors = ButtonDefaults.buttonColors(containerColor = ChiaColors.TealPositive)
+                        }
+                    }
+                }
+
+                LazyColumn(
+                    modifier = Modifier.weight(1f),
+                    contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 6.dp, bottom = 116.dp),
+                    verticalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    // Balance Hero Card
+                    item {
+                        val heroShape = RoundedCornerShape(26.dp)
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .shadow(
+                                    elevation = if (isDark) 6.dp else 10.dp,
+                                    shape = heroShape,
+                                    ambientColor = ChiaColors.RosePrimary.copy(alpha = 0.14f),
+                                    spotColor = ChiaColors.RosePrimary.copy(alpha = 0.14f)
+                                )
+                                .clip(heroShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), heroShape)
+                                .padding(18.dp)
+                        ) {
+                            Column {
+                                Text(
+                                    text = "Số dư hiện tại",
+                                    style = MaterialTheme.typography.labelLarge,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                Spacer(Modifier.height(4.dp))
+                                Text(
+                                    text = SplittingEngine.formatVND(ledger.currentBalance),
+                                    style = MaterialTheme.typography.headlineLarge,
+                                    color = if (ledger.direction == "they_owe_me") tealColor else MaterialTheme.colorScheme.primary
+                                )
+                                Spacer(Modifier.height(14.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Duyệt trừ nợ")
+                                    Button(
+                                        onClick = { entryModalType = "add" },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Ghi thêm")
+                                    }
+                                    OutlinedButton(
+                                        onClick = { entryModalType = "subtract" },
+                                        enabled = ledger.currentBalance > 0L,
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(18.dp))
+                                        Spacer(Modifier.width(4.dp))
+                                        Text("Đã trả")
+                                    }
                                 }
-                                OutlinedButton(
-                                    onClick = { onRejectRequest(req) },
-                                    modifier = Modifier.weight(1f)
+
+                                Spacer(Modifier.height(12.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
-                                    Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
-                                    Spacer(Modifier.width(4.dp))
-                                    Text("Từ chối")
+                                    Text(
+                                        text = "Cho phép khách tự ghi (+) nợ trên link",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        modifier = Modifier.weight(1f)
+                                    )
+                                    Switch(
+                                        checked = allowDebtorAdd,
+                                        onCheckedChange = { allowDebtorAdd = it }
+                                    )
+                                }
+
+                                Spacer(Modifier.height(8.dp))
+                                Row(
+                                    modifier = Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                ) {
+                                    OutlinedButton(
+                                        onClick = { onShareSlip(allowDebtorAdd) },
+                                        modifier = Modifier.weight(1f),
+                                        shape = RoundedCornerShape(16.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text("Link phiếu nợ")
+                                    }
+                                    if (ledger.direction == "they_owe_me" && ledger.currentBalance > 0L) {
+                                        OutlinedButton(
+                                            onClick = {
+                                                onOpenQr(
+                                                    VietQrModalData(
+                                                        title = "VietQR thanh toán sổ nợ",
+                                                        subtitle = "${ledger.personName} thanh toán cho bạn",
+                                                        bankCode = profile?.bankCode.orEmpty(),
+                                                        bankAccount = profile?.bankAccount.orEmpty(),
+                                                        bankAccountName = profile?.bankAccountName.orEmpty(),
+                                                        amount = ledger.currentBalance,
+                                                        description = "Tra no ${ledger.personName}"
+                                                    )
+                                                )
+                                            },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(16.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(6.dp))
+                                            Text("Mã VietQR")
+                                        }
+                                    }
                                 }
                             }
                         }
                     }
-                }
-            }
 
-            item {
-                Text(
-                    text = "Lịch sử giao dịch (${entries.size})",
-                    style = MaterialTheme.typography.titleMedium
-                )
-            }
-
-            items(entries, key = { it.id }) { e ->
-                val isAdd = e.type == "add"
-                Surface(
-                    shape = RoundedCornerShape(18.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
-                ) {
-                    Row(
-                        modifier = Modifier.padding(14.dp),
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column(modifier = Modifier.weight(1f)) {
+                    // Pending debtor payment requests
+                    if (pendingRequests.isNotEmpty()) {
+                        item {
                             Text(
-                                text = e.note.ifBlank { if (isAdd) "Ghi thêm nợ" else "Thanh toán bớt nợ" },
-                                style = MaterialTheme.typography.titleMedium
-                            )
-                            Text(
-                                text = "${e.entryDate} · Dư sau: ${SplittingEngine.formatVND(e.balanceAfter)}" +
-                                    if (e.addedBy == "debtor") " · Khách gửi" else "",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "Yêu cầu báo đã trả chờ duyệt (${pendingRequests.size})",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.ExtraBold
                             )
                         }
+                        items(pendingRequests, key = { it.id }) { req ->
+                            Surface(
+                                shape = RoundedCornerShape(22.dp),
+                                color = MaterialTheme.colorScheme.tertiaryContainer.copy(alpha = 0.78f),
+                                modifier = Modifier.fillMaxWidth()
+                            ) {
+                                Column(modifier = Modifier.padding(14.dp)) {
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Text(
+                                            text = "${ledger.personName} báo đã trả",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            fontWeight = FontWeight.Bold
+                                        )
+                                        Text(
+                                            text = "-${SplittingEngine.formatVND(req.amount)}",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.primary,
+                                            fontWeight = FontWeight.ExtraBold
+                                        )
+                                    }
+                                    if (req.note.isNotBlank()) {
+                                        Spacer(Modifier.height(4.dp))
+                                        Text(req.note, style = MaterialTheme.typography.bodyMedium)
+                                    }
+                                    Text(
+                                        text = "Ngày ${req.entryDate}",
+                                        style = MaterialTheme.typography.labelMedium,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                    Spacer(Modifier.height(10.dp))
+                                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                        Button(
+                                            onClick = { onApproveRequest(req) },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(14.dp),
+                                            colors = ButtonDefaults.buttonColors(containerColor = ChiaColors.TealPositive)
+                                        ) {
+                                            Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Duyệt trừ nợ")
+                                        }
+                                        OutlinedButton(
+                                            onClick = { onRejectRequest(req) },
+                                            modifier = Modifier.weight(1f),
+                                            shape = RoundedCornerShape(14.dp)
+                                        ) {
+                                            Icon(Icons.Rounded.Close, contentDescription = null, modifier = Modifier.size(16.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text("Từ chối")
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+
+                    item {
                         Text(
-                            text = "${if (isAdd) "+" else "-"}${SplittingEngine.formatVND(e.amount)}",
+                            text = "Lịch sử giao dịch (${entries.size})",
                             style = MaterialTheme.typography.titleMedium,
-                            color = if (isAdd) MaterialTheme.colorScheme.primary else tealColor,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
                     }
+
+                    items(entries, key = { it.id }) { e ->
+                        val isAdd = e.type == "add"
+                        val cardShape = RoundedCornerShape(20.dp)
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(cardShape)
+                                .background(MaterialTheme.colorScheme.surface)
+                                .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), cardShape)
+                                .padding(14.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = e.note.ifBlank { if (isAdd) "Ghi thêm nợ" else "Thanh toán bớt nợ" },
+                                    style = MaterialTheme.typography.titleMedium,
+                                    fontWeight = FontWeight.SemiBold
+                                )
+                                Text(
+                                    text = "${e.entryDate} · Dư sau: ${SplittingEngine.formatVND(e.balanceAfter)}" +
+                                        if (e.addedBy == "debtor") " · Khách gửi" else "",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                            Text(
+                                text = "${if (isAdd) "+" else "-"}${SplittingEngine.formatVND(e.amount)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (isAdd) MaterialTheme.colorScheme.primary else tealColor,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
                 }
             }
+
+            // Floating Liquid Glass Dock
+            LiquidGlassDock(
+                items = listOf(
+                    LiquidDockItem(
+                        id = "personal",
+                        label = "Bạn",
+                        icon = Icons.Rounded.Person,
+                        active = true,
+                        badge = personalBadgeCount,
+                        tone = DockTone.VIOLET,
+                        onClick = onBack
+                    ),
+                    LiquidDockItem(
+                        id = "groups",
+                        label = "Nhóm",
+                        icon = Icons.Rounded.Groups,
+                        active = false,
+                        badge = groupsBadgeCount,
+                        tone = DockTone.ROSE,
+                        onClick = onJumpToGroups
+                    ),
+                    LiquidDockItem(
+                        id = "add_entry",
+                        label = "Ghi thêm",
+                        icon = Icons.Rounded.Add,
+                        active = false,
+                        tone = DockTone.AMBER,
+                        onClick = { entryModalType = "add" }
+                    )
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 
@@ -559,7 +755,7 @@ fun CreatePersonalLedgerDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -575,6 +771,7 @@ fun CreatePersonalLedgerDialog(
                     onValueChange = { personName = it },
                     label = { Text("Tên người liên quan *") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -597,6 +794,7 @@ fun CreatePersonalLedgerDialog(
                     label = { Text("Số tiền ban đầu (VND)") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -605,6 +803,7 @@ fun CreatePersonalLedgerDialog(
                     onValueChange = { note = it },
                     label = { Text("Ghi chú") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -616,6 +815,7 @@ fun CreatePersonalLedgerDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         enabled = personName.trim().isNotEmpty(),
+                        shape = RoundedCornerShape(14.dp),
                         onClick = {
                             val amt = amountText.filter(Char::isDigit).toLongOrNull() ?: 0L
                             onCreate(personName, direction, amt, note)
@@ -643,7 +843,7 @@ private fun AddPersonalEntryDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -663,6 +863,7 @@ private fun AddPersonalEntryDialog(
                     label = { Text("Số tiền (VND) *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     supportingText = {
                         if (!isAdd && maxSubtract > 0L) {
                             Text("Hiện còn nợ: ${SplittingEngine.formatVND(maxSubtract)}")
@@ -682,6 +883,7 @@ private fun AddPersonalEntryDialog(
                     onValueChange = { note = it },
                     label = { Text("Nội dung") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -693,6 +895,7 @@ private fun AddPersonalEntryDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         enabled = amount > 0L,
+                        shape = RoundedCornerShape(14.dp),
                         onClick = { onSave(amount, note) }
                     ) {
                         Text(if (isAdd) "Cộng nợ" else "Trừ nợ")

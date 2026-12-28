@@ -1,58 +1,60 @@
 package app.chianhanh.android.ui.screens
 
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.ArrowBack
+import androidx.compose.material.icons.rounded.AccountBalanceWallet
 import androidx.compose.material.icons.rounded.Add
+import androidx.compose.material.icons.rounded.Balance
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
+import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCode2
 import androidx.compose.material.icons.rounded.ReceiptLong
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
-import androidx.compose.material3.Card
-import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
-import androidx.compose.material3.FloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
-import androidx.compose.material3.Tab
-import androidx.compose.material3.TabRow
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
@@ -62,12 +64,16 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Dialog
 import app.chianhanh.android.model.ActivityLog
 import app.chianhanh.android.model.CategoryLabels
@@ -80,13 +86,28 @@ import app.chianhanh.android.model.MemberBalance
 import app.chianhanh.android.model.Settlement
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
-import app.chianhanh.android.ui.components.sharePlainText
+import app.chianhanh.android.ui.components.DockTone
+import app.chianhanh.android.ui.components.LiquidDockItem
+import app.chianhanh.android.ui.components.LiquidGlassDock
+import app.chianhanh.android.ui.components.PastelAmbientBackground
+import app.chianhanh.android.ui.components.SwipeActionItem
+import app.chianhanh.android.ui.components.SwipeActionTone
+import app.chianhanh.android.ui.components.SwipeRevealCard
 import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.VietQrGenerator
 import kotlin.math.abs
+import kotlin.math.roundToInt
 
-@OptIn(ExperimentalMaterial3Api::class)
+private fun expenseCategoryColor(code: String): Color = when (code) {
+    "an_uong" -> Color(0xFFF43F5E)
+    "di_chuyen" -> Color(0xFFF59E0B)
+    "luu_tru" -> Color(0xFF8B5CF6)
+    "vui_choi" -> Color(0xFFEC4899)
+    "mua_sam" -> Color(0xFF14B8A6)
+    else -> Color(0xFF64748B)
+}
+
 @Composable
 fun GroupDetailScreen(
     group: Group?,
@@ -96,7 +117,10 @@ fun GroupDetailScreen(
     settlements: List<Settlement>,
     activities: List<ActivityLog>,
     nativeNotificationsEnabled: Boolean,
+    personalBadgeCount: Int,
+    groupsBadgeCount: Int,
     onBack: () -> Unit,
+    onJumpToPersonal: () -> Unit,
     onToggleNotifications: () -> Unit,
     onShareGroup: () -> Unit,
     onOpenAddExpense: () -> Unit,
@@ -126,16 +150,42 @@ fun GroupDetailScreen(
         balances.filter { it.netBalance > 1L }.sumOf { it.netBalance }
     }
 
-    Scaffold(
-        topBar = {
-            TopAppBar(
-                title = {
-                    Column {
+    PastelAmbientBackground {
+        Box(modifier = Modifier.fillMaxSize()) {
+            Column(modifier = Modifier.fillMaxSize()) {
+                // Sleek Pastel Frosted Top Header
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .statusBarsPadding()
+                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                    ) {
+                        IconButton(onClick = onBack) {
+                            Icon(
+                                Icons.AutoMirrored.Rounded.ArrowBack,
+                                contentDescription = "Quay lại",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(10.dp))
+
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = group?.name ?: "Đang tải nhóm...",
                             maxLines = 1,
                             overflow = TextOverflow.Ellipsis,
-                            style = MaterialTheme.typography.titleLarge
+                            style = MaterialTheme.typography.titleLarge,
+                            fontWeight = FontWeight.ExtraBold
                         )
                         if (group != null) {
                             Text(
@@ -145,125 +195,170 @@ fun GroupDetailScreen(
                             )
                         }
                     }
-                },
-                navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Rounded.ArrowBack, contentDescription = "Quay lại")
-                    }
-                },
-                actions = {
-                    IconButton(onClick = onToggleNotifications) {
-                        Icon(
-                            if (nativeNotificationsEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-                            contentDescription = "Thông báo native",
-                            tint = if (nativeNotificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = onShareGroup) {
-                        Icon(Icons.Rounded.Share, contentDescription = "Chia sẻ nhóm")
-                    }
-                },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background
-                )
-            )
-        },
-        floatingActionButton = {
-            if (group != null && (selectedTab == 0 || selectedTab == 1)) {
-                FloatingActionButton(
-                    onClick = onOpenAddExpense,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Icon(Icons.Rounded.Add, contentDescription = "Thêm khoản chi")
-                }
-            } else if (group != null && selectedTab == 2) {
-                FloatingActionButton(
-                    onClick = onOpenAddMember,
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                    shape = RoundedCornerShape(18.dp)
-                ) {
-                    Icon(Icons.Rounded.PersonAdd, contentDescription = "Thêm thành viên")
-                }
-            }
-        }
-    ) { innerPadding ->
-        if (group == null) {
-            Box(
-                modifier = Modifier
-                    .fillMaxSize()
-                    .padding(innerPadding),
-                contentAlignment = Alignment.Center
-            ) {
-                CircularProgressIndicator()
-            }
-            return@Scaffold
-        }
 
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(innerPadding)
-        ) {
-            TabRow(
-                selectedTabIndex = selectedTab,
-                containerColor = MaterialTheme.colorScheme.background
-            ) {
-                tabs.forEachIndexed { idx, title ->
-                    Tab(
-                        selected = selectedTab == idx,
-                        onClick = { selectedTab = idx },
-                        text = {
-                            Text(
-                                text = title,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis,
-                                fontWeight = if (selectedTab == idx) FontWeight.Bold else FontWeight.Medium
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                    ) {
+                        IconButton(onClick = onToggleNotifications) {
+                            Icon(
+                                if (nativeNotificationsEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
+                                contentDescription = "Thông báo native",
+                                tint = if (nativeNotificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(20.dp)
                             )
                         }
-                    )
+                    }
+
+                    Spacer(Modifier.width(6.dp))
+
+                    Surface(
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.9f),
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), CircleShape)
+                    ) {
+                        IconButton(onClick = onShareGroup) {
+                            Icon(
+                                Icons.Rounded.Share,
+                                contentDescription = "Chia sẻ nhóm",
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                    }
+                }
+
+                if (group == null) {
+                    Box(modifier = Modifier.fillMaxSize(), contentAlignment = Alignment.Center) {
+                        CircularProgressIndicator()
+                    }
+                    return@PastelAmbientBackground
+                }
+
+                // Cute Segmented Frosted Pill Tabs
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 4.dp)
+                        .clip(RoundedCornerShape(20.dp))
+                        .background(MaterialTheme.colorScheme.surface.copy(alpha = 0.78f))
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(20.dp))
+                        .padding(4.dp)
+                ) {
+                    Row(modifier = Modifier.fillMaxWidth()) {
+                        tabs.forEachIndexed { idx, title ->
+                            val selected = selectedTab == idx
+                            Box(
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .clip(RoundedCornerShape(16.dp))
+                                    .background(
+                                        if (selected) {
+                                            Brush.horizontalGradient(
+                                                listOf(ChiaColors.RosePrimary, ChiaColors.PinkAccent)
+                                            )
+                                        } else {
+                                            Brush.horizontalGradient(listOf(Color.Transparent, Color.Transparent))
+                                        }
+                                    )
+                                    .clickable { selectedTab = idx }
+                                    .padding(vertical = 9.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                Text(
+                                    text = title,
+                                    color = if (selected) Color.White else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontSize = 12.sp,
+                                    fontWeight = if (selected) FontWeight.ExtraBold else FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Tab Content
+                Box(modifier = Modifier.weight(1f)) {
+                    when (selectedTab) {
+                        0 -> OverviewTab(
+                            group = group,
+                            profile = profile,
+                            members = members,
+                            expenses = expenses,
+                            totalExpense = totalExpense,
+                            perPerson = perPerson,
+                            totalToPay = totalToPay,
+                            totalToReceive = totalToReceive,
+                            transfers = transfers,
+                            balances = balances,
+                            onMarkSettled = onMarkSettled,
+                            onOpenQr = onOpenQr
+                        )
+                        1 -> ExpensesTab(
+                            expenses = expenses,
+                            onDeleteExpense = onDeleteExpense,
+                            onOpenAddExpense = onOpenAddExpense
+                        )
+                        2 -> MembersTab(
+                            members = members,
+                            onRemoveMember = onRemoveMember,
+                            onOpenAddMember = onOpenAddMember
+                        )
+                        else -> ActivitiesTab(activities = activities)
+                    }
                 }
             }
 
-            when (selectedTab) {
-                0 -> OverviewTab(
-                    group = group,
-                    profile = profile,
-                    members = members,
-                    expenseCount = expenses.size,
-                    totalExpense = totalExpense,
-                    perPerson = perPerson,
-                    totalToPay = totalToPay,
-                    totalToReceive = totalToReceive,
-                    transfers = transfers,
-                    balances = balances,
-                    onMarkSettled = onMarkSettled,
-                    onOpenQr = onOpenQr
-                )
-                1 -> ExpensesTab(
-                    expenses = expenses,
-                    onDeleteExpense = onDeleteExpense,
-                    onOpenAddExpense = onOpenAddExpense
-                )
-                2 -> MembersTab(
-                    members = members,
-                    onRemoveMember = onRemoveMember,
-                    onOpenAddMember = onOpenAddMember
-                )
-                else -> ActivitiesTab(activities = activities)
-            }
+            // Floating Liquid Glass Dock matching web (Bạn · Nhóm · + Thêm chi)
+            LiquidGlassDock(
+                items = listOf(
+                    LiquidDockItem(
+                        id = "personal",
+                        label = "Bạn",
+                        icon = Icons.Rounded.Person,
+                        active = false,
+                        badge = personalBadgeCount,
+                        tone = DockTone.VIOLET,
+                        onClick = onJumpToPersonal
+                    ),
+                    LiquidDockItem(
+                        id = "groups",
+                        label = "Nhóm",
+                        icon = Icons.Rounded.Groups,
+                        active = true,
+                        badge = groupsBadgeCount,
+                        tone = DockTone.ROSE,
+                        onClick = onBack
+                    ),
+                    LiquidDockItem(
+                        id = "add_action",
+                        label = if (selectedTab == 2) "+ Thành viên" else "Thêm chi",
+                        icon = if (selectedTab == 2) Icons.Rounded.PersonAdd else Icons.Rounded.Add,
+                        active = false,
+                        tone = DockTone.AMBER,
+                        onClick = {
+                            if (selectedTab == 2) onOpenAddMember() else onOpenAddExpense()
+                        }
+                    )
+                ),
+                modifier = Modifier.align(Alignment.BottomCenter)
+            )
         }
     }
 }
 
+@OptIn(ExperimentalLayoutApi::class)
 @Composable
 private fun OverviewTab(
     group: Group,
     profile: UserProfile?,
     members: List<GroupMember>,
-    expenseCount: Int,
+    expenses: List<Expense>,
     totalExpense: Long,
     perPerson: Long,
     totalToPay: Long,
@@ -273,34 +368,48 @@ private fun OverviewTab(
     onMarkSettled: (DebtTransfer) -> Unit,
     onOpenQr: (VietQrModalData) -> Unit
 ) {
-    val tealColor = if (MaterialTheme.colorScheme.background == ChiaColors.DarkBg) {
-        ChiaColors.TealPositiveDark
-    } else {
-        ChiaColors.TealPositive
+    val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+    val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
+
+    val categoryBreakdown = remember(expenses, totalExpense) {
+        if (totalExpense <= 0L) emptyList()
+        else expenses
+            .groupBy { it.category }
+            .map { (cat, list) ->
+                val sum = list.sumOf { it.amount }
+                val pct = ((sum * 100.0) / totalExpense).roundToInt().coerceIn(1, 100)
+                Triple(cat, sum, pct)
+            }
+            .sortedByDescending { it.second }
     }
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 14.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        // 2x2 Pastel KPI Cards matching web
         item {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                KpiCard(
+                CuteKpiCard(
                     label = "Tổng chi",
                     value = SplittingEngine.formatVND(totalExpense),
-                    sub = "$expenseCount khoản",
+                    sub = "${expenses.size} khoản",
                     accent = MaterialTheme.colorScheme.onSurface,
+                    icon = Icons.Rounded.AccountBalanceWallet,
+                    iconTint = ChiaColors.RosePrimary,
                     modifier = Modifier.weight(1f)
                 )
-                KpiCard(
+                CuteKpiCard(
                     label = "Mỗi người",
                     value = SplittingEngine.formatVND(perPerson),
                     sub = "${members.size} thành viên",
                     accent = MaterialTheme.colorScheme.onSurface,
+                    icon = Icons.Rounded.Groups,
+                    iconTint = Color(0xFF8B5CF6),
                     modifier = Modifier.weight(1f)
                 )
             }
@@ -311,53 +420,175 @@ private fun OverviewTab(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
-                KpiCard(
+                CuteKpiCard(
                     label = "Đóng thêm",
                     value = SplittingEngine.formatVND(totalToPay),
                     sub = "${balances.count { it.netBalance < -1L }} người thiếu",
                     accent = MaterialTheme.colorScheme.primary,
+                    icon = Icons.Rounded.QrCode2,
+                    iconTint = ChiaColors.AmberAccent,
                     modifier = Modifier.weight(1f)
                 )
-                KpiCard(
+                CuteKpiCard(
                     label = "Hoàn lại",
                     value = SplittingEngine.formatVND(totalToReceive),
                     sub = "${balances.count { it.netBalance > 1L }} người thừa",
                     accent = tealColor,
+                    icon = Icons.Rounded.Balance,
+                    iconTint = tealColor,
                     modifier = Modifier.weight(1f)
                 )
             }
         }
 
+        // Cơ cấu chi tiêu (Category Breakdown Card matching web)
+        if (categoryBreakdown.isNotEmpty()) {
+            item {
+                val cardShape = RoundedCornerShape(24.dp)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .shadow(
+                            elevation = if (isDark) 4.dp else 8.dp,
+                            shape = cardShape,
+                            ambientColor = ChiaColors.RosePrimary.copy(alpha = 0.12f),
+                            spotColor = ChiaColors.RosePrimary.copy(alpha = 0.12f)
+                        )
+                        .clip(cardShape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+                        .padding(16.dp)
+                ) {
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Cơ cấu chi tiêu",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = "${categoryBreakdown.size} mục",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+
+                        // Multi-segment stacked bar
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(10.dp)
+                                .clip(CircleShape)
+                                .background(MaterialTheme.colorScheme.surfaceVariant),
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                        ) {
+                            categoryBreakdown.forEach { (cat, sum, _) ->
+                                val weight = (sum.toFloat() / totalExpense.toFloat()).coerceAtLeast(0.03f)
+                                Box(
+                                    modifier = Modifier
+                                        .weight(weight)
+                                        .fillMaxHeight()
+                                        .clip(CircleShape)
+                                        .background(expenseCategoryColor(cat))
+                                )
+                            }
+                        }
+
+                        // Category legend chips
+                        FlowRow(
+                            horizontalArrangement = Arrangement.spacedBy(16.dp),
+                            verticalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            categoryBreakdown.forEach { (cat, sum, pct) ->
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    Box(
+                                        modifier = Modifier
+                                            .size(9.dp)
+                                            .clip(CircleShape)
+                                            .background(expenseCategoryColor(cat))
+                                    )
+                                    Spacer(Modifier.width(6.dp))
+                                    Column {
+                                        Text(
+                                            text = CategoryLabels.expenseLabel(cat),
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                                        )
+                                        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                                            Text(
+                                                text = SplittingEngine.formatCompactVND(sum),
+                                                style = MaterialTheme.typography.labelLarge,
+                                                fontWeight = FontWeight.Bold
+                                            )
+                                            Text(
+                                                text = "$pct%",
+                                                style = MaterialTheme.typography.labelMedium,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                            )
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Hoàn tiền section header with "Kéo trái để thao tác" hint
         item {
-            Spacer(Modifier.height(4.dp))
-            Text(
-                text = "Hoàn tiền tối ưu (${transfers.size})",
-                style = MaterialTheme.typography.titleMedium
-            )
+            Spacer(Modifier.height(2.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Hoàn tiền (${transfers.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.ExtraBold
+                )
+                if (transfers.isNotEmpty()) {
+                    Text(
+                        text = "Kéo trái để thao tác",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
 
         if (transfers.isEmpty()) {
             item {
                 Surface(
-                    shape = RoundedCornerShape(20.dp),
+                    shape = RoundedCornerShape(22.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    modifier = Modifier.fillMaxWidth()
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), RoundedCornerShape(22.dp))
                 ) {
                     Row(
-                        modifier = Modifier.padding(18.dp),
+                        modifier = Modifier.padding(16.dp),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Icon(Icons.Rounded.CheckCircle, contentDescription = null, tint = tealColor)
                         Spacer(Modifier.width(12.dp))
                         Text(
-                            text = "Tuyệt vời! Nhóm hiện không còn khoản chênh lệch nào cần hoàn tiền.",
+                            text = "Nhóm hiện không còn khoản chênh lệch nào cần hoàn tiền.",
                             style = MaterialTheme.typography.bodyMedium
                         )
                     }
                 }
             }
         } else {
-            items(transfers) { transfer ->
+            items(
+                items = transfers,
+                key = { "${it.fromMemberId}_${it.toMemberId}_${it.amount}" }
+            ) { transfer ->
                 val creditor = members.firstOrNull { it.id == transfer.toMemberId }
                 val bankCode = creditor?.bankCode?.takeIf { it.isNotBlank() }
                     ?: if (creditor?.linkedUid == profile?.uid) profile?.bankCode.orEmpty() else ""
@@ -366,112 +597,156 @@ private fun OverviewTab(
                 val bankAccountName = creditor?.bankAccountName?.takeIf { it.isNotBlank() }
                     ?: if (creditor?.linkedUid == profile?.uid) profile?.bankAccountName.orEmpty() else ""
 
-                Card(
-                    shape = RoundedCornerShape(20.dp),
-                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                    modifier = Modifier.fillMaxWidth()
+                val openQrAction = {
+                    onOpenQr(
+                        VietQrModalData(
+                            title = "VietQR hoàn tiền",
+                            subtitle = "${transfer.fromMemberName} chuyển cho ${transfer.toMemberName}",
+                            bankCode = bankCode,
+                            bankAccount = bankAccount,
+                            bankAccountName = bankAccountName,
+                            amount = transfer.amount,
+                            description = "ChiaNhanh ${group.name} ${transfer.fromMemberName}"
+                        )
+                    )
+                }
+
+                SwipeRevealCard(
+                    rowId = "transfer_${transfer.fromMemberId}_${transfer.toMemberId}",
+                    actions = listOf(
+                        SwipeActionItem(
+                            id = "qr",
+                            label = "VietQR",
+                            icon = Icons.Rounded.QrCode2,
+                            tone = SwipeActionTone.AMBER,
+                            onClick = openQrAction
+                        ),
+                        SwipeActionItem(
+                            id = "paid",
+                            label = "Đã trả",
+                            icon = Icons.Rounded.CheckCircle,
+                            tone = SwipeActionTone.TEAL,
+                            onClick = { onMarkSettled(transfer) }
+                        )
+                    ),
+                    onClick = openQrAction
                 ) {
-                    Column(modifier = Modifier.padding(16.dp)) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 16.dp, vertical = 16.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
                         Row(
-                            modifier = Modifier.fillMaxWidth(),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.SpaceBetween
+                            modifier = Modifier.weight(1f)
                         ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${transfer.fromMemberName} → ${transfer.toMemberName}",
-                                    style = MaterialTheme.typography.titleMedium
-                                )
-                                Text(
-                                    text = "Chuyển cho ${transfer.toMemberName}",
-                                    style = MaterialTheme.typography.labelMedium,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
                             Text(
-                                text = SplittingEngine.formatVND(transfer.amount),
+                                text = transfer.fromMemberName,
                                 style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary,
-                                fontWeight = FontWeight.ExtraBold
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = "  →  ",
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.Bold
+                            )
+                            Text(
+                                text = transfer.toMemberName,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = tealColor,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
                             )
                         }
-                        Spacer(Modifier.height(12.dp))
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(8.dp)
-                        ) {
-                            OutlinedButton(
-                                onClick = {
-                                    onOpenQr(
-                                        VietQrModalData(
-                                            title = "VietQR hoàn tiền",
-                                            subtitle = "${transfer.fromMemberName} chuyển cho ${transfer.toMemberName}",
-                                            bankCode = bankCode,
-                                            bankAccount = bankAccount,
-                                            bankAccountName = bankAccountName,
-                                            amount = transfer.amount,
-                                            description = "ChiaNhanh ${group.name} ${transfer.fromMemberName}"
-                                        )
-                                    )
-                                },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.QrCode2, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Mã VietQR")
-                            }
-                            Button(
-                                onClick = { onMarkSettled(transfer) },
-                                modifier = Modifier.weight(1f)
-                            ) {
-                                Icon(Icons.Rounded.CheckCircle, contentDescription = null, modifier = Modifier.size(16.dp))
-                                Spacer(Modifier.width(6.dp))
-                                Text("Đã trả")
-                            }
-                        }
+                        Spacer(Modifier.width(10.dp))
+                        Text(
+                            text = SplittingEngine.formatVND(transfer.amount),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.onSurface
+                        )
                     }
                 }
             }
         }
 
+        // Tổng kết thành viên
         item {
             Spacer(Modifier.height(4.dp))
             Text(
                 text = "Tổng kết thành viên",
-                style = MaterialTheme.typography.titleMedium
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.ExtraBold
             )
         }
 
         items(balances, key = { it.memberId }) { b ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth()
+            val cardShape = RoundedCornerShape(22.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), cardShape)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
+                Box(
+                    modifier = Modifier
+                        .size(40.dp)
+                        .clip(CircleShape)
+                        .background(
+                            Brush.linearGradient(
+                                if (b.netBalance >= 0L) {
+                                    listOf(ChiaColors.TealPositive.copy(alpha = 0.2f), ChiaColors.TealPositive.copy(alpha = 0.08f))
+                                } else {
+                                    listOf(ChiaColors.RosePrimary.copy(alpha = 0.22f), ChiaColors.PinkAccent.copy(alpha = 0.1f))
+                                }
+                            )
+                        ),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(b.memberName, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "Chi ${SplittingEngine.formatCompactVND(b.totalPaid)} · Phần ${SplittingEngine.formatCompactVND(b.totalOwed)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    val color = when {
-                        b.netBalance > 1L -> tealColor
-                        b.netBalance < -1L -> MaterialTheme.colorScheme.primary
-                        else -> MaterialTheme.colorScheme.onSurfaceVariant
-                    }
-                    val prefix = if (b.netBalance > 1L) "+" else ""
+                    Text(
+                        text = b.memberName.take(1).uppercase(),
+                        fontWeight = FontWeight.ExtraBold,
+                        color = if (b.netBalance >= 0L) tealColor else MaterialTheme.colorScheme.primary
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(b.memberName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                    Text(
+                        text = "Chi ${SplittingEngine.formatCompactVND(b.totalPaid)} · Phần ${SplittingEngine.formatCompactVND(b.totalOwed)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+                val color = when {
+                    b.netBalance > 1L -> tealColor
+                    b.netBalance < -1L -> MaterialTheme.colorScheme.primary
+                    else -> MaterialTheme.colorScheme.onSurfaceVariant
+                }
+                val prefix = if (b.netBalance > 1L) "+" else ""
+                Column(horizontalAlignment = Alignment.End) {
                     Text(
                         text = "$prefix${SplittingEngine.formatVND(b.netBalance)}",
                         style = MaterialTheme.typography.titleMedium,
                         color = color,
-                        fontWeight = FontWeight.Bold
+                        fontWeight = FontWeight.ExtraBold
+                    )
+                    Text(
+                        text = when {
+                            b.netBalance > 1L -> "Được hoàn"
+                            b.netBalance < -1L -> "Đóng thêm"
+                            else -> "Đã cân"
+                        },
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
                 }
             }
@@ -480,35 +755,58 @@ private fun OverviewTab(
 }
 
 @Composable
-private fun KpiCard(
+private fun CuteKpiCard(
     label: String,
     value: String,
     sub: String,
     accent: Color,
+    icon: ImageVector,
+    iconTint: Color,
     modifier: Modifier = Modifier
 ) {
-    Card(
-        shape = RoundedCornerShape(20.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-        elevation = CardDefaults.cardElevation(defaultElevation = 1.dp),
+    val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+    val cardShape = RoundedCornerShape(22.dp)
+    Box(
         modifier = modifier
-    ) {
-        Column(modifier = Modifier.padding(14.dp)) {
-            Text(
-                text = label,
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant
+            .shadow(
+                elevation = if (isDark) 4.dp else 8.dp,
+                shape = cardShape,
+                ambientColor = ChiaColors.RosePrimary.copy(alpha = 0.12f),
+                spotColor = ChiaColors.RosePrimary.copy(alpha = 0.12f)
             )
-            Spacer(Modifier.height(6.dp))
+            .clip(cardShape)
+            .background(MaterialTheme.colorScheme.surface)
+            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+            .padding(14.dp)
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = label,
+                    style = MaterialTheme.typography.labelLarge,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Icon(
+                    imageVector = icon,
+                    contentDescription = null,
+                    tint = iconTint,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Spacer(Modifier.height(8.dp))
             Text(
                 text = value,
-                style = MaterialTheme.typography.titleMedium,
+                style = MaterialTheme.typography.titleLarge,
                 color = accent,
                 fontWeight = FontWeight.ExtraBold,
                 maxLines = 1,
                 overflow = TextOverflow.Ellipsis
             )
-            Spacer(Modifier.height(2.dp))
+            Spacer(Modifier.height(4.dp))
             Text(
                 text = sub,
                 style = MaterialTheme.typography.labelMedium,
@@ -541,7 +839,7 @@ private fun ExpensesTab(
                 Spacer(Modifier.height(10.dp))
                 Text("Chưa có khoản chi nào", style = MaterialTheme.typography.titleMedium)
                 Spacer(Modifier.height(12.dp))
-                Button(onClick = onOpenAddExpense) {
+                Button(onClick = onOpenAddExpense, shape = RoundedCornerShape(16.dp)) {
                     Icon(Icons.Rounded.Add, contentDescription = null)
                     Spacer(Modifier.width(6.dp))
                     Text("Thêm khoản chi đầu tiên")
@@ -553,24 +851,64 @@ private fun ExpensesTab(
 
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
+        item {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("${expenses.size} khoản chi", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                Text(
+                    "Kéo trái để xóa",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+            }
+        }
+
         items(expenses, key = { it.id }) { exp ->
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+            val catColor = expenseCategoryColor(exp.category)
+            SwipeRevealCard(
+                rowId = "exp_${exp.id}",
+                actions = listOf(
+                    SwipeActionItem(
+                        id = "del",
+                        label = "Xóa",
+                        icon = Icons.Rounded.DeleteOutline,
+                        tone = SwipeActionTone.ROSE,
+                        onClick = { onDeleteExpense(exp) }
+                    )
+                )
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
+                    Box(
+                        modifier = Modifier
+                            .size(42.dp)
+                            .clip(RoundedCornerShape(14.dp))
+                            .background(catColor.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.ReceiptLong,
+                            contentDescription = null,
+                            tint = catColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(exp.title, style = MaterialTheme.typography.titleMedium)
+                        Text(exp.title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Spacer(Modifier.height(2.dp))
                         Text(
-                            text = "${exp.paidByName} trả · ${CategoryLabels.expenseLabel(exp.category)} · ${exp.splits.size} người chia",
+                            text = "${exp.paidByName} trả · ${CategoryLabels.expenseLabel(exp.category)} · ${exp.splits.size} người",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
@@ -590,19 +928,12 @@ private fun ExpensesTab(
                             text = SplittingEngine.formatVND(exp.amount),
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.Bold
+                            fontWeight = FontWeight.ExtraBold
                         )
                         Text(
                             text = exp.expenseDate,
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                    IconButton(onClick = { onDeleteExpense(exp) }) {
-                        Icon(
-                            Icons.Rounded.DeleteOutline,
-                            contentDescription = "Xóa khoản chi",
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                 }
@@ -619,47 +950,68 @@ private fun MembersTab(
 ) {
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 96.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            OutlinedButton(
-                onClick = onOpenAddMember,
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp)
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Icon(Icons.Rounded.PersonAdd, contentDescription = null)
-                Spacer(Modifier.width(8.dp))
-                Text("Thêm thành viên mới")
+                Text("${members.size} thành viên", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+                TextButton(onClick = onOpenAddMember) {
+                    Icon(Icons.Rounded.PersonAdd, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("Thêm mới")
+                }
             }
         }
 
         items(members, key = { it.id }) { m ->
-            Card(
-                shape = RoundedCornerShape(20.dp),
-                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
-                modifier = Modifier.fillMaxWidth()
+            val actions = if (m.role != "owner") {
+                listOf(
+                    SwipeActionItem(
+                        id = "remove",
+                        label = "Xóa",
+                        icon = Icons.Rounded.DeleteOutline,
+                        tone = SwipeActionTone.ROSE,
+                        onClick = { onRemoveMember(m) }
+                    )
+                )
+            } else emptyList()
+
+            SwipeRevealCard(
+                rowId = "member_${m.id}",
+                actions = actions
             ) {
                 Row(
-                    modifier = Modifier.padding(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(14.dp),
                     verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Surface(
-                        shape = RoundedCornerShape(14.dp),
-                        color = MaterialTheme.colorScheme.primaryContainer,
-                        modifier = Modifier.size(44.dp)
+                    Box(
+                        modifier = Modifier
+                            .size(44.dp)
+                            .clip(RoundedCornerShape(15.dp))
+                            .background(
+                                Brush.linearGradient(
+                                    listOf(ChiaColors.RosePrimary.copy(alpha = 0.2f), ChiaColors.AmberAccent.copy(alpha = 0.16f))
+                                )
+                            ),
+                        contentAlignment = Alignment.Center
                     ) {
-                        Box(contentAlignment = Alignment.Center) {
-                            Text(
-                                text = m.name.take(1).uppercase(),
-                                style = MaterialTheme.typography.titleMedium,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                        Text(
+                            text = m.name.take(1).uppercase(),
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.ExtraBold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
-                        Text(m.name, style = MaterialTheme.typography.titleMedium)
+                        Text(m.name, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
                         Text(
                             text = buildString {
                                 append(CategoryLabels.roleLabel(m.role))
@@ -672,13 +1024,11 @@ private fun MembersTab(
                         )
                     }
                     if (m.role != "owner") {
-                        IconButton(onClick = { onRemoveMember(m) }) {
-                            Icon(
-                                Icons.Rounded.DeleteOutline,
-                                contentDescription = "Xóa thành viên",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
+                        Text(
+                            text = "Kéo trái",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.65f)
+                        )
                     }
                 }
             }
@@ -696,35 +1046,43 @@ private fun ActivitiesTab(activities: List<ActivityLog>) {
     }
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(16.dp),
+        contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         items(activities, key = { it.id }) { act ->
-            Surface(
-                shape = RoundedCornerShape(18.dp),
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier.fillMaxWidth()
+            val cardShape = RoundedCornerShape(20.dp)
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(cardShape)
+                    .background(MaterialTheme.colorScheme.surface)
+                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.6f), cardShape)
+                    .padding(14.dp),
+                verticalAlignment = Alignment.Top
             ) {
-                Row(
-                    modifier = Modifier.padding(14.dp),
-                    verticalAlignment = Alignment.Top
+                Box(
+                    modifier = Modifier
+                        .size(34.dp)
+                        .clip(CircleShape)
+                        .background(MaterialTheme.colorScheme.primaryContainer),
+                    contentAlignment = Alignment.Center
                 ) {
                     Icon(
                         Icons.Rounded.History,
                         contentDescription = null,
                         tint = MaterialTheme.colorScheme.primary,
-                        modifier = Modifier.padding(top = 2.dp)
+                        modifier = Modifier.size(18.dp)
                     )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(act.summary, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "${act.actorName} · ${SplittingEngine.formatDateTime(act.createdAtMillis)}",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(act.summary, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                    Spacer(Modifier.height(3.dp))
+                    Text(
+                        text = "${act.actorName} · ${SplittingEngine.formatDateTime(act.createdAtMillis)}",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
                 }
             }
         }
@@ -780,7 +1138,7 @@ fun AddExpenseDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -798,6 +1156,7 @@ fun AddExpenseDialog(
                     label = { Text("Tên khoản chi *") },
                     placeholder = { Text("VD: Lẩu nướng, Tiền phòng, Grab...") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -807,6 +1166,7 @@ fun AddExpenseDialog(
                     label = { Text("Số tiền (VND) *") },
                     keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     supportingText = {
                         if (amount > 0L) Text(SplittingEngine.formatVND(amount))
                     },
@@ -889,6 +1249,7 @@ fun AddExpenseDialog(
                     onValueChange = { note = it },
                     label = { Text("Ghi chú (không bắt buộc)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -900,6 +1261,7 @@ fun AddExpenseDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         enabled = canSubmit,
+                        shape = RoundedCornerShape(14.dp),
                         onClick = {
                             if (payer == null) return@Button
                             val splits = if (splitType == "equal") {
@@ -942,7 +1304,7 @@ fun AddMemberDialog(
 
     Dialog(onDismissRequest = onDismiss) {
         Surface(
-            shape = RoundedCornerShape(24.dp),
+            shape = RoundedCornerShape(26.dp),
             color = MaterialTheme.colorScheme.surface
         ) {
             Column(
@@ -958,6 +1320,7 @@ fun AddMemberDialog(
                     onValueChange = { name = it },
                     label = { Text("Tên thành viên *") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -977,6 +1340,7 @@ fun AddMemberDialog(
                     onValueChange = { bankAccount = it.filter { ch -> ch.isDigit() || ch.isLetter() } },
                     label = { Text("Số tài khoản (tùy chọn)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -985,6 +1349,7 @@ fun AddMemberDialog(
                     onValueChange = { bankAccountName = it },
                     label = { Text("Tên chủ TK (tùy chọn)") },
                     singleLine = true,
+                    shape = RoundedCornerShape(16.dp),
                     modifier = Modifier.fillMaxWidth()
                 )
 
@@ -996,6 +1361,7 @@ fun AddMemberDialog(
                     Spacer(Modifier.width(8.dp))
                     Button(
                         enabled = name.trim().isNotEmpty(),
+                        shape = RoundedCornerShape(14.dp),
                         onClick = {
                             onAdd(
                                 name,
