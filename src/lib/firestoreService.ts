@@ -1259,18 +1259,25 @@ export async function joinGroupViaShareLink(
   }
 }
 
-export function buildShareUrl(tokenId: string): string {
-  const url = new URL(window.location.href);
+function getPublicAppBaseUrl(): URL {
+  const nativeBase =
+    typeof window !== 'undefined' ? window.ChiaNhanhAndroid?.getPublicBaseUrl?.() : '';
+  const url = new URL(
+    nativeBase && /^https?:\/\//i.test(nativeBase) ? nativeBase : window.location.href
+  );
   url.search = '';
   url.hash = '';
+  return url;
+}
+
+export function buildShareUrl(tokenId: string): string {
+  const url = getPublicAppBaseUrl();
   url.searchParams.set('share', tokenId);
   return url.toString();
 }
 
 export function buildDebtShareUrl(tokenId: string, debtId: string): string {
-  const url = new URL(window.location.href);
-  url.search = '';
-  url.hash = '';
+  const url = getPublicAppBaseUrl();
   url.searchParams.set('share', tokenId);
   url.searchParams.set('debt', debtId);
   return url.toString();

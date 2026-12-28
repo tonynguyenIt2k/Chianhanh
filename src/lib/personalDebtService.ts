@@ -223,7 +223,11 @@ export function buildPersonalDebtNoteText(
 }
 
 export function buildPersonalDebtShareUrl(tokenId: string): string {
-  const url = new URL(window.location.href);
+  const nativeBase =
+    typeof window !== 'undefined' ? window.ChiaNhanhAndroid?.getPublicBaseUrl?.() : '';
+  const url = new URL(
+    nativeBase && /^https?:\/\//i.test(nativeBase) ? nativeBase : window.location.href
+  );
   url.search = '';
   url.hash = '';
   url.searchParams.set('pdebt', tokenId);

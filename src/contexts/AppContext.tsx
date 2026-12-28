@@ -13,6 +13,7 @@ import type { UserProfile } from '../types/models';
 
 interface ChiaNhanhAndroidBridge {
   isNativeApp?: () => boolean;
+  getPublicBaseUrl?: () => string;
   startGoogleAuth?: (authUrl: string) => void;
   consumePendingAuth?: () => string;
   setSystemBars?: (isDark: boolean) => void;
@@ -230,7 +231,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const signInWithGoogle = useCallback(async () => {
     if (window.ChiaNhanhAndroid?.startGoogleAuth) {
       try {
-        const authUrl = new URL(window.location.href);
+        const publicBase = window.ChiaNhanhAndroid.getPublicBaseUrl?.() || '';
+        const baseForAuth =
+          publicBase && /^https?:\/\//i.test(publicBase) ? publicBase : window.location.href;
+        const authUrl = new URL(baseForAuth);
         authUrl.search = '';
         authUrl.hash = '';
         authUrl.searchParams.set('native_auth', '1');

@@ -26,8 +26,8 @@ android {
 
         resValue "string", "launch_url", "${cleanAppUrl}/"
         resValue "string", "host_name", parsedHost
-        resValue "string", "shortcut_add_expense_url", "${cleanAppUrl}/?mode=group&amp;action=add-expense"
-        resValue "string", "shortcut_personal_debt_url", "${cleanAppUrl}/?mode=personal&amp;action=add-debt"
+        resValue "string", "shortcut_add_expense_url", "https://appassets.androidplatform.net/assets/www/index.html?mode=group&amp;action=add-expense"
+        resValue "string", "shortcut_personal_debt_url", "https://appassets.androidplatform.net/assets/www/index.html?mode=personal&amp;action=add-debt"
 
         manifestPlaceholders = [
             hostName: parsedHost
@@ -66,4 +66,5 @@ android {
 
 dependencies {
     implementation 'androidx.browser:browser:1.8.0'
+    implementation 'androidx.webkit:webkit:1.11.0'
 }

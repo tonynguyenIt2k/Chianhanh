@@ -28,22 +28,27 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import androidx.browser.customtabs.CustomTabsIntent;
+import androidx.webkit.WebViewAssetLoader;
 
 import org.json.JSONObject;
 
 /**
- * Fullscreen native Android Activity for ChiaNhanh.
- * Renders the app edge-to-edge without any browser chrome or address bar,
- * supports Home Screen Widget deep links, dynamic light/dark system bars,
- * and bridges Google Sign-In smoothly via Chrome Custom Tabs.
+ * Self-contained fullscreen native Android Activity for ChiaNhanh.
+ * Serves the bundled Vite web app directly from APK assets via WebViewAssetLoader
+ * (zero 404s, instant cold start, full offline support), supports Home Screen Widget
+ * deep links, dynamic light/dark system bars, and Chrome Custom Tab Google Sign-In.
  */
 public class MainActivity extends Activity {
 
+    public static final String LOCAL_HOST = "appassets.androidplatform.net";
+    public static final String LOCAL_BASE_URL = "https://" + LOCAL_HOST + "/assets/www/index.html";
+
     private WebView webView;
+    private WebViewAssetLoader assetLoader;
     private View splashOverlay;
     private View errorOverlay;
-    private String baseUrl;
-    private String allowedHost;
+    private String publicBaseUrl;
+    private String allowedPublicHost;
     private boolean pageLoadedOnce = false;
     private boolean hadMainFrameError = false;
     private String pendingIdToken = null;
@@ -54,8 +59,13 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
-        baseUrl = getString(R.string.launch_url);
-        allowedHost = getString(R.string.host_name);
+        publicBaseUrl = getString(R.string.launch_url);
+        allowedPublicHost = getString(R.string.host_name);
+
+        assetLoader = new WebViewAssetLoader.Builder()
+            .setDomain(LOCAL_HOST)
+            .addPathHandler("/assets/", new WebViewAssetLoader.AssetsPathHandler(this))
+            .build();
 
         boolean systemDark = isSystemDarkMode();
         applySystemBarTheme(systemDark);
@@ -97,6 +107,17 @@ public class MainActivity extends Activity {
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public WebResourceResponse shouldInterceptRequest(WebView view, WebResourceRequest request) {
+                if (request != null && request.getUrl() != null) {
+                    WebResourceResponse intercepted = assetLoader.shouldInterceptRequest(request.getUrl());
+                    if (intercepted != null) {
+                        return intercepted;
+                    }
+                }
+                return super.shouldInterceptRequest(view, request);
+            }
+
+            @Override
             public boolean shouldOverrideUrlLoading(WebView view, WebResourceRequest request) {
                 Uri uri = request.getUrl();
                 if (uri == null) return false;
@@ -108,7 +129,6 @@ public class MainActivity extends Activity {
                     return true;
                 }
 
-                // Let Android handle APK downloads and external links outside our app host
                 if (urlStr.toLowerCase().endsWith(".apk")) {
                     openExternally(uri);
                     return true;
@@ -116,8 +136,12 @@ public class MainActivity extends Activity {
 
                 if ("http".equals(scheme) || "https".equals(scheme)) {
                     String host = uri.getHost() != null ? uri.getHost() : "";
-                    if (host.equalsIgnoreCase(allowedHost)) {
+                    if (host.equalsIgnoreCase(LOCAL_HOST)) {
                         return false;
+                    }
+                    if (host.equalsIgnoreCase(allowedPublicHost)) {
+                        loadAppUrl(mapToBundledUrl(uri));
+                        return true;
                     }
                     openExternally(uri);
                     return true;
@@ -198,10 +222,11 @@ public class MainActivity extends Activity {
             return;
         }
 
-        if (("https".equalsIgnoreCase(data.getScheme()) || "http".equalsIgnoreCase(data.getScheme()))
-                && data.getHost() != null
-                && data.getHost().equalsIgnoreCase(allowedHost)) {
-            loadAppUrl(data.toString());
+        if ("https".equalsIgnoreCase(data.getScheme()) || "http".equalsIgnoreCase(data.getScheme())) {
+            String host = data.getHost() != null ? data.getHost() : "";
+            if (host.equalsIgnoreCase(LOCAL_HOST) || host.equalsIgnoreCase(allowedPublicHost)) {
+                loadAppUrl(mapToBundledUrl(data));
+            }
         }
     }
 
@@ -222,20 +247,30 @@ public class MainActivity extends Activity {
         super.onDestroy();
     }
 
+    private String mapToBundledUrl(Uri incoming) {
+        if (incoming == null) return LOCAL_BASE_URL;
+        String query = incoming.getEncodedQuery();
+        if (query != null && !query.isEmpty()) {
+            return LOCAL_BASE_URL + "?" + query;
+        }
+        return LOCAL_BASE_URL;
+    }
+
     private String resolveLaunchUrl(Intent intent) {
         if (intent != null && intent.getData() != null) {
             Uri data = intent.getData();
             if ("chianhanh".equalsIgnoreCase(data.getScheme()) && "auth-callback".equalsIgnoreCase(data.getHost())) {
                 handleAuthCallbackUri(data);
-                return baseUrl;
+                return LOCAL_BASE_URL;
             }
-            if (("https".equalsIgnoreCase(data.getScheme()) || "http".equalsIgnoreCase(data.getScheme()))
-                    && data.getHost() != null
-                    && data.getHost().equalsIgnoreCase(allowedHost)) {
-                return data.toString();
+            if ("https".equalsIgnoreCase(data.getScheme()) || "http".equalsIgnoreCase(data.getScheme())) {
+                String host = data.getHost() != null ? data.getHost() : "";
+                if (host.equalsIgnoreCase(LOCAL_HOST) || host.equalsIgnoreCase(allowedPublicHost)) {
+                    return mapToBundledUrl(data);
+                }
             }
         }
-        return baseUrl;
+        return LOCAL_BASE_URL;
     }
 
     private void loadAppUrl(String url) {
@@ -395,7 +430,7 @@ public class MainActivity extends Activity {
         icon.setLayoutParams(new LinearLayout.LayoutParams(dp(64), dp(64)));
 
         TextView heading = new TextView(this);
-        heading.setText("Không thể kết nối máy chủ");
+        heading.setText("Không thể tải ứng dụng");
         heading.setTextSize(18f);
         heading.setTextColor(isDark ? Color.parseColor("#FFF8FB") : Color.parseColor("#2D2235"));
         heading.setTypeface(heading.getTypeface(), android.graphics.Typeface.BOLD);
@@ -408,7 +443,7 @@ public class MainActivity extends Activity {
         heading.setLayoutParams(hParams);
 
         TextView desc = new TextView(this);
-        desc.setText("Vui lòng kiểm tra kết nối mạng Wi-Fi / 4G rồi nhấn thử lại.");
+        desc.setText("Vui lòng nhấn thử lại để tải lại giao diện ChiaNhanh.");
         desc.setTextSize(14f);
         desc.setTextColor(isDark ? Color.parseColor("#B4A3C8") : Color.parseColor("#847292"));
         desc.setGravity(Gravity.CENTER);
@@ -431,7 +466,7 @@ public class MainActivity extends Activity {
         );
         bParams.topMargin = dp(20);
         retryBtn.setLayoutParams(bParams);
-        retryBtn.setOnClickListener(v -> loadAppUrl(baseUrl));
+        retryBtn.setOnClickListener(v -> loadAppUrl(LOCAL_BASE_URL));
 
         container.addView(icon);
         container.addView(heading);
@@ -444,6 +479,11 @@ public class MainActivity extends Activity {
         @JavascriptInterface
         public boolean isNativeApp() {
             return true;
+        }
+
+        @JavascriptInterface
+        public String getPublicBaseUrl() {
+            return publicBaseUrl != null ? publicBaseUrl : "";
         }
 
         @JavascriptInterface

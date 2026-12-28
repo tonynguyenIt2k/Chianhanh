@@ -5,7 +5,7 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
-export default defineConfig(() => {
+export default defineConfig(({ command }) => {
   const rawBase = (process.env.VITE_BASE_PATH || '/').trim();
   const base =
     rawBase === './' || rawBase === '.'
@@ -20,6 +20,7 @@ export default defineConfig(() => {
       react(),
       tailwindcss(),
       VitePWA({
+        disable: command !== 'build',
         registerType: 'autoUpdate',
         includeAssets: [
           'favicon.svg',

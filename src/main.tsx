@@ -3,7 +3,9 @@ import {registerSW} from 'virtual:pwa-register';
 import App from './App.tsx';
 import './index.css';
 
-// Register PWA service worker with automatic silent updates
-registerSW({immediate: true});
+// Register PWA service worker with automatic silent updates in web production builds
+if (import.meta.env.PROD && !window.ChiaNhanhAndroid?.isNativeApp?.()) {
+  registerSW({immediate: true});
+}
 
 createRoot(document.getElementById('root')!).render(<App />);

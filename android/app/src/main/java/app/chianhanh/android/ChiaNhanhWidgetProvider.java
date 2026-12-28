@@ -10,35 +10,32 @@ import android.widget.RemoteViews;
 
 /**
  * Native Android Home Screen Widget for ChiaNhanh.
- * Opens the fullscreen MainActivity directly with 1-tap quick actions.
+ * Opens the self-contained fullscreen MainActivity directly with 1-tap quick actions.
  */
 public class ChiaNhanhWidgetProvider extends AppWidgetProvider {
 
     @Override
     public void onUpdate(Context context, AppWidgetManager appWidgetManager, int[] appWidgetIds) {
-        String baseUrl = context.getString(R.string.launch_url);
-        if (baseUrl.endsWith("/")) {
-            baseUrl = baseUrl.substring(0, baseUrl.length() - 1);
-        }
+        String baseUrl = MainActivity.LOCAL_BASE_URL;
 
         for (int appWidgetId : appWidgetIds) {
             RemoteViews views = new RemoteViews(context.getPackageName(), R.layout.widget_chianhanh);
 
             views.setOnClickPendingIntent(
                 R.id.widget_header,
-                createLaunchIntent(context, baseUrl + "/", 100 + appWidgetId)
+                createLaunchIntent(context, baseUrl, 100 + appWidgetId)
             );
             views.setOnClickPendingIntent(
                 R.id.widget_btn_add_expense,
-                createLaunchIntent(context, baseUrl + "/?mode=group&action=add-expense", 200 + appWidgetId)
+                createLaunchIntent(context, baseUrl + "?mode=group&action=add-expense", 200 + appWidgetId)
             );
             views.setOnClickPendingIntent(
                 R.id.widget_btn_personal_debt,
-                createLaunchIntent(context, baseUrl + "/?mode=personal&action=add-debt", 300 + appWidgetId)
+                createLaunchIntent(context, baseUrl + "?mode=personal&action=add-debt", 300 + appWidgetId)
             );
             views.setOnClickPendingIntent(
                 R.id.widget_btn_groups,
-                createLaunchIntent(context, baseUrl + "/?mode=group", 400 + appWidgetId)
+                createLaunchIntent(context, baseUrl + "?mode=group", 400 + appWidgetId)
             );
 
             appWidgetManager.updateAppWidget(appWidgetId, views);
