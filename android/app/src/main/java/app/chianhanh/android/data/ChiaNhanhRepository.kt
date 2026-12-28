@@ -2,6 +2,7 @@ package app.chianhanh.android.data
 
 import app.chianhanh.android.BuildConfig
 import app.chianhanh.android.model.ActivityLog
+import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.Expense
 import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
@@ -11,6 +12,7 @@ import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
 import app.chianhanh.android.model.Settlement
+import app.chianhanh.android.model.ShareLink
 import app.chianhanh.android.model.UserMembership
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.util.SplittingEngine
@@ -644,16 +646,49 @@ class ChiaNhanhRepository {
         batch.commit().await()
     }
 
+    fun observeGroupShareLinks(uid: String, groupId: String): Flow<List<ShareLink>> = callbackFlow {
+        val reg = db.collection("shareLinks")
+            .whereEqualTo("createdByUid", uid)
+            .limit(50)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents
+                    ?.mapNotNull { doc ->
+                        val docGroupId = doc.getString("groupId") ?: return@mapNotNull null
+                        if (docGroupId != groupId) return@mapNotNull null
+                        ShareLink(
+                            tokenId = doc.getString("tokenId") ?: doc.id,
+                            groupId = docGroupId,
+                            groupName = doc.getString("groupName") ?: "",
+                            groupCategory = doc.getString("groupCategory") ?: "an_uong",
+                            accessMode = doc.getString("accessMode") ?: "view",
+                            active = doc.getBoolean("active") ?: true,
+                            createdByUid = doc.getString("createdByUid") ?: uid,
+                            createdByName = doc.getString("createdByName") ?: "",
+                            createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                        )
+                    }
+                    ?.sortedByDescending { it.createdAtMillis }
+                    ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
     suspend fun createShareLink(
         group: Group,
         actorUid: String,
         actorName: String,
-        accessMode: String = "view"
+        accessMode: String = "track"
     ): String {
-        val tokenId = randomToken(20)
+        val safeMode = when (accessMode) {
+            "view", "track", "edit" -> accessMode
+            else -> "track"
+        }
+        val tokenId = "lk_${randomToken(20)}"
         val linkRef = db.collection("shareLinks").document(tokenId)
         val groupRef = db.collection("groups").document(group.id)
         val actRef = groupRef.collection("activities").document()
+        val modeLabel = CategoryLabels.shareModeLabel(safeMode)
 
         val batch = db.batch()
         batch.set(
@@ -663,7 +698,7 @@ class ChiaNhanhRepository {
                 "groupId" to group.id,
                 "groupName" to group.name.take(100),
                 "groupCategory" to group.category,
-                "accessMode" to accessMode,
+                "accessMode" to safeMode,
                 "active" to true,
                 "createdByUid" to actorUid,
                 "createdByName" to actorName.take(80),
@@ -671,12 +706,19 @@ class ChiaNhanhRepository {
                 "updatedAt" to FieldValue.serverTimestamp()
             )
         )
-        if (accessMode == "view" || accessMode == "track") {
+        if (safeMode == "view") {
             batch.update(
                 groupRef,
                 mapOf(
                     "guestViewEnabled" to true,
-                    "guestTrackEnabled" to (group.guestTrackEnabled || accessMode == "track"),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        } else if (safeMode == "track") {
+            batch.update(
+                groupRef,
+                mapOf(
+                    "guestTrackEnabled" to true,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
             )
@@ -689,12 +731,77 @@ class ChiaNhanhRepository {
                 actorUid = actorUid,
                 actorName = actorName,
                 targetId = tokenId,
-                targetLabel = accessMode,
-                summary = "$actorName đã tạo liên kết chia sẻ nhóm"
+                targetLabel = modeLabel,
+                summary = "$actorName đã tạo liên kết chia sẻ quyền \"$modeLabel\""
             )
         )
         batch.commit().await()
         return "${BuildConfig.APP_URL}/?share=$tokenId"
+    }
+
+    suspend fun toggleShareLinkStatus(
+        link: ShareLink,
+        nextActive: Boolean,
+        allGroupLinks: List<ShareLink>,
+        actorUid: String,
+        actorName: String
+    ) {
+        val linkRef = db.collection("shareLinks").document(link.tokenId)
+        val groupRef = db.collection("groups").document(link.groupId)
+        val actRef = groupRef.collection("activities").document()
+        val modeLabel = CategoryLabels.shareModeLabel(link.accessMode)
+
+        val batch = db.batch()
+        batch.update(
+            linkRef,
+            mapOf(
+                "active" to nextActive,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+
+        if (link.accessMode == "view" || link.accessMode == "track") {
+            val remainingActiveForMode = allGroupLinks.any { item ->
+                if (item.accessMode != link.accessMode) false
+                else if (item.tokenId == link.tokenId) nextActive
+                else item.active
+            }
+            if (link.accessMode == "view") {
+                batch.update(
+                    groupRef,
+                    mapOf(
+                        "guestViewEnabled" to remainingActiveForMode,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            } else {
+                batch.update(
+                    groupRef,
+                    mapOf(
+                        "guestTrackEnabled" to remainingActiveForMode,
+                        "updatedAt" to FieldValue.serverTimestamp()
+                    )
+                )
+            }
+        }
+
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = link.groupId,
+                action = if (nextActive) "share_link_created" else "share_link_revoked",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = link.tokenId,
+                targetLabel = modeLabel,
+                summary = if (nextActive) {
+                    "$actorName đã kích hoạt lại link chia sẻ quyền \"$modeLabel\""
+                } else {
+                    "$actorName đã tắt link chia sẻ quyền \"$modeLabel\""
+                }
+            )
+        )
+        batch.commit().await()
     }
 
     // -------------------------------------------------------------------------
@@ -1000,6 +1107,58 @@ class ChiaNhanhRepository {
         )
         batch.commit().await()
         return "${BuildConfig.APP_URL}/?pdebt=$tokenId"
+    }
+
+    suspend fun updatePersonalDebtAllowDebtorAdd(
+        uid: String,
+        ledger: PersonalDebtLedger,
+        allowDebtorAdd: Boolean
+    ) {
+        val ledgerRef = db.collection("users").document(uid)
+            .collection("personalDebts").document(ledger.id)
+        val batch = db.batch()
+        batch.update(
+            ledgerRef,
+            mapOf(
+                "allowDebtorAdd" to allowDebtorAdd,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        if (ledger.shareToken.length >= 16) {
+            val slipRef = db.collection("personalDebtSlips").document(ledger.shareToken)
+            batch.update(
+                slipRef,
+                mapOf(
+                    "allowDebtorAdd" to allowDebtorAdd,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        batch.commit().await()
+    }
+
+    suspend fun revokePersonalDebtSlip(uid: String, ledger: PersonalDebtLedger) {
+        if (ledger.shareToken.isBlank()) return
+        val tokenId = ledger.shareToken
+        val reqSnap = db.collection("personalDebtSlips").document(tokenId)
+            .collection("paymentRequests")
+            .limit(100)
+            .get()
+            .await()
+
+        val batch = db.batch()
+        reqSnap.documents.forEach { d -> batch.delete(d.reference) }
+        batch.delete(db.collection("personalDebtSlips").document(tokenId))
+        batch.update(
+            db.collection("users").document(uid).collection("personalDebts").document(ledger.id),
+            mapOf(
+                "shareToken" to "",
+                "allowDebtorAdd" to false,
+                "pendingRequestCount" to 0,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.commit().await()
     }
 
     suspend fun approvePaymentRequest(

@@ -28,6 +28,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
@@ -46,9 +47,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
 import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.UserMembership
+import app.chianhanh.android.ui.components.ChiaBottomSheet
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
@@ -292,71 +293,86 @@ fun CreateGroupDialog(
     var category by remember { mutableStateOf("an_uong") }
     var membersText by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Tạo nhóm chia tiền", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "Tạo nhóm chia tiền",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tên nhóm *") },
-                    placeholder = { Text("VD: Ăn lẩu cuối tuần, Đà Lạt...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Tên nhóm *") },
+                placeholder = { Text("VD: Ăn lẩu cuối tuần, Đà Lạt...") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                Text("Danh mục", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    items(CategoryLabels.groupCategories) { (code, label) ->
-                        FilterChip(
-                            selected = category == code,
-                            onClick = { category = code },
-                            label = { Text(label) }
-                        )
-                    }
+            Text(
+                text = "Danh mục",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(CategoryLabels.groupCategories) { (code, label) ->
+                    FilterChip(
+                        selected = category == code,
+                        onClick = { category = code },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
                 }
+            }
 
-                OutlinedTextField(
-                    value = membersText,
-                    onValueChange = { membersText = it },
-                    label = { Text("Thêm nhanh thành viên (cách nhau dấu phẩy)") },
-                    placeholder = { Text("VD: Minh, Lan, Huy") },
+            OutlinedTextField(
+                value = membersText,
+                onValueChange = { membersText = it },
+                label = { Text("Thêm nhanh thành viên (cách nhau dấu phẩy)") },
+                placeholder = { Text("VD: Minh, Lan, Huy") },
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Ghi chú (không bắt buộc)") },
+                maxLines = 2,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = description,
-                    onValueChange = { description = it },
-                    label = { Text("Ghi chú (không bắt buộc)") },
-                    maxLines = 2,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Hủy") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        onClick = { onCreate(name, description, category, membersText) },
-                        enabled = name.trim().isNotEmpty(),
-                        shape = RoundedCornerShape(14.dp)
-                    ) {
-                        Text("Tạo nhóm")
-                    }
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    onClick = { onCreate(name, description, category, membersText) },
+                    enabled = name.trim().isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f)
+                ) {
+                    Text("Tạo nhóm", maxLines = 1, softWrap = false)
                 }
             }
         }

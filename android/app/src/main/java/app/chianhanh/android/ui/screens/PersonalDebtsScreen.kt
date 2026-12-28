@@ -65,6 +65,7 @@ import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
+import app.chianhanh.android.ui.components.ChiaBottomSheet
 import app.chianhanh.android.ui.components.DockTone
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
@@ -414,14 +415,14 @@ fun PersonalLedgerDetailScreen(
     onBack: () -> Unit,
     onJumpToGroups: () -> Unit,
     onAddEntry: (type: String, amount: Long, note: String) -> Unit,
-    onShareSlip: (allowDebtorAdd: Boolean) -> Unit,
+    onToggleAllowDebtorAdd: (Boolean) -> Unit,
+    onOpenShareSlip: () -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
     onApproveRequest: (PersonalDebtPaymentRequest) -> Unit,
     onRejectRequest: (PersonalDebtPaymentRequest) -> Unit,
     onDeleteLedger: () -> Unit
 ) {
     var entryModalType by remember { mutableStateOf<String?>(null) }
-    var allowDebtorAdd by remember(ledger.allowDebtorAdd) { mutableStateOf(ledger.allowDebtorAdd) }
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
 
@@ -585,8 +586,8 @@ fun PersonalLedgerDetailScreen(
                                     )
                                     Spacer(Modifier.width(8.dp))
                                     Switch(
-                                        checked = allowDebtorAdd,
-                                        onCheckedChange = { allowDebtorAdd = it }
+                                        checked = ledger.allowDebtorAdd,
+                                        onCheckedChange = { onToggleAllowDebtorAdd(it) }
                                     )
                                 }
 
@@ -596,7 +597,7 @@ fun PersonalLedgerDetailScreen(
                                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
                                     OutlinedButton(
-                                        onClick = { onShareSlip(allowDebtorAdd) },
+                                        onClick = onOpenShareSlip,
                                         modifier = Modifier.weight(1f),
                                         shape = RoundedCornerShape(16.dp),
                                         contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp)
@@ -871,76 +872,85 @@ fun CreatePersonalLedgerDialog(
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Text(
+                text = "Tạo sổ nợ cá nhân",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            OutlinedTextField(
+                value = personName,
+                onValueChange = { personName = it },
+                label = { Text("Tên người liên quan *") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = direction == "they_owe_me",
+                    onClick = { direction = "they_owe_me" },
+                    label = { Text("Họ nợ mình", maxLines = 1, softWrap = false) }
+                )
+                FilterChip(
+                    selected = direction == "i_owe_them",
+                    onClick = { direction = "i_owe_them" },
+                    label = { Text("Mình nợ họ", maxLines = 1, softWrap = false) }
+                )
+            }
+
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter(Char::isDigit) },
+                label = { Text("Số tiền ban đầu (VND)") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Ghi chú") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Tạo sổ nợ cá nhân", style = MaterialTheme.typography.titleLarge)
-
-                OutlinedTextField(
-                    value = personName,
-                    onValueChange = { personName = it },
-                    label = { Text("Tên người liên quan *") },
-                    singleLine = true,
+                OutlinedButton(
+                    onClick = onDismiss,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    FilterChip(
-                        selected = direction == "they_owe_me",
-                        onClick = { direction = "they_owe_me" },
-                        label = { Text("Họ nợ mình") }
-                    )
-                    FilterChip(
-                        selected = direction == "i_owe_them",
-                        onClick = { direction = "i_owe_them" },
-                        label = { Text("Mình nợ họ") }
-                    )
-                }
-
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter(Char::isDigit) },
-                    label = { Text("Số tiền ban đầu (VND)") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Ghi chú") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Hủy") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = personName.trim().isNotEmpty(),
-                        shape = RoundedCornerShape(14.dp),
-                        onClick = {
-                            val amt = amountText.filter(Char::isDigit).toLongOrNull() ?: 0L
-                            onCreate(personName, direction, amt, note)
-                        }
-                    ) {
-                        Text("Tạo sổ")
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    enabled = personName.trim().isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = {
+                        val amt = amountText.filter(Char::isDigit).toLongOrNull() ?: 0L
+                        onCreate(personName, direction, amt, note)
                     }
+                ) {
+                    Text("Tạo sổ", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -959,65 +969,75 @@ private fun AddPersonalEntryDialog(
     val amount = amountText.filter(Char::isDigit).toLongOrNull() ?: 0L
     val isAdd = type == "add"
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text(
-                    text = if (isAdd) "Ghi thêm (+) vào sổ nợ" else "Ghi nhận (-) đã thanh toán",
-                    style = MaterialTheme.typography.titleLarge
-                )
+            Text(
+                text = if (isAdd) "Ghi thêm (+) vào sổ nợ" else "Ghi nhận (-) đã thanh toán",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter(Char::isDigit) },
-                    label = { Text("Số tiền (VND) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    supportingText = {
-                        if (!isAdd && maxSubtract > 0L) {
-                            Text("Hiện còn nợ: ${SplittingEngine.formatVND(maxSubtract)}")
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                if (!isAdd && maxSubtract > 0L) {
-                    TextButton(onClick = { amountText = maxSubtract.toString() }) {
-                        Text("Trả hết (${SplittingEngine.formatVND(maxSubtract)})")
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter(Char::isDigit) },
+                label = { Text("Số tiền (VND) *") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                supportingText = {
+                    if (!isAdd && maxSubtract > 0L) {
+                        Text("Hiện còn nợ: ${SplittingEngine.formatVND(maxSubtract)}")
                     }
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            if (!isAdd && maxSubtract > 0L) {
+                TextButton(onClick = { amountText = maxSubtract.toString() }) {
+                    Text(
+                        text = "Trả hết (${SplittingEngine.formatVND(maxSubtract)})",
+                        maxLines = 1,
+                        softWrap = false
+                    )
                 }
+            }
 
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Nội dung") },
-                    singleLine = true,
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Nội dung") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Hủy") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = amount > 0L,
-                        shape = RoundedCornerShape(14.dp),
-                        onClick = { onSave(amount, note) }
-                    ) {
-                        Text(if (isAdd) "Cộng nợ" else "Trừ nợ")
-                    }
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    enabled = amount > 0L,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = { onSave(amount, note) }
+                ) {
+                    Text(if (isAdd) "Cộng nợ" else "Trừ nợ", maxLines = 1, softWrap = false)
                 }
             }
         }

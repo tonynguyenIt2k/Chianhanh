@@ -86,6 +86,7 @@ import app.chianhanh.android.model.MemberBalance
 import app.chianhanh.android.model.Settlement
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
+import app.chianhanh.android.ui.components.ChiaBottomSheet
 import app.chianhanh.android.ui.components.DockTone
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
@@ -1269,156 +1270,195 @@ fun AddExpenseDialog(
         participants.isNotEmpty() &&
         (splitType == "equal" || abs(pctSum - 100.0) < 0.1)
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .verticalScroll(rememberScrollState())
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
-            ) {
-                Text("Thêm khoản chi mới", style = MaterialTheme.typography.titleLarge)
+            Text(
+                text = "Thêm khoản chi mới",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
 
-                OutlinedTextField(
-                    value = title,
-                    onValueChange = { title = it },
-                    label = { Text("Tên khoản chi *") },
-                    placeholder = { Text("VD: Lẩu nướng, Tiền phòng, Grab...") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
+            OutlinedTextField(
+                value = title,
+                onValueChange = { title = it },
+                label = { Text("Tên khoản chi *") },
+                placeholder = { Text("VD: Lẩu nướng, Tiền phòng, Grab...") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                OutlinedTextField(
-                    value = amountText,
-                    onValueChange = { amountText = it.filter(Char::isDigit) },
-                    label = { Text("Số tiền (VND) *") },
-                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    supportingText = {
-                        if (amount > 0L) Text(SplittingEngine.formatVND(amount))
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                )
+            OutlinedTextField(
+                value = amountText,
+                onValueChange = { amountText = it.filter(Char::isDigit) },
+                label = { Text("Số tiền (VND) *") },
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                supportingText = {
+                    if (amount > 0L) Text(SplittingEngine.formatVND(amount))
+                },
+                modifier = Modifier.fillMaxWidth()
+            )
 
-                Text("Danh mục", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(CategoryLabels.expenseCategories) { (code, label) ->
-                        FilterChip(
-                            selected = category == code,
-                            onClick = { category = code },
-                            label = { Text(label) }
-                        )
-                    }
-                }
-
-                Text("Ai đã trả tiền?", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(members) { m ->
-                        FilterChip(
-                            selected = payerId == m.id,
-                            onClick = { payerId = m.id },
-                            label = { Text(m.name) }
-                        )
-                    }
-                }
-
-                Text("Cách chia", style = MaterialTheme.typography.labelLarge)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(
+                text = "Danh mục",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(CategoryLabels.expenseCategories) { (code, label) ->
                     FilterChip(
-                        selected = splitType == "equal",
-                        onClick = { splitType = "equal" },
-                        label = { Text("Chia đều") }
+                        selected = category == code,
+                        onClick = { category = code },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
                     )
+                }
+            }
+
+            Text(
+                text = "Ai đã trả tiền?",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(members) { m ->
                     FilterChip(
-                        selected = splitType == "percentage",
-                        onClick = { splitType = "percentage" },
-                        label = { Text("Theo %") }
+                        selected = payerId == m.id,
+                        onClick = { payerId = m.id },
+                        label = { Text(m.name, maxLines = 1, softWrap = false) }
                     )
                 }
+            }
 
-                Text("Người tham gia chia (${participants.size})", style = MaterialTheme.typography.labelLarge)
-                members.forEach { m ->
-                    val checked = selectedMemberIds[m.id] == true
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .clickable { selectedMemberIds[m.id] = !checked },
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Checkbox(
-                            checked = checked,
-                            onCheckedChange = { selectedMemberIds[m.id] = it }
-                        )
-                        Text(m.name, modifier = Modifier.weight(1f))
-                        if (splitType == "percentage" && checked) {
-                            OutlinedTextField(
-                                value = pctInputs[m.id].orEmpty(),
-                                onValueChange = { v -> pctInputs[m.id] = v.filter { it.isDigit() || it == '.' } },
-                                suffix = { Text("%") },
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                modifier = Modifier.width(88.dp)
-                            )
-                        }
-                    }
-                }
-
-                if (splitType == "percentage") {
-                    Text(
-                        text = "Tổng phần trăm: ${"%.1f".format(pctSum)}% (cần đúng 100%)",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (abs(pctSum - 100.0) < 0.1) ChiaColors.TealPositive else MaterialTheme.colorScheme.error
-                    )
-                }
-
-                OutlinedTextField(
-                    value = note,
-                    onValueChange = { note = it },
-                    label = { Text("Ghi chú (không bắt buộc)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
+            Text(
+                text = "Cách chia",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                FilterChip(
+                    selected = splitType == "equal",
+                    onClick = { splitType = "equal" },
+                    label = { Text("Chia đều", maxLines = 1, softWrap = false) }
                 )
+                FilterChip(
+                    selected = splitType == "percentage",
+                    onClick = { splitType = "percentage" },
+                    label = { Text("Theo %", maxLines = 1, softWrap = false) }
+                )
+            }
 
+            Text(
+                text = "Người tham gia chia (${participants.size})",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            members.forEach { m ->
+                val checked = selectedMemberIds[m.id] == true
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clickable { selectedMemberIds[m.id] = !checked },
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Hủy", maxLines = 1, softWrap = false) }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = canSubmit,
-                        shape = RoundedCornerShape(14.dp),
-                        onClick = {
-                            if (payer == null) return@Button
-                            val splits = if (splitType == "equal") {
-                                SplittingEngine.computeEqualSplits(amount, participants)
-                            } else {
-                                SplittingEngine.computePercentageSplits(
-                                    amount,
-                                    participants.map { it to (pctInputs[it.id]?.toDoubleOrNull() ?: 0.0) }
-                                )
-                            }
-                            onSave(
-                                title,
+                    Checkbox(
+                        checked = checked,
+                        onCheckedChange = { selectedMemberIds[m.id] = it }
+                    )
+                    Text(
+                        text = m.name,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        maxLines = 1,
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis,
+                        modifier = Modifier.weight(1f)
+                    )
+                    if (splitType == "percentage" && checked) {
+                        OutlinedTextField(
+                            value = pctInputs[m.id].orEmpty(),
+                            onValueChange = { v -> pctInputs[m.id] = v.filter { it.isDigit() || it == '.' } },
+                            suffix = { Text("%") },
+                            singleLine = true,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier.width(88.dp)
+                        )
+                    }
+                }
+            }
+
+            if (splitType == "percentage") {
+                Text(
+                    text = "Tổng phần trăm: ${"%.1f".format(pctSum)}% (cần đúng 100%)",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (abs(pctSum - 100.0) < 0.1) ChiaColors.TealPositive else MaterialTheme.colorScheme.error
+                )
+            }
+
+            OutlinedTextField(
+                value = note,
+                onValueChange = { note = it },
+                label = { Text("Ghi chú (không bắt buộc)") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    enabled = canSubmit,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = {
+                        if (payer == null) return@Button
+                        val splits = if (splitType == "equal") {
+                            SplittingEngine.computeEqualSplits(amount, participants)
+                        } else {
+                            SplittingEngine.computePercentageSplits(
                                 amount,
-                                category,
-                                payer,
-                                splitType,
-                                splits,
-                                note,
-                                SplittingEngine.todayIso()
+                                participants.map { it to (pctInputs[it.id]?.toDoubleOrNull() ?: 0.0) }
                             )
                         }
-                    ) {
-                        Text("Lưu khoản chi", maxLines = 1, softWrap = false)
+                        onSave(
+                            title,
+                            amount,
+                            category,
+                            payer,
+                            splitType,
+                            splits,
+                            note,
+                            SplittingEngine.todayIso()
+                        )
                     }
+                ) {
+                    Text("Lưu khoản chi", maxLines = 1, softWrap = false)
                 }
             }
         }
@@ -1435,77 +1475,92 @@ fun AddMemberDialog(
     var bankAccount by remember { mutableStateOf("") }
     var bankAccountName by remember { mutableStateOf("") }
 
-    Dialog(onDismissRequest = onDismiss) {
-        Surface(
-            shape = RoundedCornerShape(26.dp),
-            color = MaterialTheme.colorScheme.surface
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .padding(20.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+            Text(
+                text = "Thêm thành viên",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Tên thành viên *") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = "Ngân hàng VietQR (tùy chọn)",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(VietQrGenerator.VIETNAM_BANKS) { bank ->
+                    FilterChip(
+                        selected = bankCode == bank.code,
+                        onClick = { bankCode = bank.code },
+                        label = { Text(bank.shortName, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = bankAccount,
+                onValueChange = { bankAccount = it.filter { ch -> ch.isDigit() || ch.isLetter() } },
+                label = { Text("Số tài khoản (tùy chọn)") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = bankAccountName,
+                onValueChange = { bankAccountName = it },
+                label = { Text("Tên chủ TK (tùy chọn)") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Text("Thêm thành viên", style = MaterialTheme.typography.titleLarge)
-
-                OutlinedTextField(
-                    value = name,
-                    onValueChange = { name = it },
-                    label = { Text("Tên thành viên *") },
-                    singleLine = true,
+                OutlinedButton(
+                    onClick = onDismiss,
                     shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Text("Ngân hàng VietQR (tùy chọn)", style = MaterialTheme.typography.labelLarge)
-                LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    items(VietQrGenerator.VIETNAM_BANKS) { bank ->
-                        FilterChip(
-                            selected = bankCode == bank.code,
-                            onClick = { bankCode = bank.code },
-                            label = { Text(bank.shortName) }
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    enabled = name.trim().isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = {
+                        onAdd(
+                            name,
+                            if (bankAccount.isNotBlank()) bankCode else "",
+                            bankAccount,
+                            bankAccountName
                         )
                     }
-                }
-
-                OutlinedTextField(
-                    value = bankAccount,
-                    onValueChange = { bankAccount = it.filter { ch -> ch.isDigit() || ch.isLetter() } },
-                    label = { Text("Số tài khoản (tùy chọn)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                OutlinedTextField(
-                    value = bankAccountName,
-                    onValueChange = { bankAccountName = it },
-                    label = { Text("Tên chủ TK (tùy chọn)") },
-                    singleLine = true,
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth()
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.End
                 ) {
-                    TextButton(onClick = onDismiss) { Text("Hủy") }
-                    Spacer(Modifier.width(8.dp))
-                    Button(
-                        enabled = name.trim().isNotEmpty(),
-                        shape = RoundedCornerShape(14.dp),
-                        onClick = {
-                            onAdd(
-                                name,
-                                if (bankAccount.isNotBlank()) bankCode else "",
-                                bankAccount,
-                                bankAccountName
-                            )
-                        }
-                    ) {
-                        Text("Thêm")
-                    }
+                    Text("Thêm thành viên", maxLines = 1, softWrap = false)
                 }
             }
         }

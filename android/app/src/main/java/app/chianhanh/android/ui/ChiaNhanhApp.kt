@@ -51,9 +51,10 @@ import app.chianhanh.android.ui.components.DockTone
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
+import app.chianhanh.android.ui.components.PersonalSlipShareBottomSheet
+import app.chianhanh.android.ui.components.ShareLinksBottomSheet
 import app.chianhanh.android.ui.components.UpdateAvailableBanner
 import app.chianhanh.android.ui.components.VietQrDialog
-import app.chianhanh.android.ui.components.sharePlainText
 import app.chianhanh.android.ui.screens.AddExpenseDialog
 import app.chianhanh.android.ui.screens.AddMemberDialog
 import app.chianhanh.android.ui.screens.CreateGroupDialog
@@ -140,14 +141,7 @@ fun ChiaNhanhApp(
                             if (next) onRequestNotificationPermission()
                             viewModel.toggleNativeNotifications(next)
                         },
-                        onShareGroup = {
-                            viewModel.createGroupShareLink { url ->
-                                sharePlainText(
-                                    context,
-                                    "Xem chi tiêu nhóm \"${state.activeGroup?.name ?: "ChiaNhanh"}\": $url"
-                                )
-                            }
-                        },
+                        onShareGroup = { viewModel.setShareLinksModal(true) },
                         onOpenAddExpense = { viewModel.setAddExpenseModal(true) },
                         onDeleteExpense = { viewModel.requestDeleteExpense(it) },
                         onOpenAddMember = { viewModel.setAddMemberModal(true) },
@@ -181,14 +175,8 @@ fun ChiaNhanhApp(
                             viewModel.setTab(WorkspaceTab.GROUPS)
                         },
                         onAddEntry = { type, amount, note -> viewModel.addPersonalEntry(type, amount, note) },
-                        onShareSlip = { allowAdd ->
-                            viewModel.sharePersonalSlip(allowAdd) { url ->
-                                sharePlainText(
-                                    context,
-                                    "Phiếu đối chiếu sổ nợ (${ledger.personName}): $url"
-                                )
-                            }
-                        },
+                        onToggleAllowDebtorAdd = { allow -> viewModel.updatePersonalSlipPermission(allow) },
+                        onOpenShareSlip = { viewModel.setPersonalSlipModal(true) },
                         onOpenQr = { viewModel.showQrModal(it) },
                         onApproveRequest = { viewModel.approvePaymentRequest(it) },
                         onRejectRequest = { viewModel.rejectPaymentRequest(it) },
@@ -370,6 +358,33 @@ fun ChiaNhanhApp(
                     onAdd = { name, bankCode, bankAccount, bankAccountName ->
                         viewModel.addMember(name, bankCode, bankAccount, bankAccountName)
                     }
+                )
+            }
+
+            if (state.openShareLinksModal && state.activeGroup != null) {
+                ShareLinksBottomSheet(
+                    group = state.activeGroup!!,
+                    shareLinks = state.shareLinks,
+                    canCreateShareLink = state.canCreateShareLink,
+                    busy = state.busy,
+                    onCreateLink = { mode, onReady ->
+                        viewModel.createGroupShareLink(mode, onReady)
+                    },
+                    onToggleLink = { link -> viewModel.toggleGroupShareLink(link) },
+                    onCopied = { viewModel.showMessage(it) },
+                    onDismiss = { viewModel.setShareLinksModal(false) }
+                )
+            }
+
+            if (state.openPersonalSlipModal && state.selectedLedger != null) {
+                PersonalSlipShareBottomSheet(
+                    ledger = state.selectedLedger!!,
+                    busy = state.busy,
+                    onToggleAllowDebtorAdd = { allow -> viewModel.updatePersonalSlipPermission(allow) },
+                    onCreateOrGetUrl = { allow, onReady -> viewModel.sharePersonalSlip(allow, onReady) },
+                    onRevokeSlip = { viewModel.requestRevokePersonalSlip() },
+                    onCopied = { viewModel.showMessage(it) },
+                    onDismiss = { viewModel.setPersonalSlipModal(false) }
                 )
             }
 

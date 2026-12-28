@@ -17,6 +17,7 @@ import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
 import app.chianhanh.android.model.Settlement
+import app.chianhanh.android.model.ShareLink
 import app.chianhanh.android.model.UpdateDownloadState
 import app.chianhanh.android.model.UserMembership
 import app.chianhanh.android.model.UserProfile
@@ -54,6 +55,7 @@ data class ChiaNhanhUiState(
     val expenses: List<Expense> = emptyList(),
     val settlements: List<Settlement> = emptyList(),
     val activities: List<ActivityLog> = emptyList(),
+    val shareLinks: List<ShareLink> = emptyList(),
 
     // Personal Debts
     val personalLedgers: List<PersonalDebtLedger> = emptyList(),
@@ -65,6 +67,8 @@ data class ChiaNhanhUiState(
     val openCreateGroupModal: Boolean = false,
     val openAddExpenseModal: Boolean = false,
     val openAddMemberModal: Boolean = false,
+    val openShareLinksModal: Boolean = false,
+    val openPersonalSlipModal: Boolean = false,
     val openCreateLedgerModal: Boolean = false,
     val openBankSettingsModal: Boolean = false,
     val qrModal: VietQrModalData? = null,
@@ -84,6 +88,11 @@ data class ChiaNhanhUiState(
 
     val currentMember: GroupMember?
         get() = members.firstOrNull { it.id == uid || (uid != null && it.linkedUid == uid) }
+
+    val canCreateShareLink: Boolean
+        get() = (activeGroup != null && activeGroup.ownerId == uid) ||
+            currentMember?.role == "owner" ||
+            currentMember?.permissions?.canCreateShareLink == true
 
     val totalPendingRequests: Int
         get() = personalLedgers.sumOf { it.pendingRequestCount }
@@ -488,7 +497,9 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 members = emptyList(),
                 expenses = emptyList(),
                 settlements = emptyList(),
-                activities = emptyList()
+                activities = emptyList(),
+                shareLinks = emptyList(),
+                openShareLinksModal = false
             )
         }
 
@@ -510,6 +521,14 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         groupJobs += viewModelScope.launch {
             repo.observeGroupSettlements(groupId).collect { s ->
                 _uiState.update { it.copy(settlements = s) }
+            }
+        }
+        val uid = _uiState.value.uid
+        if (!uid.isNullOrBlank()) {
+            groupJobs += viewModelScope.launch {
+                repo.observeGroupShareLinks(uid, groupId).collect { links ->
+                    _uiState.update { it.copy(shareLinks = links) }
+                }
             }
         }
         groupJobs += viewModelScope.launch {
@@ -546,7 +565,9 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 members = emptyList(),
                 expenses = emptyList(),
                 settlements = emptyList(),
-                activities = emptyList()
+                activities = emptyList(),
+                shareLinks = emptyList(),
+                openShareLinksModal = false
             )
         }
     }
@@ -554,6 +575,8 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
     fun setCreateGroupModal(open: Boolean) = _uiState.update { it.copy(openCreateGroupModal = open) }
     fun setAddExpenseModal(open: Boolean) = _uiState.update { it.copy(openAddExpenseModal = open) }
     fun setAddMemberModal(open: Boolean) = _uiState.update { it.copy(openAddMemberModal = open) }
+    fun setShareLinksModal(open: Boolean) = _uiState.update { it.copy(openShareLinksModal = open) }
+    fun setPersonalSlipModal(open: Boolean) = _uiState.update { it.copy(openPersonalSlipModal = open) }
     fun setCreateLedgerModal(open: Boolean) = _uiState.update { it.copy(openCreateLedgerModal = open) }
     fun setBankSettingsModal(open: Boolean) = _uiState.update { it.copy(openBankSettingsModal = open) }
     fun showQrModal(data: VietQrModalData?) = _uiState.update { it.copy(qrModal = data) }
@@ -735,13 +758,39 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
-    fun createGroupShareLink(onReady: (String) -> Unit) {
+    fun createGroupShareLink(accessMode: String, onReady: (String) -> Unit) {
         val state = _uiState.value
         val group = state.activeGroup ?: return
         val profile = state.profile ?: return
+        if (!state.canCreateShareLink) {
+            showMessage("Bạn không có quyền tạo link chia sẻ nhóm này")
+            return
+        }
         runBusy {
-            val url = repo.createShareLink(group, profile.uid, profile.displayName.ifBlank { "Bạn" }, "view")
+            val url = repo.createShareLink(
+                group = group,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" },
+                accessMode = accessMode
+            )
             onReady(url)
+        }
+    }
+
+    fun toggleGroupShareLink(link: ShareLink) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        if (!state.canCreateShareLink) return
+        val nextActive = !link.active
+        runBusy {
+            repo.toggleShareLinkStatus(
+                link = link,
+                nextActive = nextActive,
+                allGroupLinks = state.shareLinks,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" }
+            )
+            showMessage(if (nextActive) "Đã mở lại link chia sẻ" else "Đã thu hồi link chia sẻ")
         }
     }
 
@@ -861,6 +910,41 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
             val url = repo.createOrGetPersonalSlipUrl(profile, ledger, state.ledgerEntries, allowDebtorAdd)
             onReady(url)
         }
+    }
+
+    fun updatePersonalSlipPermission(allowDebtorAdd: Boolean) {
+        val state = _uiState.value
+        val uid = state.uid ?: return
+        val ledger = state.selectedLedger ?: return
+        runBusy {
+            repo.updatePersonalDebtAllowDebtorAdd(uid, ledger, allowDebtorAdd)
+            showMessage(
+                if (allowDebtorAdd) "Đã bật quyền khách tự ghi (+) nợ trên link"
+                else "Đã tắt quyền khách tự ghi (+) nợ trên link"
+            )
+        }
+    }
+
+    fun requestRevokePersonalSlip() {
+        val state = _uiState.value
+        val uid = state.uid ?: return
+        val ledger = state.selectedLedger ?: return
+        if (ledger.shareToken.isBlank()) return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Tắt link phiếu nợ?",
+                message = "Link cũ đã gửi cho ${ledger.personName} sẽ ngừng hoạt động ngay lập tức.",
+                confirmLabel = "Tắt link",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.revokePersonalDebtSlip(uid, ledger)
+                        _uiState.update { it.copy(openPersonalSlipModal = false) }
+                        showMessage("Đã tắt link phiếu nợ công khai")
+                    }
+                }
+            )
+        )
     }
 
     fun approvePaymentRequest(request: PersonalDebtPaymentRequest) {

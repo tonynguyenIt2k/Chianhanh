@@ -251,6 +251,18 @@ data class ConfirmDialogData(
     val onConfirm: () -> Unit
 )
 
+data class ShareLink(
+    val tokenId: String = "",
+    val groupId: String = "",
+    val groupName: String = "",
+    val groupCategory: String = "an_uong",
+    val accessMode: String = "track",
+    val active: Boolean = true,
+    val createdByUid: String = "",
+    val createdByName: String = "",
+    val createdAtMillis: Long = 0L
+)
+
 data class AppUpdateInfo(
     val latestVersion: String,
     val currentVersion: String = "",
@@ -271,6 +283,29 @@ data class UpdateDownloadState(
 )
 
 object CategoryLabels {
+    val shareAccessModes = listOf(
+        Triple(
+            "view",
+            "Chỉ xem",
+            "Xem tổng chi tiêu, công nợ và mã VietQR ngay lập tức — không cần đăng nhập tài khoản."
+        ),
+        Triple(
+            "track",
+            "Theo dõi",
+            "Theo dõi trực tiếp mọi thay đổi, nhận thông báo tức thì và xem lịch sử hoạt động — không cần đăng nhập."
+        ),
+        Triple(
+            "edit",
+            "Chỉnh sửa",
+            "Được thêm & sửa khoản chi (có lưu dấu vết chỉnh sửa) và xác nhận thanh toán — cần đăng nhập Google."
+        )
+    )
+
+    fun shareModeLabel(mode: String): String =
+        shareAccessModes.firstOrNull { it.first == mode }?.second ?: "Chỉ xem"
+
+    fun shareModeDesc(mode: String): String =
+        shareAccessModes.firstOrNull { it.first == mode }?.third ?: ""
     val groupCategories = listOf(
         "an_uong" to "Ăn uống",
         "du_lich" to "Du lịch",
