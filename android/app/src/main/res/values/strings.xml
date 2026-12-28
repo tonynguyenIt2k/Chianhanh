@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="app_name">ChiaNhanh</string>
+    <string name="widget_name">ChiaNhanh · Lối tắt nhanh</string>
+    <string name="widget_subtitle">Chia tiền nhóm &amp; Sổ nợ cá nhân</string>
+    <string name="widget_add_expense">+ Chi mới</string>
+    <string name="widget_personal_debt">Sổ nợ</string>
+    <string name="widget_groups">Chia nhóm</string>
+    <string name="shortcut_add_expense">Thêm khoản chi</string>
+    <string name="shortcut_personal_debt">Ghi sổ nợ mới</string>
+</resources>

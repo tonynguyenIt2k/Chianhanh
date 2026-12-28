@@ -143,12 +143,24 @@ export function GroupWorkspace({
   const [workspaceMode, setWorkspaceMode] = useState<'group' | 'personal'>(() => {
     if (guestAccess || initialDebtId) return 'group';
     try {
+      const params = new URLSearchParams(window.location.search);
+      const modeParam = params.get('mode');
+      if (modeParam === 'personal' || modeParam === 'group') return modeParam;
       return localStorage.getItem('chianhanh_workspace_mode') === 'personal' ? 'personal' : 'group';
     } catch {
       return 'group';
     }
   });
   const [newPersonalSignal, setNewPersonalSignal] = useState(0);
+  const [pendingWidgetAction, setPendingWidgetAction] = useState<'add-expense' | 'add-debt' | null>(() => {
+    try {
+      const action = new URLSearchParams(window.location.search).get('action');
+      if (action === 'add-expense' || action === 'add-debt') return action;
+    } catch {
+      // ignore URL errors
+    }
+    return null;
+  });
   const isPersonalMode = !isGuestMode && workspaceMode === 'personal';
 
   useEffect(() => {
@@ -160,9 +172,30 @@ export function GroupWorkspace({
     }
   }, [workspaceMode, isGuestMode]);
 
-  const [groupView, setGroupView] = useState<'list' | 'detail'>(() =>
-    guestAccess || initialDebtId ? 'detail' : 'list'
-  );
+  // Clear widget deep-link params from URL once captured
+  useEffect(() => {
+    try {
+      const url = new URL(window.location.href);
+      if (url.searchParams.has('mode') || url.searchParams.has('action')) {
+        url.searchParams.delete('mode');
+        url.searchParams.delete('action');
+        window.history.replaceState({}, '', url.toString());
+      }
+    } catch {
+      // ignore history errors
+    }
+  }, []);
+
+  const [groupView, setGroupView] = useState<'list' | 'detail'>(() => {
+    if (guestAccess || initialDebtId) return 'detail';
+    try {
+      const action = new URLSearchParams(window.location.search).get('action');
+      if (action === 'add-expense') return 'detail';
+    } catch {
+      // ignore
+    }
+    return 'list';
+  });
   const [tab, setTab] = useState<WorkspaceTab>('overview');
   const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
@@ -204,6 +237,30 @@ export function GroupWorkspace({
   const [txFilter, setTxFilter] = useState<'all' | 'expenses' | 'settlements'>('all');
   const [txFilterOpen, setTxFilterOpen] = useState(false);
   const txFilterRef = useRef<HTMLDivElement>(null);
+
+  // Execute widget quick action once workspace data is ready
+  useEffect(() => {
+    if (!pendingWidgetAction || isGuestMode) return;
+    if (pendingWidgetAction === 'add-debt') {
+      setWorkspaceMode('personal');
+      setNewPersonalSignal((s) => s + 1);
+      setPendingWidgetAction(null);
+      return;
+    }
+    if (pendingWidgetAction === 'add-expense' && !loadingMemberships) {
+      if (group && myPermissions.canAddExpense) {
+        setWorkspaceMode('group');
+        setGroupView('detail');
+        setEditingExpense(null);
+        setShowExpenseForm(true);
+        setPendingWidgetAction(null);
+      } else if (memberships.length === 0) {
+        setWorkspaceMode('group');
+        setShowCreateGroup(true);
+        setPendingWidgetAction(null);
+      }
+    }
+  }, [pendingWidgetAction, isGuestMode, loadingMemberships, group, myPermissions.canAddExpense, memberships.length]);
 
   useEffect(() => {
     if (!groupFilterOpen && !txFilterOpen) return;

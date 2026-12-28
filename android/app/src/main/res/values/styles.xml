@@ -1,0 +1,8 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="Theme.ChiaNhanh" parent="@android:style/Theme.DeviceDefault.NoActionBar" />
+
+    <style name="Theme.ChiaNhanh.Splash" parent="@android:style/Theme.Translucent.NoTitleBar">
+        <item name="android:windowBackground">@color/splashBackground</item>
+    </style>
+</resources>

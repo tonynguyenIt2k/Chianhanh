@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="statusBarLight">#FFF9F5</color>
+    <color name="statusBarDark">#16121C</color>
+    <color name="navBarLight">#FFF9F5</color>
+    <color name="navBarDark">#16121C</color>
+    <color name="splashBackground">#FFF9F5</color>
+
+    <!-- Light Widget Palette -->
+    <color name="widgetCardBg">#FFF9F5</color>
+    <color name="widgetBorder">#FFE4E6</color>
+    <color name="widgetTextPrimary">#2D2235</color>
+    <color name="widgetTextSecondary">#847292</color>
+    <color name="widgetSecondaryBtnBg">#FFFFFF</color>
+    <color name="widgetSecondaryBtnText">#4C3D58</color>
+    <color name="widgetAccentStart">#F43F5E</color>
+    <color name="widgetAccentEnd">#EC4899</color>
+</resources>

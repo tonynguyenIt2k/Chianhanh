@@ -1646,6 +1646,20 @@ export function PersonalDebtsWorkspace({
           }
         }}
       />
+
+      <ConfirmDialog
+        open={Boolean(confirmState)}
+        title={confirmState?.title || ''}
+        description={confirmState?.description || ''}
+        confirmLabel={confirmState?.confirmLabel || 'Xác nhận xóa'}
+        tone={confirmState?.tone || 'danger'}
+        onCancel={() => setConfirmState(null)}
+        onConfirm={async () => {
+          if (confirmState) {
+            await confirmState.onConfirm();
+          }
+        }}
+      />
     </div>
   );
 }

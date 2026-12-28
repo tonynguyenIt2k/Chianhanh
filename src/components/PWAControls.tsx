@@ -1,6 +1,17 @@
 import React, { useState } from 'react';
-import { Download, MoreVertical, PlusSquare, Share, Smartphone, WifiOff, X } from 'lucide-react';
+import {
+  Download,
+  LayoutGrid,
+  MoreVertical,
+  PlusSquare,
+  Share,
+  Smartphone,
+  Sparkles,
+  WifiOff,
+  X,
+} from 'lucide-react';
 import { useOnlineStatus, usePWAInstall } from '../hooks/usePWAInstall';
+import { useApkRelease } from '../hooks/useApkRelease';
 import { CuteBrandMark } from './CuteBrandMark';
 
 interface PWAInstallButtonProps {
@@ -15,15 +26,16 @@ export function PWAInstallButton({
   onActionDone,
 }: PWAInstallButtonProps) {
   const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
+  const { apkUrl, latestVersion, isAndroid } = useApkRelease();
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
 
-  if (isInstalled) {
+  if (isInstalled && !apkUrl) {
     return null;
   }
 
   const handleClick = async () => {
-    if (isInstallable) {
+    if (isInstallable && !apkUrl) {
       setInstalling(true);
       try {
         await install();
@@ -36,6 +48,18 @@ export function PWAInstallButton({
     setShowGuide(true);
   };
 
+  const handlePwaDirectInstall = async () => {
+    if (!isInstallable) return;
+    setInstalling(true);
+    try {
+      await install();
+    } finally {
+      setInstalling(false);
+      setShowGuide(false);
+      onActionDone?.();
+    }
+  };
+
   const trigger =
     variant === 'menu-item' ? (
       <button
@@ -46,7 +70,7 @@ export function PWAInstallButton({
       >
         <Download className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
         <span className="truncate">
-          {installing ? 'Đang mở cài đặt...' : 'Cài ứng dụng về máy'}
+          {installing ? 'Đang mở cài đặt...' : apkUrl && isAndroid ? 'Tải APK Android' : 'Cài ứng dụng về máy'}
         </span>
       </button>
     ) : variant === 'compact' ? (
@@ -95,7 +119,7 @@ export function PWAInstallButton({
                     Cài ChiaNhanh về máy
                   </h3>
                   <p className="text-xs text-[#847292] dark:text-[#A495B5]">
-                    Mở toàn màn hình như ứng dụng thật
+                    Mở toàn màn hình &amp; hỗ trợ Widget nhanh
                   </p>
                 </div>
               </div>
@@ -111,6 +135,37 @@ export function PWAInstallButton({
                 <X className="w-4 h-4" />
               </button>
             </div>
+
+            {apkUrl && !isIOS && (
+              <div className="rounded-2xl bg-rose-50/75 dark:bg-rose-500/10 border border-rose-200/70 dark:border-rose-500/25 p-3.5 space-y-2.5">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="text-xs font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] inline-flex items-center gap-1.5">
+                    <Smartphone className="w-3.5 h-3.5 text-rose-500" />
+                    Bản cài Android (.APK)
+                  </span>
+                  {latestVersion && (
+                    <span className="text-[11px] font-mono font-semibold text-rose-600 dark:text-rose-300">
+                      v{latestVersion}
+                    </span>
+                  )}
+                </div>
+                <p className="text-xs text-[#6B5A7A] dark:text-[#C4B6D4] leading-relaxed">
+                  Tích hợp sẵn <strong>Widget màn hình chính</strong> để thêm khoản chi hoặc mở Sổ nợ chỉ với 1 chạm.
+                </p>
+                <a
+                  href={apkUrl}
+                  download
+                  onClick={() => {
+                    setShowGuide(false);
+                    onActionDone?.();
+                  }}
+                  className="w-full h-10 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-xs font-display font-bold inline-flex items-center justify-center gap-2 transition-colors"
+                >
+                  <Download className="w-3.5 h-3.5" />
+                  Tải file APK mới nhất
+                </a>
+              </div>
+            )}
 
             {isIOS ? (
               <ol className="space-y-3 text-sm text-[#4C3D58] dark:text-[#E5DAF0]">
@@ -146,34 +201,90 @@ export function PWAInstallButton({
                     <MoreVertical className="w-4 h-4" />
                   </span>
                   <span>
-                    Mở trực tiếp đường link trang web trên <strong>Chrome / Edge</strong> rồi nhấn biểu tượng <strong>⋮</strong> (hoặc icon cài đặt trên thanh địa chỉ).
+                    Hoặc mở bằng <strong>Chrome / Edge</strong> rồi chọn <strong>Cài đặt ứng dụng</strong> để ghim nhanh không cần file APK.
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
-                  <span className="w-7 h-7 rounded-xl bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-300 flex items-center justify-center shrink-0 mt-0.5">
-                    <Download className="w-4 h-4" />
+                  <span className="w-7 h-7 rounded-xl bg-amber-50 dark:bg-amber-500/15 text-amber-600 dark:text-amber-300 flex items-center justify-center shrink-0 mt-0.5">
+                    <LayoutGrid className="w-4 h-4" />
                   </span>
                   <span>
-                    Chọn <strong>Cài đặt ứng dụng</strong> hoặc <strong>Thêm vào màn hình chính</strong> để dùng mượt toàn màn hình.
+                    Sau khi cài APK trên Android, chạm giữ màn hình chính → <strong>Widget</strong> → chọn <strong>ChiaNhanh</strong>.
                   </span>
                 </li>
               </ol>
             )}
 
-            <button
-              type="button"
-              onClick={() => {
-                setShowGuide(false);
-                onActionDone?.();
-              }}
-              className="w-full h-11 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-sm font-display font-bold transition-colors cursor-pointer"
-            >
-              Đã hiểu
-            </button>
+            <div className="flex items-center gap-2">
+              {isInstallable && (
+                <button
+                  type="button"
+                  disabled={installing}
+                  onClick={handlePwaDirectInstall}
+                  className="flex-1 h-11 rounded-2xl border border-rose-200 dark:border-[#342942] bg-rose-50/70 dark:bg-[#2A2236] hover:bg-rose-100/70 text-[#4C3D58] dark:text-[#F2EBF8] text-sm font-display font-bold transition-colors cursor-pointer"
+                >
+                  Cài nhanh PWA
+                </button>
+              )}
+              <button
+                type="button"
+                onClick={() => {
+                  setShowGuide(false);
+                  onActionDone?.();
+                }}
+                className="flex-1 h-11 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-sm font-display font-bold transition-colors cursor-pointer"
+              >
+                Đã hiểu
+              </button>
+            </div>
           </div>
         </div>
       )}
     </>
+  );
+}
+
+export function ApkUpdateBanner() {
+  const { hasUpdate, isAndroid, latestVersion, apkUrl, dismissUpdate } = useApkRelease();
+
+  if (!hasUpdate || !isAndroid || !apkUrl) {
+    return null;
+  }
+
+  return (
+    <div
+      role="status"
+      aria-live="polite"
+      className="fixed bottom-4 left-1/2 -translate-x-1/2 z-[64] w-[calc(100vw-2rem)] max-w-md rounded-2xl bg-white/95 dark:bg-[#221B2D]/95 backdrop-blur-md border border-rose-200/80 dark:border-rose-500/30 shadow-2xl px-4 py-3 flex items-center gap-3 list-item-enter"
+    >
+      <div className="w-9 h-9 rounded-xl bg-gradient-to-br from-rose-500 to-pink-500 text-white flex items-center justify-center shrink-0">
+        <Sparkles className="w-4 h-4" />
+      </div>
+      <div className="min-w-0 flex-1">
+        <p className="text-xs font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
+          Có bản APK mới v{latestVersion}
+        </p>
+        <p className="text-[11px] text-[#7D6B8B] dark:text-[#B4A3C8] truncate">
+          Cập nhật tự động từ GitHub Releases
+        </p>
+      </div>
+      <a
+        href={apkUrl}
+        download
+        className="h-8 px-3 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
+      >
+        <Download className="w-3.5 h-3.5" />
+        Tải ngay
+      </a>
+      <button
+        type="button"
+        aria-label="Ẩn thông báo cập nhật"
+        onClick={dismissUpdate}
+        className="w-7 h-7 rounded-lg flex items-center justify-center text-[#8C7B9B] hover:bg-rose-50 dark:hover:bg-[#2E253C] shrink-0 cursor-pointer"
+      >
+        <X className="w-3.5 h-3.5" />
+      </button>
+    </div>
   );
 }
 

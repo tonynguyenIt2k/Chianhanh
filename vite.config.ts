@@ -32,6 +32,21 @@ export default defineConfig(() => {
           start_url: '/',
           scope: '/',
           lang: 'vi',
+          categories: ['finance', 'utilities'],
+          shortcuts: [
+            {
+              name: 'Thêm khoản chi mới',
+              short_name: '+ Chi mới',
+              url: '/?mode=group&action=add-expense',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+            {
+              name: 'Ghi sổ nợ cá nhân',
+              short_name: 'Sổ nợ',
+              url: '/?mode=personal&action=add-debt',
+              icons: [{ src: '/pwa-192x192.png', sizes: '192x192', type: 'image/png' }],
+            },
+          ],
           icons: [
             {
               src: '/pwa-192x192.png',

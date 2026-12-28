@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="add_expense"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_add_expense"
+        android:shortcutLongLabel="@string/shortcut_add_expense">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.chianhanh.android"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:data="@string/shortcut_add_expense_url" />
+    </shortcut>
+
+    <shortcut
+        android:shortcutId="personal_debt"
+        android:enabled="true"
+        android:icon="@mipmap/ic_launcher"
+        android:shortcutShortLabel="@string/shortcut_personal_debt"
+        android:shortcutLongLabel="@string/shortcut_personal_debt">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="app.chianhanh.android"
+            android:targetClass="com.google.androidbrowserhelper.trusted.LauncherActivity"
+            android:data="@string/shortcut_personal_debt_url" />
+    </shortcut>
+</shortcuts>
