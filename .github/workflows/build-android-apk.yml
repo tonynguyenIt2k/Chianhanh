@@ -58,7 +58,7 @@ jobs:
 
       - name: Install dependencies & build web app
         env:
-          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_BASE_PATH: ./
           VITE_GITHUB_REPO: ${{ github.repository }}
           VITE_APP_VERSION: 1.0.${{ github.run_number }}
         run: |

@@ -38,8 +38,20 @@
   <body class="bg-[#FFF9F5] text-[#2D2235] dark:bg-[#16121C] dark:text-[#F8F3FC] antialiased selection:bg-rose-400/25 selection:text-rose-700 dark:selection:text-rose-300">
     <div id="root">
       <div style="min-height:100dvh;display:flex;align-items:center;justify-content:center;flex-direction:column;gap:16px;">
-        <img src="%BASE_URL%favicon.svg" alt="ChiaNhanh" width="76" height="76" style="border-radius:22px;box-shadow:0 18px 40px -8px rgba(225,29,72,0.45);" />
-        <div style="font-family:'Bricolage Grotesque','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;font-size:20px;letter-spacing:-0.025em;">ChiaNhanh</div>
+        <svg xmlns="http://www.w3.org/2000/svg" width="76" height="76" viewBox="0 0 64 64" style="border-radius:22px;box-shadow:0 18px 40px -8px rgba(244,63,94,0.42);">
+          <defs>
+            <linearGradient id="cnSplashGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+              <stop offset="0%" stop-color="#FB7185"/>
+              <stop offset="55%" stop-color="#F43F5E"/>
+              <stop offset="100%" stop-color="#F59E0B"/>
+            </linearGradient>
+          </defs>
+          <rect width="64" height="64" rx="18" fill="url(#cnSplashGrad)"/>
+          <circle cx="23" cy="24" r="7" fill="#FFF9F5" opacity="0.96"/>
+          <circle cx="41" cy="40" r="7" fill="#FFF9F5" opacity="0.96"/>
+          <path d="M43 21L21 43" stroke="#FFF9F5" stroke-width="5.5" stroke-linecap="round"/>
+        </svg>
+        <div style="font-family:'Bricolage Grotesque','Plus Jakarta Sans',system-ui,sans-serif;font-weight:800;font-size:20px;letter-spacing:-0.025em;color:currentColor;">ChiaNhanh</div>
       </div>
     </div>
     <script type="module" src="/src/main.tsx"></script>

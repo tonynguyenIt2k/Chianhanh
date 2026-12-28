@@ -7,7 +7,12 @@ import {VitePWA} from 'vite-plugin-pwa';
 
 export default defineConfig(() => {
   const rawBase = (process.env.VITE_BASE_PATH || '/').trim();
-  const base = rawBase.endsWith('/') ? rawBase : `${rawBase}/`;
+  const base =
+    rawBase === './' || rawBase === '.'
+      ? './'
+      : rawBase.endsWith('/')
+        ? rawBase
+        : `${rawBase}/`;
 
   return {
     base,
@@ -112,8 +117,7 @@ export default defineConfig(() => {
           ],
         },
         devOptions: {
-          enabled: true,
-          type: 'module',
+          enabled: false,
         },
       }),
       // Copies src/assets into dist/ so root-relative URLs like
