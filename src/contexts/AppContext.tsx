@@ -1,8 +1,30 @@
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
-import { onAuthStateChanged, signInWithPopup, signOut, type User } from 'firebase/auth';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithCredential,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
 import { auth, googleProvider } from '../lib/firebase';
 import { ensureUserProfile } from '../lib/firestoreService';
 import type { UserProfile } from '../types/models';
+
+interface ChiaNhanhAndroidBridge {
+  isNativeApp?: () => boolean;
+  startGoogleAuth?: (authUrl: string) => void;
+  consumePendingAuth?: () => string;
+  setSystemBars?: (isDark: boolean) => void;
+  shareText?: (title: string, text: string) => void;
+}
+
+declare global {
+  interface Window {
+    ChiaNhanhAndroid?: ChiaNhanhAndroidBridge;
+    __onChiaNhanhNativeAuth?: (idToken: string, accessToken: string) => void;
+  }
+}
 
 export interface ToastItem {
   id: string;
@@ -80,6 +102,11 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     const metaTheme = document.querySelector('meta[name="theme-color"]');
     if (metaTheme) {
       metaTheme.setAttribute('content', theme === 'dark' ? '#16121C' : '#FFF9F5');
+    }
+    try {
+      window.ChiaNhanhAndroid?.setSystemBars?.(theme === 'dark');
+    } catch {
+      // ignore bridge errors
     }
   }, [theme]);
 
@@ -163,7 +190,57 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     };
   }, []);
 
+  useEffect(() => {
+    const handleNativeAuth = async (idToken: string, accessToken: string) => {
+      if (!idToken && !accessToken) return;
+      setSigningIn(true);
+      try {
+        const credential = GoogleAuthProvider.credential(idToken || null, accessToken || null);
+        await signInWithCredential(auth, credential);
+      } catch (err) {
+        console.error('Native Google auth credential sign-in failed:', err);
+        pushToast({
+          title: 'Đăng nhập chưa hoàn tất',
+          description: 'Không thể đồng bộ phiên Google vào ứng dụng. Vui lòng thử lại.',
+          tone: 'warning',
+        });
+      } finally {
+        setSigningIn(false);
+      }
+    };
+    window.__onChiaNhanhNativeAuth = handleNativeAuth;
+
+    try {
+      const pendingRaw = window.ChiaNhanhAndroid?.consumePendingAuth?.();
+      if (pendingRaw) {
+        const parsed = JSON.parse(pendingRaw) as { idToken?: string; accessToken?: string };
+        if (parsed.idToken || parsed.accessToken) {
+          void handleNativeAuth(parsed.idToken || '', parsed.accessToken || '');
+        }
+      }
+    } catch {
+      // ignore bridge parse errors
+    }
+
+    return () => {
+      delete window.__onChiaNhanhNativeAuth;
+    };
+  }, [pushToast]);
+
   const signInWithGoogle = useCallback(async () => {
+    if (window.ChiaNhanhAndroid?.startGoogleAuth) {
+      try {
+        const authUrl = new URL(window.location.href);
+        authUrl.search = '';
+        authUrl.hash = '';
+        authUrl.searchParams.set('native_auth', '1');
+        window.ChiaNhanhAndroid.startGoogleAuth(authUrl.toString());
+        return;
+      } catch {
+        // fall through to standard popup
+      }
+    }
+
     setSigningIn(true);
     try {
       await signInWithPopup(auth, googleProvider);

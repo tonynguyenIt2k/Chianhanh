@@ -30,7 +30,10 @@ export function PWAInstallButton({
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
 
-  if (isInstalled && !apkUrl) {
+  const isNativeAndroidApk =
+    typeof window !== 'undefined' && Boolean(window.ChiaNhanhAndroid?.isNativeApp?.());
+
+  if (isNativeAndroidApk || (isInstalled && !apkUrl)) {
     return null;
   }
 

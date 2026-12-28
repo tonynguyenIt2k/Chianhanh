@@ -8,6 +8,15 @@ import { PublicPersonalDebtView } from './components/PublicPersonalDebtView';
 import { ToastStack } from './components/ToastStack';
 import { AppSplashLoader } from './components/LoadingVisuals';
 import { ApkUpdateBanner, OfflineIndicator } from './components/PWAControls';
+import { NativeAuthBridge } from './components/NativeAuthBridge';
+
+function isNativeAuthBridgeUrl(): boolean {
+  try {
+    return new URLSearchParams(window.location.search).get('native_auth') === '1';
+  } catch {
+    return false;
+  }
+}
 
 function getShareTokenFromUrl(): string | null {
   try {
@@ -117,6 +126,10 @@ function AppRouter() {
   const handleConsumeDebt = useCallback(() => {
     setPendingDebtId(null);
   }, []);
+
+  if (isNativeAuthBridgeUrl()) {
+    return <NativeAuthBridge />;
+  }
 
   if (!authReady) {
     return <AppSplashLoader fullScreen />;

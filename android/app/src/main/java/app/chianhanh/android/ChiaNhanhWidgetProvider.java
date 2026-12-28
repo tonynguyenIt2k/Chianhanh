@@ -8,11 +8,9 @@ import android.content.Intent;
 import android.net.Uri;
 import android.widget.RemoteViews;
 
-import com.google.androidbrowserhelper.trusted.LauncherActivity;
-
 /**
  * Native Android Home Screen Widget for ChiaNhanh.
- * Provides 1-tap quick actions to add a group expense, record personal debt, or open groups.
+ * Opens the fullscreen MainActivity directly with 1-tap quick actions.
  */
 public class ChiaNhanhWidgetProvider extends AppWidgetProvider {
 
@@ -48,7 +46,7 @@ public class ChiaNhanhWidgetProvider extends AppWidgetProvider {
     }
 
     private static PendingIntent createLaunchIntent(Context context, String url, int requestCode) {
-        Intent intent = new Intent(context, LauncherActivity.class);
+        Intent intent = new Intent(context, MainActivity.class);
         intent.setAction(Intent.ACTION_VIEW);
         intent.setData(Uri.parse(url));
         intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK | Intent.FLAG_ACTIVITY_CLEAR_TOP);
