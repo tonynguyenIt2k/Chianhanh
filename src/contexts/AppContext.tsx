@@ -169,7 +169,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
       await signInWithPopup(auth, googleProvider);
     } catch (err) {
       const msg = err instanceof Error ? err.message : 'Không thể đăng nhập Google';
-      if (!msg.includes('popup-closed-by-user')) {
+      if (msg.includes('unauthorized-domain')) {
+        const host = typeof window !== 'undefined' ? window.location.hostname : '';
+        pushToast({
+          title: 'Tên miền chưa được cấp quyền đăng nhập',
+          description: `Hãy thêm "${host}" vào Firebase Console → Authentication → Settings → Authorized domains.`,
+          tone: 'warning',
+        });
+      } else if (!msg.includes('popup-closed-by-user')) {
         pushToast({
           title: 'Đăng nhập chưa hoàn tất',
           description: 'Vui lòng cho phép cửa sổ bật lên và thử lại.',

@@ -8,25 +8,85 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: 'Live web URL wrapped by the Android APK (optional override)'
+        description: 'Live web URL wrapped by the Android APK (leave blank to auto-host on GitHub Pages)'
         required: false
         type: string
 
-permissions:
-  contents: write
-
 concurrency:
-  group: android-apk-${{ github.ref }}
-  cancel-in-progress: true
+  group: chianhanh-release-${{ github.ref }}
+  cancel-in-progress: false
 
 jobs:
-  build-apk:
-    name: Build Signed APK & Publish Release
+  deploy-web:
+    name: Deploy Web App to GitHub Pages
+    if: ${{ vars.APP_URL == '' && github.event.inputs.app_url == '' }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    outputs:
+      page_url: ${{ steps.deployment.outputs.page_url }}
 
     steps:
       - name: Checkout repository
         uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        id: pages
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+
+      - name: Install dependencies & build web app
+        env:
+          VITE_BASE_PATH: ${{ steps.pages.outputs.base_path }}/
+          VITE_GITHUB_REPO: ${{ github.repository }}
+          VITE_APP_VERSION: 1.0.${{ github.run_number }}
+        run: |
+          bun install --frozen-lockfile
+          bun run build
+          cp dist/index.html dist/404.html
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
+
+  build-apk:
+    name: Build Signed APK & Publish Release
+    needs: [deploy-web]
+    if: ${{ always() && (needs.deploy-web.result == 'success' || needs.deploy-web.result == 'skipped') }}
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Resolve live APP_URL
+        id: app_url
+        env:
+          INPUT_URL: ${{ github.event.inputs.app_url }}
+          VAR_URL: ${{ vars.APP_URL }}
+          PAGES_URL: ${{ needs.deploy-web.outputs.page_url }}
+          FALLBACK_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+        run: |
+          URL="${INPUT_URL:-${VAR_URL:-${PAGES_URL:-$FALLBACK_URL}}}"
+          URL="${URL%/}"
+          echo "url=$URL" >> "$GITHUB_OUTPUT"
+          echo "Using live APP_URL: $URL"
 
       - name: Sync Android launcher & splash icons from PWA assets
         run: |
@@ -83,7 +143,7 @@ jobs:
       - name: Build signed Release APK
         working-directory: android
         env:
-          APP_URL: ${{ github.event.inputs.app_url || vars.APP_URL || 'https://ais-pre-snpevk6idsgoble6uvafqj-816846408329.asia-southeast1.run.app' }}
+          APP_URL: ${{ steps.app_url.outputs.url }}
           APP_VERSION_CODE: ${{ github.run_number }}
           APP_VERSION_NAME: 1.0.${{ github.run_number }}
           ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
@@ -120,15 +180,17 @@ jobs:
             Bản dựng APK mới nhất được tạo tự động khi cập nhật mã nguồn lên GitHub.
 
             ### Tính năng có trong bản APK
-            - Mở toàn màn hình ChiaNhanh (Chia tiền nhóm, Sổ nợ cá nhân, tạo mã VietQR, đăng nhập Google).
+            - Mở trực tiếp ChiaNhanh tại: ${{ steps.app_url.outputs.url }}/
             - **Widget Màn hình chính Android**: Chạm giữ màn hình chính → chọn **Widget** → tìm **ChiaNhanh** để thêm lối tắt nhanh (`+ Chi mới`, `Sổ nợ`, `Chia nhóm`).
-            - Hỗ trợ chế độ Sáng / Tối tự động theo hệ thống Android.
+            - Tự động thông báo khi có bản APK mới trên GitHub Releases.
+
+            ### Lưu ý đăng nhập Google lần đầu (chỉ làm 1 lần)
+            Nếu bạn dùng link GitHub Pages mặc định, hãy mở [Firebase Console → Authentication → Settings → Authorized domains](https://console.firebase.google.com/project/stone-buttress-w98sv/authentication/settings) và thêm tên miền **`${{ github.repository_owner }}.github.io`** để đăng nhập Google hoạt động mượt mà.
 
             ### Thông tin cài đặt
             - Tải file **`ChiaNhanh-v1.0.${{ github.run_number }}.apk`** bên dưới và mở trên điện thoại Android để cài đặt / cập nhật.
             - **Commit**: `${{ github.sha }}`
-            - **URL ứng dụng**: `${{ github.event.inputs.app_url || vars.APP_URL || 'https://ais-pre-snpevk6idsgoble6uvafqj-816846408329.asia-southeast1.run.app' }}`
-            - **SHA-256 Fingerprint** (dán vào `public/.well-known/assetlinks.json` để ẩn hoàn toàn thanh địa chỉ trình duyệt):
+            - **SHA-256 Fingerprint**:
               ```
               ${{ steps.keystore.outputs.sha256 }}
               ```

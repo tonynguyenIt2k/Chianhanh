@@ -223,7 +223,9 @@ export function buildPersonalDebtNoteText(
 }
 
 export function buildPersonalDebtShareUrl(tokenId: string): string {
-  const url = new URL(window.location.origin);
+  const url = new URL(window.location.href);
+  url.search = '';
+  url.hash = '';
   url.searchParams.set('pdebt', tokenId);
   return url.toString();
 }

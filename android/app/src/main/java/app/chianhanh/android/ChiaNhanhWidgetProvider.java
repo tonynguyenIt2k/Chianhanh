@@ -28,7 +28,7 @@ public class ChiaNhanhWidgetProvider extends AppWidgetProvider {
 
             views.setOnClickPendingIntent(
                 R.id.widget_header,
-                createLaunchIntent(context, baseUrl, 100 + appWidgetId)
+                createLaunchIntent(context, baseUrl + "/", 100 + appWidgetId)
             );
             views.setOnClickPendingIntent(
                 R.id.widget_btn_add_expense,
