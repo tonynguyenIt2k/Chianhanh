@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.imePadding
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -29,7 +30,8 @@ import androidx.compose.ui.unit.dp
 
 /**
  * Reusable ChiaNhanh Bottom Sheet container matching the web mobile bottom-sheet feel:
- * - Rounded 28dp top corners + subtle pastel drag handle
+ * - Cleared cleanly below the status bar (statusBarsPadding + top breathing room)
+ * - Rounded 28dp top corners + subtle pastel rose drag handle
  * - Full-content expansion (skipPartiallyExpanded = true)
  * - Automatic keyboard (imePadding) & navigation bar insets
  * - Explicit LocalContentColor so Light & Dark Mode text stays ultra-crisp
@@ -46,10 +48,13 @@ fun ChiaBottomSheet(
     ModalBottomSheet(
         onDismissRequest = onDismissRequest,
         sheetState = sheetState,
+        modifier = Modifier
+            .statusBarsPadding()
+            .padding(top = 24.dp),
         shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
         containerColor = MaterialTheme.colorScheme.surface,
         contentColor = MaterialTheme.colorScheme.onSurface,
-        scrimColor = Color.Black.copy(alpha = 0.52f),
+        scrimColor = Color.Black.copy(alpha = 0.54f),
         dragHandle = {
             Box(
                 modifier = Modifier
@@ -60,9 +65,9 @@ fun ChiaBottomSheet(
                 Box(
                     modifier = Modifier
                         .width(42.dp)
-                        .height(4.5.dp)
+                        .height(4.dp)
                         .clip(CircleShape)
-                        .background(MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.35f))
+                        .background(MaterialTheme.colorScheme.primary.copy(alpha = 0.28f))
                 )
             }
         }

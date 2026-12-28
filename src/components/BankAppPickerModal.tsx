@@ -1,7 +1,9 @@
-import React, { useEffect, useMemo, useState } from 'react';
-import { ChevronRight, Search, Smartphone, X } from 'lucide-react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { QRCodeCanvas } from 'qrcode.react';
+import { Check, ChevronRight, Download, Search, Share2, Smartphone, X } from 'lucide-react';
 import {
   buildVietQrDeeplinkUrl,
+  buildVietQRPayload,
   FALLBACK_BANK_DEEPLINK_APPS,
   fetchVietQrBankApps,
   findBankByCode,
@@ -63,10 +65,13 @@ export function BankAppPickerModal({
   const [apps, setApps] = useState<BankDeeplinkApp[]>(FALLBACK_BANK_DEEPLINK_APPS);
   const [query, setQuery] = useState('');
   const [recentAppId, setRecentAppId] = useState<string>(() => getRecentBankAppId());
+  const [qrSaved, setQrSaved] = useState(false);
+  const hiddenQrRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (!open) return;
     setQuery('');
+    setQrSaved(false);
     setRecentAppId(getRecentBankAppId());
     let active = true;
     fetchVietQrBankApps().then((list) => {
@@ -80,6 +85,17 @@ export function BankAppPickerModal({
   }, [open]);
 
   const recipientBank = useMemo(() => findBankByCode(bankCode), [bankCode]);
+
+  const qrPayload = useMemo(
+    () =>
+      buildVietQRPayload({
+        bankCode,
+        accountNumber,
+        amount,
+        description,
+      }),
+    [bankCode, accountNumber, amount, description]
+  );
 
   const filteredApps = useMemo(() => {
     const q = stripVietnameseAccents(query).toLowerCase();
@@ -100,6 +116,59 @@ export function BankAppPickerModal({
 
   if (!open) return null;
 
+  const getQrCanvas = (): HTMLCanvasElement | null => {
+    return hiddenQrRef.current?.querySelector('canvas') || null;
+  };
+
+  const triggerQrDownload = (): boolean => {
+    const canvas = getQrCanvas();
+    if (!canvas) return false;
+    try {
+      const dataUrl = canvas.toDataURL('image/png');
+      const link = document.createElement('a');
+      link.href = dataUrl;
+      const safeAcc = accountNumber.replace(/\s+/g, '').slice(-8) || 'vietqr';
+      link.download = `VietQR_${bankCode}_${safeAcc}.png`;
+      document.body.appendChild(link);
+      link.click();
+      document.body.removeChild(link);
+      setQrSaved(true);
+      return true;
+    } catch {
+      return false;
+    }
+  };
+
+  const handleShareQrImage = async () => {
+    const canvas = getQrCanvas();
+    if (!canvas) return;
+    try {
+      const blob = await new Promise<Blob | null>((resolve) =>
+        canvas.toBlob((b) => resolve(b), 'image/png')
+      );
+      if (!blob) {
+        triggerQrDownload();
+        return;
+      }
+      const file = new File([blob], `VietQR_${bankCode}.png`, { type: 'image/png' });
+      if (
+        typeof navigator !== 'undefined' &&
+        typeof navigator.share === 'function' &&
+        typeof navigator.canShare === 'function' &&
+        navigator.canShare({ files: [file] })
+      ) {
+        await navigator.share({
+          files: [file],
+          title: `VietQR ${recipientBank?.shortName || bankCode}`,
+        });
+        return;
+      }
+      triggerQrDownload();
+    } catch {
+      // User canceled share sheet or unsupported
+    }
+  };
+
   const handleSelectApp = (app: BankDeeplinkApp) => {
     setRecentBankAppId(app.appId);
     setRecentAppId(app.appId);
@@ -114,7 +183,7 @@ export function BankAppPickerModal({
       description,
     });
 
-    // Best-effort copy account number so user has instant fallback if bank app isn't installed
+    // Best-effort copy STK to clipboard + download VietQR image if not yet saved
     try {
       if (navigator.clipboard && accountNumber) {
         void navigator.clipboard.writeText(accountNumber);
@@ -132,6 +201,20 @@ export function BankAppPickerModal({
       className="fixed inset-0 z-[70] bg-slate-950/60 backdrop-blur-xs flex items-end sm:items-center justify-center sm:p-4"
       onClick={onClose}
     >
+      {/* Hidden high-resolution VietQR canvas for instant 1-tap save/share */}
+      {qrPayload && (
+        <div ref={hiddenQrRef} className="hidden" aria-hidden="true">
+          <QRCodeCanvas
+            value={qrPayload}
+            size={600}
+            level="M"
+            marginSize={4}
+            bgColor="#FFFFFF"
+            fgColor="#1D1626"
+          />
+        </div>
+      )}
+
       <div
         className="w-full sm:max-w-md rounded-t-[28px] sm:rounded-[28px] bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] shadow-2xl flex flex-col max-h-[86dvh] overflow-hidden"
         onClick={(e) => e.stopPropagation()}
@@ -142,13 +225,13 @@ export function BankAppPickerModal({
         </div>
 
         {/* Header */}
-        <div className="px-5 pt-3.5 pb-3 flex items-center justify-between gap-3">
+        <div className="px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="font-display text-lg font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
               Chọn ứng dụng ngân hàng
             </h3>
             <p className="text-[11px] text-[#564664] dark:text-[#A495B5] truncate mt-0.5">
-              Tự điền sẵn STK, số tiền & nội dung chuyển khoản
+              Lưu ảnh QR để chọn trong mục Quét QR là tự điền sẵn 100%
             </p>
           </div>
           <button
@@ -162,7 +245,7 @@ export function BankAppPickerModal({
         </div>
 
         {/* Pre-filled Transfer Summary Pill */}
-        <div className="px-5 pb-3">
+        <div className="px-5 pb-2.5 space-y-2">
           <div className="rounded-2xl bg-[#FFF7F3] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] px-3.5 py-2.5 flex items-center justify-between gap-3">
             <div className="min-w-0">
               <div className="text-xs font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
@@ -179,6 +262,36 @@ export function BankAppPickerModal({
               </div>
             )}
           </div>
+
+          {qrPayload && (
+            <div className="grid grid-cols-2 gap-2">
+              <button
+                type="button"
+                onClick={triggerQrDownload}
+                className="h-9 px-3 rounded-xl bg-rose-50 dark:bg-rose-950/40 hover:bg-rose-100 dark:hover:bg-rose-950/60 border border-rose-200/80 dark:border-rose-800/40 text-xs font-bold text-rose-600 dark:text-rose-300 flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                {qrSaved ? (
+                  <>
+                    <Check className="w-3.5 h-3.5 shrink-0" />
+                    <span>Đã lưu ảnh QR</span>
+                  </>
+                ) : (
+                  <>
+                    <Download className="w-3.5 h-3.5 shrink-0" />
+                    <span>Lưu ảnh QR sẵn</span>
+                  </>
+                )}
+              </button>
+              <button
+                type="button"
+                onClick={() => void handleShareQrImage()}
+                className="h-9 px-3 rounded-xl bg-[#FFF7F3] dark:bg-[#2A2236] hover:bg-rose-50 dark:hover:bg-[#352B45] border border-rose-100/90 dark:border-[#3A2E4D] text-xs font-bold text-[#2D2235] dark:text-[#FFF8FB] flex items-center justify-center gap-1.5 whitespace-nowrap transition-colors"
+              >
+                <Share2 className="w-3.5 h-3.5 shrink-0 text-rose-500 dark:text-rose-400" />
+                <span>Gửi QR sang app</span>
+              </button>
+            </div>
+          )}
         </div>
 
         {/* Search bar */}

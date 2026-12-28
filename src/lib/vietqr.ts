@@ -11,6 +11,7 @@ export interface BankDeeplinkApp {
   bankName: string;
   appLogo?: string;
   deeplink?: string;
+  autofill?: boolean;
   shortBadge?: string;
   brandColor?: string;
 }
@@ -49,13 +50,44 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'icb',
     appName: 'VietinBank iPay',
     bankName: 'Ngân hàng TMCP Công thương Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/icb-android.webp',
+    autofill: true,
     shortBadge: 'ICB',
     brandColor: '#005BAA',
+  },
+  {
+    appId: 'bidv',
+    appName: 'BIDV SmartBanking',
+    bankName: 'Ngân hàng TMCP Đầu tư và Phát triển Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/bidv-android.webp',
+    autofill: true,
+    shortBadge: 'BIDV',
+    brandColor: '#005689',
+  },
+  {
+    appId: 'ocb',
+    appName: 'OCB OMNI',
+    bankName: 'Ngân hàng TMCP Phương Đông',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/ocb-android.webp',
+    autofill: true,
+    shortBadge: 'OCB',
+    brandColor: '#008C45',
+  },
+  {
+    appId: 'acb',
+    appName: 'ACB ONE',
+    bankName: 'Ngân hàng TMCP Á Châu',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/acb-android.webp',
+    autofill: true,
+    shortBadge: 'ACB',
+    brandColor: '#0066B3',
   },
   {
     appId: 'mb',
     appName: 'MB Bank',
     bankName: 'Ngân hàng TMCP Quân đội',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/mb-android.webp',
+    autofill: true,
     shortBadge: 'MB',
     brandColor: '#141ED2',
   },
@@ -63,6 +95,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'vcb',
     appName: 'VCB Digibank',
     bankName: 'Ngân hàng TMCP Ngoại Thương Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/vcb-android.webp',
     shortBadge: 'VCB',
     brandColor: '#006837',
   },
@@ -70,6 +103,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'tcb',
     appName: 'Techcombank Mobile',
     bankName: 'Ngân hàng TMCP Kỹ Thương Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/tcb-android.webp',
     shortBadge: 'TCB',
     brandColor: '#E31E24',
   },
@@ -77,34 +111,23 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'tpb',
     appName: 'TPBank Mobile',
     bankName: 'Ngân hàng TMCP Tiên Phong',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/tpb-android.webp',
     shortBadge: 'TPB',
     brandColor: '#662D91',
-  },
-  {
-    appId: 'bidv',
-    appName: 'BIDV SmartBanking',
-    bankName: 'Ngân hàng TMCP Đầu tư và Phát triển Việt Nam',
-    shortBadge: 'BIDV',
-    brandColor: '#005689',
   },
   {
     appId: 'vba',
     appName: 'Agribank Plus',
     bankName: 'Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/vba-android.webp',
     shortBadge: 'AGR',
     brandColor: '#9E1F32',
-  },
-  {
-    appId: 'acb',
-    appName: 'ACB ONE',
-    bankName: 'Ngân hàng TMCP Á Châu',
-    shortBadge: 'ACB',
-    brandColor: '#0066B3',
   },
   {
     appId: 'vpb',
     appName: 'VPBank NEO',
     bankName: 'Ngân hàng TMCP Việt Nam Thịnh Vượng',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/vpb-android.webp',
     shortBadge: 'VPB',
     brandColor: '#00A651',
   },
@@ -112,6 +135,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'cimb',
     appName: 'OCTO by CIMB Vietnam',
     bankName: 'NH TNHH MTV CIMB Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/cimb-android.webp',
     shortBadge: 'CIMB',
     brandColor: '#C8102E',
   },
@@ -119,6 +143,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'stb',
     appName: 'Sacombank Pay',
     bankName: 'Ngân hàng TMCP Sài Gòn Thương Tín',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/stb-android.webp',
     shortBadge: 'STB',
     brandColor: '#005BAC',
   },
@@ -126,6 +151,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'vib',
     appName: 'MyVIB',
     bankName: 'Ngân hàng TMCP Quốc Tế Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/vib-android.webp',
     shortBadge: 'VIB',
     brandColor: '#0066B2',
   },
@@ -133,20 +159,15 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'hdb',
     appName: 'HDBank',
     bankName: 'Ngân hàng TMCP Phát triển TP.HCM',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/hdb-android.webp',
     shortBadge: 'HDB',
     brandColor: '#DA2128',
-  },
-  {
-    appId: 'ocb',
-    appName: 'OCB OMNI',
-    bankName: 'Ngân hàng TMCP Phương Đông',
-    shortBadge: 'OCB',
-    brandColor: '#008C45',
   },
   {
     appId: 'msb',
     appName: 'MSB mBank',
     bankName: 'Ngân hàng TMCP Hàng Hải Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/msb-android.webp',
     shortBadge: 'MSB',
     brandColor: '#F37021',
   },
@@ -154,6 +175,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'shb',
     appName: 'SHB Mobile',
     bankName: 'Ngân hàng TMCP Sài Gòn - Hà Nội',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/shb-android.webp',
     shortBadge: 'SHB',
     brandColor: '#F47920',
   },
@@ -161,6 +183,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'seab',
     appName: 'SeAMobile',
     bankName: 'Ngân hàng TMCP Đông Nam Á',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/seab-android.webp',
     shortBadge: 'SEA',
     brandColor: '#C4161C',
   },
@@ -168,6 +191,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'eib',
     appName: 'Eximbank EDigi',
     bankName: 'Ngân hàng TMCP Xuất Nhập Khẩu Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/eib-android.webp',
     shortBadge: 'EIB',
     brandColor: '#005A9C',
   },
@@ -175,6 +199,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'lpb',
     appName: 'LPBank',
     bankName: 'Ngân hàng TMCP Lộc Phát Việt Nam',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/lpb-android.webp',
     shortBadge: 'LPB',
     brandColor: '#F7941D',
   },
@@ -182,6 +207,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'nab',
     appName: 'Open Banking Nam A Bank',
     bankName: 'Ngân hàng TMCP Nam Á',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/nab-android.webp',
     shortBadge: 'NAB',
     brandColor: '#0054A6',
   },
@@ -189,6 +215,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'cake',
     appName: 'CAKE by VPBank',
     bankName: 'Ngân hàng số CAKE by VPBank',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/cake-android.webp',
     shortBadge: 'CAKE',
     brandColor: '#EC008C',
   },
@@ -196,6 +223,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'timo',
     appName: 'Timo Digital Bank',
     bankName: 'Ngân hàng số Timo by BVBank',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/timo-android.webp',
     shortBadge: 'TIMO',
     brandColor: '#5B2D90',
   },
@@ -203,6 +231,7 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'momo',
     appName: 'MoMo',
     bankName: 'Ví điện tử MoMo',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/momo-android.webp',
     shortBadge: 'MoMo',
     brandColor: '#A50064',
   },
@@ -210,12 +239,13 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     appId: 'zalopay',
     appName: 'ZaloPay',
     bankName: 'Ví điện tử ZaloPay',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/zalopay-android.webp',
     shortBadge: 'ZPay',
     brandColor: '#0068FF',
   },
 ];
 
-const BANK_APPS_CACHE_KEY = 'chianhanh_vietqr_apps_v1';
+const BANK_APPS_CACHE_KEY = 'chianhanh_vietqr_apps_v2';
 const RECENT_BANK_APP_KEY = 'chianhanh_recent_bank_app';
 let inMemoryBankApps: BankDeeplinkApp[] | null = null;
 
@@ -279,6 +309,7 @@ export async function fetchVietQrBankApps(): Promise<BankDeeplinkApp[]> {
           bankName?: string;
           appLogo?: string;
           deeplink?: string;
+          autofill?: number | boolean;
         }>;
       };
       if (Array.isArray(data?.apps) && data.apps.length > 0) {
@@ -294,8 +325,9 @@ export async function fetchVietQrBankApps(): Promise<BankDeeplinkApp[]> {
               appId: id,
               appName: String(a.appName).trim(),
               bankName: String(a.bankName || fb?.bankName || '').trim(),
-              appLogo: a.appLogo ? String(a.appLogo).trim() : undefined,
+              appLogo: a.appLogo ? String(a.appLogo).trim() : fb?.appLogo,
               deeplink: a.deeplink ? String(a.deeplink).trim() : undefined,
+              autofill: a.autofill === 1 || a.autofill === true,
               shortBadge: fb?.shortBadge || id.toUpperCase().slice(0, 4),
               brandColor: fb?.brandColor || '#F43F5E',
             };
@@ -319,8 +351,8 @@ export async function fetchVietQrBankApps(): Promise<BankDeeplinkApp[]> {
 }
 
 /**
- * Builds an official VietQR deep link URL that opens the chosen Vietnamese
- * banking app with recipient bank, account number, amount, and transfer note pre-filled.
+ * Builds an official VietQR deep link URL matching VietQR Kit's exact format
+ * (keeping raw `@` in `ba=account@bankId` and including callback `url`).
  */
 export function buildVietQrDeeplinkUrl(params: {
   appId: string;
@@ -330,6 +362,7 @@ export function buildVietQrDeeplinkUrl(params: {
   accountName?: string;
   amount?: number;
   description?: string;
+  returnUrl?: string;
 }): string {
   const bank = findBankByCode(params.bankCode);
   const bankId = (bank?.code || params.bankCode || '').trim().toLowerCase();
@@ -341,6 +374,11 @@ export function buildVietQrDeeplinkUrl(params: {
   const cleanName = params.accountName
     ? stripVietnameseAccents(params.accountName).toUpperCase().slice(0, 50)
     : '';
+  const callbackUrl =
+    params.returnUrl ||
+    (typeof window !== 'undefined' && window.location?.origin
+      ? window.location.origin
+      : 'https://chianhanh.vercel.app');
 
   const base =
     params.deeplinkBase && params.deeplinkBase.startsWith('http')
@@ -348,21 +386,24 @@ export function buildVietQrDeeplinkUrl(params: {
       : `https://dl.vietqr.io/pay?app=${encodeURIComponent(params.appId)}`;
 
   const sep = base.includes('?') ? '&' : '?';
-  const qs = new URLSearchParams();
+  const parts: string[] = [];
   if (cleanAccount && bankId) {
-    qs.set('ba', `${cleanAccount}@${bankId}`);
+    parts.push(`ba=${encodeURIComponent(cleanAccount)}@${encodeURIComponent(bankId)}`);
   }
   if (amountVal > 0) {
-    qs.set('am', String(amountVal));
+    parts.push(`am=${amountVal}`);
   }
   if (cleanDesc) {
-    qs.set('tn', cleanDesc);
+    parts.push(`tn=${encodeURIComponent(cleanDesc)}`);
   }
   if (cleanName) {
-    qs.set('bn', cleanName);
+    parts.push(`bn=${encodeURIComponent(cleanName)}`);
+  }
+  if (callbackUrl) {
+    parts.push(`url=${encodeURIComponent(callbackUrl)}`);
   }
 
-  return `${base}${sep}${qs.toString()}`;
+  return parts.length > 0 ? `${base}${sep}${parts.join('&')}` : base;
 }
 
 export function findBankByCode(code: string): VietnamBank | undefined {

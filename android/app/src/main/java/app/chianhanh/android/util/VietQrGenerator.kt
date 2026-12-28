@@ -1,8 +1,18 @@
 package app.chianhanh.android.util
 
+import android.content.ContentValues
+import android.content.Context
+import android.content.Intent
 import android.graphics.Bitmap
+import android.graphics.BitmapFactory
+import android.graphics.Canvas
 import android.graphics.Color
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
+import android.provider.MediaStore
+import android.util.LruCache
+import androidx.core.content.FileProvider
 import com.google.zxing.BarcodeFormat
 import com.google.zxing.EncodeHintType
 import com.google.zxing.qrcode.QRCodeWriter
@@ -10,6 +20,8 @@ import com.google.zxing.qrcode.decoder.ErrorCorrectionLevel
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
+import java.io.File
+import java.io.FileOutputStream
 import java.net.HttpURLConnection
 import java.net.URL
 import java.text.Normalizer
@@ -27,10 +39,14 @@ data class BankDeeplinkApp(
     val bankName: String,
     val shortBadge: String,
     val brandColorHex: Long,
-    val deeplinkBase: String = ""
+    val appLogo: String = "",
+    val deeplinkBase: String = "",
+    val autofill: Boolean = false
 )
 
 object VietQrGenerator {
+
+    private val logoMemoryCache = LruCache<String, Bitmap>(64)
 
     val VIETNAM_BANKS: List<VietnamBank> = listOf(
         VietnamBank("VCB", "970436", "Vietcombank"),
@@ -59,31 +75,34 @@ object VietQrGenerator {
         VietnamBank("TIMO", "963388", "Timo")
     )
 
+    private fun cdnLogo(appId: String): String =
+        "https://cdn.vietqr.io/bank-app-icon/${appId.lowercase(Locale.US)}-android.webp"
+
     val VIETQR_BANK_APPS: List<BankDeeplinkApp> = listOf(
-        BankDeeplinkApp("icb", "VietinBank iPay", "Ngân hàng TMCP Công thương Việt Nam", "ICB", 0xFF005BAAL),
-        BankDeeplinkApp("mb", "MB Bank", "Ngân hàng TMCP Quân đội", "MB", 0xFF141ED2L),
-        BankDeeplinkApp("vcb", "VCB Digibank", "Ngân hàng TMCP Ngoại Thương Việt Nam", "VCB", 0xFF006837L),
-        BankDeeplinkApp("tcb", "Techcombank Mobile", "Ngân hàng TMCP Kỹ Thương Việt Nam", "TCB", 0xFFE31E24L),
-        BankDeeplinkApp("tpb", "TPBank Mobile", "Ngân hàng TMCP Tiên Phong", "TPB", 0xFF662D91L),
-        BankDeeplinkApp("bidv", "BIDV SmartBanking", "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam", "BIDV", 0xFF005689L),
-        BankDeeplinkApp("vba", "Agribank Plus", "Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam", "AGR", 0xFF9E1F32L),
-        BankDeeplinkApp("acb", "ACB ONE", "Ngân hàng TMCP Á Châu", "ACB", 0xFF0066B3L),
-        BankDeeplinkApp("vpb", "VPBank NEO", "Ngân hàng TMCP Việt Nam Thịnh Vượng", "VPB", 0xFF00A651L),
-        BankDeeplinkApp("cimb", "OCTO by CIMB Vietnam", "NH TNHH MTV CIMB Việt Nam", "CIMB", 0xFFC8102EL),
-        BankDeeplinkApp("stb", "Sacombank Pay", "Ngân hàng TMCP Sài Gòn Thương Tín", "STB", 0xFF005BACL),
-        BankDeeplinkApp("vib", "MyVIB", "Ngân hàng TMCP Quốc Tế Việt Nam", "VIB", 0xFF0066B2L),
-        BankDeeplinkApp("hdb", "HDBank", "Ngân hàng TMCP Phát triển TP.HCM", "HDB", 0xFFDA2128L),
-        BankDeeplinkApp("ocb", "OCB OMNI", "Ngân hàng TMCP Phương Đông", "OCB", 0xFF008C45L),
-        BankDeeplinkApp("msb", "MSB mBank", "Ngân hàng TMCP Hàng Hải Việt Nam", "MSB", 0xFFF37021L),
-        BankDeeplinkApp("shb", "SHB Mobile", "Ngân hàng TMCP Sài Gòn - Hà Nội", "SHB", 0xFFF47920L),
-        BankDeeplinkApp("seab", "SeAMobile", "Ngân hàng TMCP Đông Nam Á", "SEA", 0xFFC4161CL),
-        BankDeeplinkApp("eib", "Eximbank EDigi", "Ngân hàng TMCP Xuất Nhập Khẩu Việt Nam", "EIB", 0xFF005A9CL),
-        BankDeeplinkApp("lpb", "LPBank", "Ngân hàng TMCP Lộc Phát Việt Nam", "LPB", 0xFFF7941DL),
-        BankDeeplinkApp("nab", "Open Banking Nam A Bank", "Ngân hàng TMCP Nam Á", "NAB", 0xFF0054A6L),
-        BankDeeplinkApp("cake", "CAKE by VPBank", "Ngân hàng số CAKE by VPBank", "CAKE", 0xFFEC008CL),
-        BankDeeplinkApp("timo", "Timo Digital Bank", "Ngân hàng số Timo by BVBank", "TIMO", 0xFF5B2D90L),
-        BankDeeplinkApp("momo", "MoMo", "Ví điện tử MoMo", "MoMo", 0xFFA50064L),
-        BankDeeplinkApp("zalopay", "ZaloPay", "Ví điện tử ZaloPay", "ZPay", 0xFF0068FFL)
+        BankDeeplinkApp("icb", "VietinBank iPay", "Ngân hàng TMCP Công thương Việt Nam", "ICB", 0xFF005BAAL, cdnLogo("icb"), autofill = true),
+        BankDeeplinkApp("bidv", "BIDV SmartBanking", "Ngân hàng TMCP Đầu tư và Phát triển Việt Nam", "BIDV", 0xFF005689L, cdnLogo("bidv"), autofill = true),
+        BankDeeplinkApp("ocb", "OCB OMNI", "Ngân hàng TMCP Phương Đông", "OCB", 0xFF008C45L, cdnLogo("ocb"), autofill = true),
+        BankDeeplinkApp("acb", "ACB ONE", "Ngân hàng TMCP Á Châu", "ACB", 0xFF0066B3L, cdnLogo("acb"), autofill = true),
+        BankDeeplinkApp("mb", "MB Bank", "Ngân hàng TMCP Quân đội", "MB", 0xFF141ED2L, cdnLogo("mb"), autofill = true),
+        BankDeeplinkApp("vcb", "VCB Digibank", "Ngân hàng TMCP Ngoại Thương Việt Nam", "VCB", 0xFF006837L, cdnLogo("vcb")),
+        BankDeeplinkApp("tcb", "Techcombank Mobile", "Ngân hàng TMCP Kỹ Thương Việt Nam", "TCB", 0xFFE31E24L, cdnLogo("tcb")),
+        BankDeeplinkApp("tpb", "TPBank Mobile", "Ngân hàng TMCP Tiên Phong", "TPB", 0xFF662D91L, cdnLogo("tpb")),
+        BankDeeplinkApp("vba", "Agribank Plus", "Ngân hàng Nông nghiệp và Phát triển Nông thôn Việt Nam", "AGR", 0xFF9E1F32L, cdnLogo("vba")),
+        BankDeeplinkApp("vpb", "VPBank NEO", "Ngân hàng TMCP Việt Nam Thịnh Vượng", "VPB", 0xFF00A651L, cdnLogo("vpb")),
+        BankDeeplinkApp("cimb", "OCTO by CIMB Vietnam", "NH TNHH MTV CIMB Việt Nam", "CIMB", 0xFFC8102EL, cdnLogo("cimb")),
+        BankDeeplinkApp("stb", "Sacombank Pay", "Ngân hàng TMCP Sài Gòn Thương Tín", "STB", 0xFF005BACL, cdnLogo("stb")),
+        BankDeeplinkApp("vib", "MyVIB", "Ngân hàng TMCP Quốc Tế Việt Nam", "VIB", 0xFF0066B2L, cdnLogo("vib")),
+        BankDeeplinkApp("hdb", "HDBank", "Ngân hàng TMCP Phát triển TP.HCM", "HDB", 0xFFDA2128L, cdnLogo("hdb")),
+        BankDeeplinkApp("msb", "MSB mBank", "Ngân hàng TMCP Hàng Hải Việt Nam", "MSB", 0xFFF37021L, cdnLogo("msb")),
+        BankDeeplinkApp("shb", "SHB Mobile", "Ngân hàng TMCP Sài Gòn - Hà Nội", "SHB", 0xFFF47920L, cdnLogo("shb")),
+        BankDeeplinkApp("seab", "SeAMobile", "Ngân hàng TMCP Đông Nam Á", "SEA", 0xFFC4161CL, cdnLogo("seab")),
+        BankDeeplinkApp("eib", "Eximbank EDigi", "Ngân hàng TMCP Xuất Nhập Khẩu Việt Nam", "EIB", 0xFF005A9CL, cdnLogo("eib")),
+        BankDeeplinkApp("lpb", "LPBank", "Ngân hàng TMCP Lộc Phát Việt Nam", "LPB", 0xFFF7941DL, cdnLogo("lpb")),
+        BankDeeplinkApp("nab", "Open Banking Nam A Bank", "Ngân hàng TMCP Nam Á", "NAB", 0xFF0054A6L, cdnLogo("nab")),
+        BankDeeplinkApp("cake", "CAKE by VPBank", "Ngân hàng số CAKE by VPBank", "CAKE", 0xFFEC008CL, cdnLogo("cake")),
+        BankDeeplinkApp("timo", "Timo Digital Bank", "Ngân hàng số Timo by BVBank", "TIMO", 0xFF5B2D90L, cdnLogo("timo")),
+        BankDeeplinkApp("momo", "MoMo", "Ví điện tử MoMo", "MoMo", 0xFFA50064L, cdnLogo("momo")),
+        BankDeeplinkApp("zalopay", "ZaloPay", "Ví điện tử ZaloPay", "ZPay", 0xFF0068FFL, cdnLogo("zalopay"))
     )
 
     @Volatile
@@ -111,13 +130,18 @@ object VietQrGenerator {
                             val appName = obj.optString("appName").trim()
                             if (appId.isEmpty() || appName.isEmpty()) continue
                             val fb = fallbackMap[appId.lowercase(Locale.US)]
+                            val logoUrl = obj.optString("appLogo").trim().ifEmpty {
+                                fb?.appLogo ?: cdnLogo(appId)
+                            }
                             parsed += BankDeeplinkApp(
                                 appId = appId,
                                 appName = appName,
                                 bankName = obj.optString("bankName").trim().ifEmpty { fb?.bankName.orEmpty() },
                                 shortBadge = fb?.shortBadge ?: appId.uppercase(Locale.US).take(4),
                                 brandColorHex = fb?.brandColorHex ?: 0xFFF43F5EL,
-                                deeplinkBase = obj.optString("deeplink").trim()
+                                appLogo = logoUrl,
+                                deeplinkBase = obj.optString("deeplink").trim(),
+                                autofill = obj.optInt("autofill", 0) == 1
                             )
                         }
                         if (parsed.isNotEmpty()) {
@@ -133,6 +157,31 @@ object VietQrGenerator {
         }
     }
 
+    suspend fun loadBankLogoBitmap(logoUrl: String): Bitmap? {
+        if (logoUrl.isBlank()) return null
+        logoMemoryCache.get(logoUrl)?.let { return it }
+        return withContext(Dispatchers.IO) {
+            try {
+                val conn = (URL(logoUrl).openConnection() as HttpURLConnection).apply {
+                    connectTimeout = 4000
+                    readTimeout = 4000
+                    instanceFollowRedirects = true
+                }
+                if (conn.responseCode in 200..299) {
+                    conn.inputStream.use { stream ->
+                        BitmapFactory.decodeStream(stream)?.also { bmp ->
+                            logoMemoryCache.put(logoUrl, bmp)
+                        }
+                    }
+                } else {
+                    null
+                }
+            } catch (_: Throwable) {
+                null
+            }
+        }
+    }
+
     fun buildVietQrDeeplinkUrl(
         appId: String,
         deeplinkBase: String = "",
@@ -140,7 +189,8 @@ object VietQrGenerator {
         accountNumber: String,
         accountName: String = "",
         amount: Long = 0L,
-        description: String = ""
+        description: String = "",
+        returnUrl: String = "https://chianhanh.vercel.app"
     ): String {
         val bank = findBank(bankCode)
         val bankId = (bank?.code ?: bankCode).trim().lowercase(Locale.US)
@@ -156,7 +206,8 @@ object VietQrGenerator {
         val sep = if (base.contains("?")) "&" else "?"
         val params = mutableListOf<String>()
         if (cleanAccount.isNotEmpty() && bankId.isNotEmpty()) {
-            params += "ba=${Uri.encode("$cleanAccount@$bankId")}"
+            // Keep raw '@' per official VietQR Kit format: ba=account@bankId
+            params += "ba=${Uri.encode(cleanAccount)}@${Uri.encode(bankId)}"
         }
         if (amount > 0L) {
             params += "am=$amount"
@@ -167,7 +218,116 @@ object VietQrGenerator {
         if (cleanName.isNotEmpty()) {
             params += "bn=${Uri.encode(cleanName)}"
         }
+        if (returnUrl.isNotBlank()) {
+            params += "url=${Uri.encode(returnUrl)}"
+        }
         return if (params.isEmpty()) base else "$base$sep${params.joinToString("&")}"
+    }
+
+    /**
+     * Wraps the raw QR bitmap with a crisp white quiet-zone border so every
+     * Vietnamese banking app scanner recognizes it instantaneously from Gallery.
+     */
+    private fun wrapWithQuietZone(source: Bitmap): Bitmap {
+        val pad = (source.width * 0.10f).toInt().coerceAtLeast(36)
+        val outW = source.width + pad * 2
+        val outH = source.height + pad * 2
+        val out = Bitmap.createBitmap(outW, outH, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(out)
+        canvas.drawColor(Color.WHITE)
+        canvas.drawBitmap(source, pad.toFloat(), pad.toFloat(), null)
+        return out
+    }
+
+    /**
+     * Saves the VietQR PNG image directly into the device Gallery (Pictures/ChiaNhanh)
+     * so users can pick the #1 newest photo inside any banking app's "Quét QR -> Chọn ảnh"
+     * to pre-fill 100% of bank, account number, amount, and transfer memo.
+     */
+    suspend fun saveQrBitmapToGallery(
+        context: Context,
+        qrBitmap: Bitmap,
+        bankCode: String,
+        accountNumber: String
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val exportBmp = wrapWithQuietZone(qrBitmap)
+            val safeAcc = accountNumber.replace(Regex("[^a-zA-Z0-9]"), "").takeLast(8).ifBlank { "qr" }
+            val fileName = "VietQR_${bankCode.uppercase(Locale.US)}_${safeAcc}_${System.currentTimeMillis()}.png"
+
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val values = ContentValues().apply {
+                    put(MediaStore.Images.Media.DISPLAY_NAME, fileName)
+                    put(MediaStore.Images.Media.MIME_TYPE, "image/png")
+                    put(MediaStore.Images.Media.RELATIVE_PATH, "${Environment.DIRECTORY_PICTURES}/ChiaNhanh")
+                    put(MediaStore.Images.Media.IS_PENDING, 1)
+                }
+                val resolver = context.contentResolver
+                val uri = resolver.insert(MediaStore.Images.Media.EXTERNAL_CONTENT_URI, values)
+                    ?: return@withContext false
+                resolver.openOutputStream(uri)?.use { out ->
+                    exportBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                } ?: return@withContext false
+                values.clear()
+                values.put(MediaStore.Images.Media.IS_PENDING, 0)
+                resolver.update(uri, values, null, null)
+                true
+            } else {
+                @Suppress("DEPRECATION")
+                val dir = File(
+                    Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_PICTURES),
+                    "ChiaNhanh"
+                )
+                if (!dir.exists()) dir.mkdirs()
+                val file = File(dir, fileName)
+                FileOutputStream(file).use { out ->
+                    exportBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+                }
+                true
+            }
+        } catch (_: Throwable) {
+            false
+        }
+    }
+
+    /**
+     * Shares the high-resolution VietQR PNG via Android Share Sheet (FileProvider)
+     * so banking apps that accept shared QR images can import & pre-fill immediately.
+     */
+    suspend fun shareQrBitmap(
+        context: Context,
+        qrBitmap: Bitmap,
+        caption: String = "Mã VietQR ChiaNhanh"
+    ): Boolean = withContext(Dispatchers.IO) {
+        try {
+            val exportBmp = wrapWithQuietZone(qrBitmap)
+            val qrDir = File(context.cacheDir, "qr").apply { if (!exists()) mkdirs() }
+            val outFile = File(qrDir, "vietqr_chianhanh.png")
+            FileOutputStream(outFile).use { out ->
+                exportBmp.compress(Bitmap.CompressFormat.PNG, 100, out)
+            }
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                outFile
+            )
+            withContext(Dispatchers.Main) {
+                val shareIntent = Intent(Intent.ACTION_SEND).apply {
+                    type = "image/png"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    if (caption.isNotBlank()) {
+                        putExtra(Intent.EXTRA_TEXT, caption)
+                    }
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }
+                val chooser = Intent.createChooser(shareIntent, "Gửi ảnh VietQR sang app ngân hàng")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(chooser)
+            }
+            true
+        } catch (_: Throwable) {
+            false
+        }
     }
 
     fun findBank(codeOrBin: String): VietnamBank? {

@@ -4,7 +4,9 @@ import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.graphics.Bitmap
 import android.net.Uri
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -15,17 +17,21 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.Download
@@ -46,6 +52,7 @@ import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
@@ -54,6 +61,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -61,6 +69,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
@@ -79,6 +88,7 @@ import app.chianhanh.android.util.BankDeeplinkApp
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.UpdateChecker
 import app.chianhanh.android.util.VietQrGenerator
+import kotlinx.coroutines.launch
 import java.util.Locale
 
 @Composable
@@ -169,7 +179,9 @@ fun VietQrDialog(
     onCopied: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     var showBankPicker by remember { mutableStateOf(false) }
+    var qrSaved by remember { mutableStateOf(false) }
     val payload = remember(data) {
         VietQrGenerator.buildVietQRPayload(
             bankCode = data.bankCode,
@@ -215,12 +227,22 @@ fun VietQrDialog(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Đóng",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable { onDismiss() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Đóng",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
@@ -279,6 +301,7 @@ fun VietQrDialog(
                 Surface(
                     shape = RoundedCornerShape(16.dp),
                     color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                     modifier = Modifier.fillMaxWidth()
                 ) {
                     Column(modifier = Modifier.padding(12.dp)) {
@@ -338,31 +361,78 @@ fun VietQrDialog(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
+                    if (qrBitmap != null) {
+                        OutlinedButton(
+                            onClick = {
+                                scope.launch {
+                                    val ok = VietQrGenerator.saveQrBitmapToGallery(
+                                        context = context,
+                                        qrBitmap = qrBitmap,
+                                        bankCode = data.bankCode,
+                                        accountNumber = data.bankAccount
+                                    )
+                                    if (ok) {
+                                        qrSaved = true
+                                        onCopied("Đã lưu ảnh QR vào Thư viện (Pictures/ChiaNhanh)")
+                                    } else {
+                                        onCopied("Không thể lưu ảnh QR")
+                                    }
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                if (qrSaved) Icons.Rounded.Check else Icons.Rounded.Download,
+                                contentDescription = null,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(4.dp))
+                            Text(
+                                text = if (qrSaved) "Đã lưu" else "Lưu QR",
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
                     OutlinedButton(
                         onClick = {
                             copyToClipboard(context, "STK", data.bankAccount)
                             onCopied("Đã sao chép số tài khoản")
                         },
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
+                        Icon(Icons.Rounded.ContentCopy, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
                         Text("Chép STK", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                     OutlinedButton(
                         onClick = {
-                            val text = "${data.title}\nNgân hàng: $bankName\nSTK: ${data.bankAccount}\nChủ TK: ${data.bankAccountName}\nSố tiền: ${SplittingEngine.formatVND(data.amount)}\nNội dung: ${data.description}"
-                            sharePlainText(context, text)
+                            if (qrBitmap != null) {
+                                scope.launch {
+                                    val caption = "${data.title} · $bankName ${data.bankAccount} · ${SplittingEngine.formatVND(data.amount)}"
+                                    val shared = VietQrGenerator.shareQrBitmap(context, qrBitmap, caption)
+                                    if (!shared) {
+                                        val text = "${data.title}\nNgân hàng: $bankName\nSTK: ${data.bankAccount}\nChủ TK: ${data.bankAccountName}\nSố tiền: ${SplittingEngine.formatVND(data.amount)}\nNội dung: ${data.description}"
+                                        sharePlainText(context, text)
+                                    }
+                                }
+                            } else {
+                                val text = "${data.title}\nNgân hàng: $bankName\nSTK: ${data.bankAccount}\nChủ TK: ${data.bankAccountName}\nSố tiền: ${SplittingEngine.formatVND(data.amount)}\nNội dung: ${data.description}"
+                                sharePlainText(context, text)
+                            }
                         },
                         shape = RoundedCornerShape(16.dp),
-                        contentPadding = PaddingValues(horizontal = 10.dp, vertical = 11.dp),
+                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 11.dp),
                         modifier = Modifier.weight(1f)
                     ) {
-                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(16.dp))
-                        Spacer(Modifier.width(5.dp))
-                        Text("Gửi nhắc", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
+                        Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("Gửi QR", maxLines = 1, softWrap = false, overflow = TextOverflow.Ellipsis)
                     }
                 }
             }
@@ -373,12 +443,67 @@ fun VietQrDialog(
         BankAppPickerBottomSheet(
             data = data,
             bankName = bankName,
+            qrBitmap = qrBitmap,
             onDismiss = { showBankPicker = false },
-            onLaunched = { appName ->
+            onStatusMessage = { msg -> onCopied(msg) },
+            onLaunched = { appName, savedQrToGallery ->
                 showBankPicker = false
-                onCopied("Đang mở $appName với thông tin chuyển khoản sẵn sàng")
+                val msg = if (savedQrToGallery) {
+                    "Đã lưu ảnh QR vào Thư viện & mở $appName — chọn Quét QR → Ảnh để tự điền sẵn!"
+                } else {
+                    "Đang mở $appName (đã chép sẵn STK)"
+                }
+                onCopied(msg)
             }
         )
+    }
+}
+
+@Composable
+private fun BankAppLogoBadge(app: BankDeeplinkApp) {
+    var logoBitmap by remember(app.appLogo) { mutableStateOf<Bitmap?>(null) }
+
+    LaunchedEffect(app.appLogo) {
+        if (app.appLogo.isNotBlank()) {
+            logoBitmap = VietQrGenerator.loadBankLogoBitmap(app.appLogo)
+        }
+    }
+
+    val loaded = logoBitmap
+    if (loaded != null) {
+        Surface(
+            shape = RoundedCornerShape(14.dp),
+            color = Color.White,
+            border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+            modifier = Modifier.size(44.dp)
+        ) {
+            Image(
+                bitmap = loaded.asImageBitmap(),
+                contentDescription = app.appName,
+                contentScale = ContentScale.Fit,
+                modifier = Modifier
+                    .fillMaxSize()
+                    .padding(4.dp)
+                    .clip(RoundedCornerShape(10.dp))
+            )
+        }
+    } else {
+        Box(
+            modifier = Modifier
+                .size(44.dp)
+                .clip(RoundedCornerShape(14.dp))
+                .background(Color(app.brandColorHex)),
+            contentAlignment = Alignment.Center
+        ) {
+            Text(
+                text = app.shortBadge.take(4),
+                color = Color.White,
+                fontSize = 11.sp,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false
+            )
+        }
     }
 }
 
@@ -386,16 +511,20 @@ fun VietQrDialog(
 fun BankAppPickerBottomSheet(
     data: VietQrModalData,
     bankName: String,
+    qrBitmap: Bitmap? = null,
     onDismiss: () -> Unit,
-    onLaunched: (String) -> Unit
+    onStatusMessage: (String) -> Unit = {},
+    onLaunched: (appName: String, savedQrToGallery: Boolean) -> Unit
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val prefs = remember(context) {
         context.getSharedPreferences("chianhanh_prefs", Context.MODE_PRIVATE)
     }
     var apps by remember { mutableStateOf(VietQrGenerator.VIETQR_BANK_APPS) }
     var query by remember { mutableStateOf("") }
     var recentAppId by remember { mutableStateOf(prefs.getString("recent_bank_app", "").orEmpty()) }
+    var qrSaved by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
         val loaded = VietQrGenerator.fetchAndroidBankApps()
@@ -425,17 +554,18 @@ fun BankAppPickerBottomSheet(
         }
     }
 
-    ChiaBottomSheet(onDismissRequest = onDismiss) {
+    ChiaBottomSheet(onDismissRequest = onDismiss, scrollable = false) {
         Column(
             modifier = Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.spacedBy(10.dp)
         ) {
+            // Header with circular pastel close button matching Web
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween
             ) {
-                Column(modifier = Modifier.weight(1f)) {
+                Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                     Text(
                         text = "Chọn ứng dụng ngân hàng",
                         style = MaterialTheme.typography.titleLarge,
@@ -446,7 +576,7 @@ fun BankAppPickerBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Tự điền sẵn STK, số tiền & nội dung CK",
+                        text = "Tự lưu ảnh QR vào Thư viện để quét sẵn 100%",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -454,29 +584,40 @@ fun BankAppPickerBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                 }
-                IconButton(onClick = onDismiss) {
-                    Icon(
-                        Icons.Rounded.Close,
-                        contentDescription = "Đóng",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
+                Surface(
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    modifier = Modifier
+                        .size(36.dp)
+                        .clip(CircleShape)
+                        .clickable { onDismiss() }
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            Icons.Rounded.Close,
+                            contentDescription = "Đóng",
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
             }
 
-            // Transfer summary box
+            // Transfer summary pill matching Web
             Surface(
                 shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surfaceVariant,
+                color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 10.dp),
+                        .padding(horizontal = 14.dp, vertical = 10.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+                    Column(modifier = Modifier.weight(1f).padding(end = 10.dp)) {
                         Text(
                             text = "$bankName · ${data.bankAccount}",
                             style = MaterialTheme.typography.labelLarge,
@@ -510,31 +651,144 @@ fun BankAppPickerBottomSheet(
                 }
             }
 
-            // Search bar
+            // Quick QR save / direct-share row for 100% pre-filled transfer across all banks
+            if (qrBitmap != null) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.primary.copy(alpha = 0.12f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                scope.launch {
+                                    val ok = VietQrGenerator.saveQrBitmapToGallery(
+                                        context = context,
+                                        qrBitmap = qrBitmap,
+                                        bankCode = data.bankCode,
+                                        accountNumber = data.bankAccount
+                                    )
+                                    if (ok) {
+                                        qrSaved = true
+                                        onStatusMessage("Đã lưu ảnh QR — vào app NH chọn Quét QR → Ảnh")
+                                    } else {
+                                        onStatusMessage("Không thể lưu ảnh QR")
+                                    }
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = if (qrSaved) Icons.Rounded.Check else Icons.Rounded.Download,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = if (qrSaved) "Đã lưu ảnh QR" else "Lưu ảnh QR sẵn",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+
+                    Surface(
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.72f),
+                        border = BorderStroke(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f)),
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(RoundedCornerShape(12.dp))
+                            .clickable {
+                                scope.launch {
+                                    val caption = "$bankName · ${data.bankAccount} · ${SplittingEngine.formatVND(data.amount)}"
+                                    VietQrGenerator.shareQrBitmap(context, qrBitmap, caption)
+                                }
+                            }
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 10.dp, vertical = 9.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.Center
+                        ) {
+                            Icon(
+                                imageVector = Icons.Rounded.Share,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(15.dp)
+                            )
+                            Spacer(Modifier.width(5.dp))
+                            Text(
+                                text = "Gửi QR sang app",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+
+            // Search bar matching Web's rounded pastel input
             OutlinedTextField(
                 value = query,
                 onValueChange = { query = it },
-                placeholder = { Text("Tìm ứng dụng Ngân hàng", maxLines = 1, softWrap = false) },
+                placeholder = {
+                    Text(
+                        text = "Tìm ứng dụng Ngân hàng",
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                },
                 leadingIcon = {
                     Icon(
                         Icons.Rounded.Search,
                         contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
+                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.size(20.dp)
                     )
                 },
                 trailingIcon = {
                     if (query.isNotEmpty()) {
                         IconButton(onClick = { query = "" }) {
-                            Icon(Icons.Rounded.Close, contentDescription = "Xóa")
+                            Icon(
+                                Icons.Rounded.Close,
+                                contentDescription = "Xóa",
+                                modifier = Modifier.size(18.dp)
+                            )
                         }
                     }
                 },
                 singleLine = true,
                 shape = RoundedCornerShape(16.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    unfocusedContainerColor = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f),
+                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                    focusedBorderColor = MaterialTheme.colorScheme.primary
+                ),
                 modifier = Modifier.fillMaxWidth()
             )
 
-            // Bank apps list
+            // Scrollable bank list with real logos, rose "Gần đây" pill, and single-line bank names
             if (filteredApps.isEmpty()) {
                 Text(
                     text = "Không tìm thấy ứng dụng ngân hàng phù hợp.",
@@ -543,11 +797,17 @@ fun BankAppPickerBottomSheet(
                     textAlign = TextAlign.Center,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(vertical = 20.dp)
+                        .padding(vertical = 24.dp)
                 )
             } else {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    filteredApps.forEach { app: BankDeeplinkApp ->
+                LazyColumn(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .weight(1f, fill = false),
+                    verticalArrangement = Arrangement.spacedBy(2.dp),
+                    contentPadding = PaddingValues(bottom = 8.dp)
+                ) {
+                    items(filteredApps, key = { it.appId }) { app: BankDeeplinkApp ->
                         val isRecent = recentAppId.equals(app.appId, ignoreCase = true)
                         Row(
                             modifier = Modifier
@@ -566,37 +826,33 @@ fun BankAppPickerBottomSheet(
                                         amount = data.amount,
                                         description = data.description
                                     )
-                                    try {
-                                        context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                        onLaunched(app.appName)
-                                    } catch (_: Throwable) {
-                                        onLaunched(app.appName)
+                                    scope.launch {
+                                        val savedOk = if (qrBitmap != null && !qrSaved) {
+                                            VietQrGenerator.saveQrBitmapToGallery(
+                                                context = context,
+                                                qrBitmap = qrBitmap,
+                                                bankCode = data.bankCode,
+                                                accountNumber = data.bankAccount
+                                            ).also { if (it) qrSaved = true }
+                                        } else {
+                                            qrSaved
+                                        }
+                                        try {
+                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                        } catch (_: Throwable) {
+                                        }
+                                        onLaunched(app.appName, savedOk)
                                     }
                                 }
-                                .padding(horizontal = 8.dp, vertical = 10.dp),
+                                .padding(horizontal = 6.dp, vertical = 9.dp),
                             verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Box(
-                                modifier = Modifier
-                                    .size(44.dp)
-                                    .clip(RoundedCornerShape(14.dp))
-                                    .background(Color(app.brandColorHex)),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Text(
-                                    text = app.shortBadge.take(4),
-                                    color = Color.White,
-                                    fontSize = 11.sp,
-                                    fontWeight = FontWeight.ExtraBold,
-                                    maxLines = 1,
-                                    softWrap = false
-                                )
-                            }
+                            BankAppLogoBadge(app = app)
                             Spacer(Modifier.width(12.dp))
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
                                 ) {
                                     Text(
                                         text = app.appName,
@@ -609,14 +865,21 @@ fun BankAppPickerBottomSheet(
                                         modifier = Modifier.weight(1f, fill = false)
                                     )
                                     if (isRecent) {
-                                        Text(
-                                            text = "Gần đây",
-                                            style = MaterialTheme.typography.labelMedium,
-                                            color = MaterialTheme.colorScheme.primary,
-                                            fontWeight = FontWeight.Bold,
-                                            maxLines = 1,
-                                            softWrap = false
-                                        )
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = "Gần đây",
+                                                fontSize = 10.sp,
+                                                lineHeight = 13.sp,
+                                                color = MaterialTheme.colorScheme.primary,
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
                                     }
                                 }
                                 if (app.bankName.isNotBlank()) {
@@ -624,16 +887,18 @@ fun BankAppPickerBottomSheet(
                                         text = app.bankName,
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                        maxLines = 2,
+                                        maxLines = 1,
+                                        softWrap = false,
                                         overflow = TextOverflow.Ellipsis
                                     )
                                 }
                             }
+                            Spacer(Modifier.width(4.dp))
                             Icon(
                                 imageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
                                 contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(20.dp)
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.75f),
+                                modifier = Modifier.size(18.dp)
                             )
                         }
                     }
