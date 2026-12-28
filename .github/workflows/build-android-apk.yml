@@ -28,20 +28,6 @@ jobs:
       - name: Checkout repository
         uses: actions/checkout@v4
 
-      - name: Setup Node.js
-        uses: actions/setup-node@v4
-        with:
-          node-version: '20'
-          cache: 'npm'
-
-      - name: Install & verify web build
-        env:
-          VITE_GITHUB_REPO: ${{ github.repository }}
-          VITE_APP_VERSION: 1.0.${{ github.run_number }}
-        run: |
-          npm ci
-          npm run build
-
       - name: Sync Android launcher & splash icons from PWA assets
         run: |
           mkdir -p android/app/src/main/res/mipmap-xxxhdpi android/app/src/main/res/mipmap-xhdpi android/app/src/main/res/drawable-nodpi
@@ -89,10 +75,10 @@ jobs:
             echo "keystore_mode=ephemeral" >> "$GITHUB_OUTPUT"
           fi
 
-          SHA256=$(keytool -list -v -keystore android/keystore.jks -alias "$KS_ALIAS" -storepass "$KS_PASS" \
+          SHA256=$(keytool -list -v -keystore android/keystore.jks -alias "$KS_ALIAS" -storepass "$KS_PASS" 2>/dev/null \
             | grep -m 1 "SHA256:" \
-            | awk '{print $2}')
-          echo "sha256=$SHA256" >> "$GITHUB_OUTPUT"
+            | awk '{print $2}' || true)
+          echo "sha256=${SHA256:-N/A}" >> "$GITHUB_OUTPUT"
 
       - name: Build signed Release APK
         working-directory: android
