@@ -2,9 +2,9 @@ plugins {
     id 'com.android.application'
 }
 
-def rawAppUrl = (System.getenv("APP_URL") ?: project.findProperty("APP_URL") ?: "https://ais-pre-snpevk6idsgoble6uvafqj-816846408329.asia-southeast1.run.app").toString().trim()
+def rawAppUrl = (System.getenv("APP_URL") ?: project.findProperty("APP_URL") ?: "https://chianhanh.vercel.app").toString().trim()
 def cleanAppUrl = rawAppUrl.endsWith("/") ? rawAppUrl.substring(0, rawAppUrl.length() - 1) : rawAppUrl
-def parsedHost = new java.net.URI(cleanAppUrl).host ?: "ais-pre-snpevk6idsgoble6uvafqj-816846408329.asia-southeast1.run.app"
+def parsedHost = new java.net.URI(cleanAppUrl).host ?: "chianhanh.vercel.app"
 def appVersionCode = (System.getenv("APP_VERSION_CODE") ?: "1").toInteger()
 def appVersionName = (System.getenv("APP_VERSION_NAME") ?: "1.0.0").toString()
 

@@ -8,69 +8,21 @@ on:
   workflow_dispatch:
     inputs:
       app_url:
-        description: 'Live web URL for share links & Google login handoff (optional override)'
+        description: 'Live web URL for share links & Google login handoff (defaults to https://chianhanh.vercel.app)'
         required: false
         type: string
 
+permissions:
+  contents: write
+
 concurrency:
-  group: chianhanh-release-${{ github.ref }}
-  cancel-in-progress: false
+  group: chianhanh-apk-${{ github.ref }}
+  cancel-in-progress: true
 
 jobs:
-  deploy-web:
-    name: Deploy Web App to GitHub Pages
-    if: ${{ vars.APP_URL == '' && github.event.inputs.app_url == '' }}
-    runs-on: ubuntu-latest
-    continue-on-error: true
-    permissions:
-      contents: read
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    outputs:
-      page_url: ${{ steps.deployment.outputs.page_url }}
-
-    steps:
-      - name: Checkout repository
-        uses: actions/checkout@v4
-
-      - name: Configure GitHub Pages
-        id: pages
-        uses: actions/configure-pages@v5
-        with:
-          enablement: true
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-
-      - name: Install dependencies & build web app
-        env:
-          VITE_BASE_PATH: ./
-          VITE_GITHUB_REPO: ${{ github.repository }}
-          VITE_APP_VERSION: 1.0.${{ github.run_number }}
-        run: |
-          bun install --frozen-lockfile || bun install
-          bun run build
-          cp dist/index.html dist/404.html
-
-      - name: Upload Pages artifact
-        uses: actions/upload-pages-artifact@v3
-        with:
-          path: dist
-
-      - name: Deploy to GitHub Pages
-        id: deployment
-        uses: actions/deploy-pages@v4
-
   build-apk:
     name: Build Self-Contained APK & Publish Release
-    needs: [deploy-web]
-    if: always()
     runs-on: ubuntu-latest
-    permissions:
-      contents: write
 
     steps:
       - name: Checkout repository
@@ -81,10 +33,9 @@ jobs:
         env:
           INPUT_URL: ${{ github.event.inputs.app_url }}
           VAR_URL: ${{ vars.APP_URL }}
-          PAGES_URL: ${{ needs.deploy-web.outputs.page_url }}
-          FALLBACK_URL: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
+          DEFAULT_URL: https://chianhanh.vercel.app
         run: |
-          URL="${INPUT_URL:-${VAR_URL:-${PAGES_URL:-$FALLBACK_URL}}}"
+          URL="${INPUT_URL:-${VAR_URL:-$DEFAULT_URL}}"
           URL="${URL%/}"
           echo "url=$URL" >> "$GITHUB_OUTPUT"
           echo "Using public APP_URL: $URL"
@@ -193,21 +144,17 @@ jobs:
           body: |
             ## ChiaNhanh Android v1.0.${{ github.run_number }}
 
-            Bản dựng APK **độc lập toàn màn hình** (đóng gói sẵn toàn bộ giao diện ngay trong file APK — mở tức thì, không bao giờ bị 404 hay treo màn hình chờ).
+            Bản dựng APK **toàn màn hình độc lập** (tích hợp sẵn toàn bộ giao diện ngay trong APK, đồng bộ link chia sẻ và đăng nhập Google qua `https://chianhanh.vercel.app`).
 
             ### Tính năng có trong bản APK
-            - Giao diện ứng dụng Android toàn màn hình (không có thanh địa chỉ trình duyệt), tự động đổi Sáng/Tối theo máy.
+            - Giao diện ứng dụng Android toàn màn hình, tự động đổi Sáng/Tối theo hệ thống.
             - **Widget Màn hình chính Android**: Chạm giữ màn hình chính → chọn **Widget** → tìm **ChiaNhanh** để thêm lối tắt nhanh (`+ Chi mới`, `Sổ nợ`, `Chia nhóm`).
-            - Tự động kiểm tra và báo tải bản APK mới khi bạn đẩy code lên GitHub.
-
-            ### Lưu ý đăng nhập Google (chỉ làm 1 lần)
-            1. Đảm bảo trang web chia sẻ đang bật tại **Settings → Pages → Source: GitHub Actions** (hoặc đặt biến `APP_URL`).
-            2. Thêm tên miền **`${{ github.repository_owner }}.github.io`** vào [Firebase Console → Authentication → Settings → Authorized domains](https://console.firebase.google.com/project/stone-buttress-w98sv/authentication/settings).
+            - Tự động kiểm tra và báo tải bản APK mới khi đẩy code lên GitHub.
 
             ### Thông tin cài đặt
             - Tải file **`ChiaNhanh-v1.0.${{ github.run_number }}.apk`** bên dưới và mở trên điện thoại Android để cài đặt / cập nhật.
             - **Commit**: `${{ github.sha }}`
-            - **Public URL**: `${{ steps.app_url.outputs.url }}/`
+            - **Web URL**: `${{ steps.app_url.outputs.url }}/`
             - **SHA-256 Fingerprint**:
               ```
               ${{ steps.keystore.outputs.sha256 }}
