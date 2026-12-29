@@ -72,7 +72,7 @@ object WidgetDataStore {
 
         val topLedgers = (openLedgers.ifEmpty { ledgers })
             .sortedByDescending { it.updatedAtMillis }
-            .take(3)
+            .take(4)
 
         val arr = JSONArray()
         for (item in topLedgers) {
@@ -110,7 +110,7 @@ object WidgetDataStore {
     fun saveGroups(context: Context, memberships: List<UserMembership>) {
         val topGroups = memberships
             .sortedByDescending { it.updatedAtMillis }
-            .take(3)
+            .take(4)
 
         val arr = JSONArray()
         for (m in topGroups) {

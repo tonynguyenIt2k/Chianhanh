@@ -122,11 +122,12 @@ class ChiaNhanhWidgetProvider : AppWidgetProvider() {
                 createSwitchTabIntent(context, appWidgetId, WidgetDataStore.TAB_GROUPS, 3000 + appWidgetId)
             )
 
-            // Row ID tuples
+            // Row ID tuples (up to 4 records)
             val rowIds = listOf(
                 Triple(R.id.widget_row_1, R.id.widget_row_1_title, R.id.widget_row_1_sub) to R.id.widget_row_1_value,
                 Triple(R.id.widget_row_2, R.id.widget_row_2_title, R.id.widget_row_2_sub) to R.id.widget_row_2_value,
-                Triple(R.id.widget_row_3, R.id.widget_row_3_title, R.id.widget_row_3_sub) to R.id.widget_row_3_value
+                Triple(R.id.widget_row_3, R.id.widget_row_3_title, R.id.widget_row_3_sub) to R.id.widget_row_3_value,
+                Triple(R.id.widget_row_4, R.id.widget_row_4_title, R.id.widget_row_4_sub) to R.id.widget_row_4_value
             )
 
             val positiveColor = ContextCompat.getColor(context, R.color.widgetPositiveText)
