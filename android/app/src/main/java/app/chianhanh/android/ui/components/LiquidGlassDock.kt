@@ -280,19 +280,15 @@ fun LiquidGlassDock(
                 // Layer 1: Crystal translucent frosted glass fill
                 val baseFill = if (isDark) {
                     Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color(0x993E3056),
-                            0.48f to Color(0x781A1328),
-                            1.0f to Color(0x8C312447)
-                        )
+                        0.0f to Color(0x993E3056),
+                        0.48f to Color(0x781A1328),
+                        1.0f to Color(0x8C312447)
                     )
                 } else {
                     Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color(0xADFFFFFF),
-                            0.48f to Color(0x73FFF8FB),
-                            1.0f to Color(0x94FFFFFF)
-                        )
+                        0.0f to Color(0xADFFFFFF),
+                        0.48f to Color(0x73FFF8FB),
+                        1.0f to Color(0x94FFFFFF)
                     )
                 }
                 drawRoundRect(
@@ -357,11 +353,9 @@ fun LiquidGlassDock(
                 val arcH = h * 0.38f
                 drawRoundRect(
                     brush = Brush.verticalGradient(
-                        colorStops = arrayOf(
-                            0.0f to Color.White.copy(alpha = if (isDark) 0.22f else 0.64f),
-                            0.58f to Color.White.copy(alpha = if (isDark) 0.04f else 0.10f),
-                            1.0f to Color.Transparent
-                        ),
+                        0.0f to Color.White.copy(alpha = if (isDark) 0.22f else 0.64f),
+                        0.58f to Color.White.copy(alpha = if (isDark) 0.04f else 0.10f),
+                        1.0f to Color.Transparent,
                         startY = 1.dp.toPx(),
                         endY = 1.dp.toPx() + arcH
                     ),
@@ -389,26 +383,22 @@ fun LiquidGlassDock(
                 val strokeW = 1.5.dp.toPx()
                 val prismaticRim = if (isDark) {
                     Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color.White.copy(alpha = 0.50f),
-                            0.22f to Color(0xFFFB7185).copy(alpha = 0.36f),
-                            0.50f to Color.White.copy(alpha = 0.12f),
-                            0.76f to Color(0xFF2DD4BF).copy(alpha = 0.32f),
-                            1.00f to Color.White.copy(alpha = 0.42f)
-                        ),
+                        0.00f to Color.White.copy(alpha = 0.50f),
+                        0.22f to Color(0xFFFB7185).copy(alpha = 0.36f),
+                        0.50f to Color.White.copy(alpha = 0.12f),
+                        0.76f to Color(0xFF2DD4BF).copy(alpha = 0.32f),
+                        1.00f to Color.White.copy(alpha = 0.42f),
                         start = Offset(0f, 0f),
                         end = Offset(w, h)
                     )
                 } else {
                     Brush.linearGradient(
-                        colorStops = arrayOf(
-                            0.00f to Color.White.copy(alpha = 0.98f),
-                            0.18f to Color(0xFFFB7185).copy(alpha = 0.40f),
-                            0.42f to Color.White.copy(alpha = 0.42f),
-                            0.66f to Color(0xFF38BDF8).copy(alpha = 0.38f),
-                            0.86f to Color.White.copy(alpha = 0.94f),
-                            1.00f to Color(0xFFFBBF24).copy(alpha = 0.36f)
-                        ),
+                        0.00f to Color.White.copy(alpha = 0.98f),
+                        0.18f to Color(0xFFFB7185).copy(alpha = 0.40f),
+                        0.42f to Color.White.copy(alpha = 0.42f),
+                        0.66f to Color(0xFF38BDF8).copy(alpha = 0.38f),
+                        0.86f to Color.White.copy(alpha = 0.94f),
+                        1.00f to Color(0xFFFBBF24).copy(alpha = 0.36f),
                         start = Offset(0f, 0f),
                         end = Offset(w, h)
                     )
@@ -465,11 +455,9 @@ fun LiquidGlassDock(
                         val mH = dh * 0.44f
                         drawRoundRect(
                             brush = Brush.verticalGradient(
-                                colorStops = arrayOf(
-                                    0.0f to Color.White.copy(alpha = if (isDark) 0.28f else if (isDragging) 0.84f else 0.72f),
-                                    0.65f to Color.White.copy(alpha = if (isDark) 0.04f else 0.10f),
-                                    1.0f to Color.Transparent
-                                ),
+                                0.0f to Color.White.copy(alpha = if (isDark) 0.28f else if (isDragging) 0.84f else 0.72f),
+                                0.65f to Color.White.copy(alpha = if (isDark) 0.04f else 0.10f),
+                                1.0f to Color.Transparent,
                                 startY = 1.dp.toPx(),
                                 endY = 1.dp.toPx() + mH
                             ),

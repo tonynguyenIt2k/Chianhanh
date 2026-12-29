@@ -21,14 +21,13 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.rounded.Logout
 import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.NotificationsOff
-import androidx.compose.material.icons.rounded.NotificationsPaused
 import androidx.compose.material.icons.rounded.Refresh
 import androidx.compose.material.icons.rounded.SystemUpdate
 import androidx.compose.material.icons.rounded.Widgets
@@ -286,7 +285,7 @@ fun SettingsScreen(
 
                 // Auto Bank Notification Matcher Permission
                 SettingsActionRow(
-                    icon = if (bankListenerEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsPaused,
+                    icon = if (bankListenerEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
                     iconTint = if (bankListenerEnabled) tealColor else ChiaColors.AmberAccent,
                     title = "Tự động gạch nợ ngân hàng",
                     subtitle = if (bankListenerEnabled) {
@@ -358,7 +357,7 @@ fun SettingsScreen(
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
                             text = if (updateInfo != null) {
-                                "Có bản mới v${updateInfo.latestVersionName}"
+                                "Có bản mới v${updateInfo.latestVersion}"
                             } else {
                                 "Cập nhật ứng dụng"
                             },
@@ -394,7 +393,7 @@ fun SettingsScreen(
                             softWrap = false
                         )
                         Icon(
-                            Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+                            Icons.Rounded.ChevronRight,
                             contentDescription = null,
                             tint = if (updateInfo != null) ChiaColors.RosePrimary else MaterialTheme.colorScheme.onSurfaceVariant,
                             modifier = Modifier.size(18.dp)
@@ -472,7 +471,7 @@ private fun SettingsActionRow(
     subtitle: String,
     trailingText: String,
     trailingColor: Color,
-    trailingIcon: ImageVector = Icons.AutoMirrored.Rounded.KeyboardArrowRight,
+    trailingIcon: ImageVector = Icons.Rounded.ChevronRight,
     onClick: () -> Unit
 ) {
     Row(
