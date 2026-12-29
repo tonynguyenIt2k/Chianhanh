@@ -438,6 +438,7 @@ fun PersonalSlipShareBottomSheet(
     onDismiss: () -> Unit
 ) {
     val context = LocalContext.current
+    val isTheyOwe = ledger.direction == "they_owe_me"
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val hasActiveLink = ledger.shareToken.isNotBlank()
     val currentUrl = if (hasActiveLink) "${BuildConfig.APP_URL}/?pdebt=${ledger.shareToken}" else ""
@@ -460,11 +461,16 @@ fun PersonalSlipShareBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Số dư: ${SplittingEngine.formatVND(ledger.currentBalance)}",
+                        text = if (isTheyOwe) {
+                            "${ledger.personName} nợ bạn: ${SplittingEngine.formatVND(ledger.currentBalance)}"
+                        } else {
+                            "Bạn nợ ${ledger.personName}: ${SplittingEngine.formatVND(ledger.currentBalance)}"
+                        },
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
                 if (hasActiveLink) {
@@ -525,7 +531,11 @@ fun PersonalSlipShareBottomSheet(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Cho phép tự ghi thêm nợ (+)",
+                            text = if (isTheyOwe) {
+                                "Cho phép tự ghi thêm nợ (+)"
+                            } else {
+                                "Cho phép ghi thêm khoản bạn nợ (+)"
+                            },
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
@@ -534,10 +544,18 @@ fun PersonalSlipShareBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (ledger.allowDebtorAdd) {
-                                "Khách được xem sổ, quét VietQR, báo đã trả và tự ghi thêm khoản nợ (+)."
+                            text = if (isTheyOwe) {
+                                if (ledger.allowDebtorAdd) {
+                                    "${ledger.personName} được xem sổ, quét VietQR, báo đã trả và tự ghi thêm khoản nợ (+)."
+                                } else {
+                                    "${ledger.personName} chỉ được xem sổ đối chiếu, quét VietQR và gửi báo đã trả chờ duyệt."
+                                }
                             } else {
-                                "Khách chỉ được xem sổ đối chiếu, quét VietQR và gửi báo đã trả chờ duyệt."
+                                if (ledger.allowDebtorAdd) {
+                                    "${ledger.personName} được xem sổ đối chiếu, báo đã nhận tiền và ghi thêm khoản bạn nợ (+)."
+                                } else {
+                                    "${ledger.personName} chỉ được xem sổ đối chiếu và gửi báo đã nhận tiền chờ bạn xác nhận."
+                                }
                             },
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant

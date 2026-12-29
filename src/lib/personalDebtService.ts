@@ -216,7 +216,11 @@ export function buildPersonalDebtNoteText(
   }
 
   if (shareUrl) {
-    lines.push(`Xem chi tiết & quét mã VietQR: ${shareUrl}`);
+    lines.push(
+      ledger.direction === 'they_owe_me'
+        ? `Xem chi tiết & quét mã VietQR: ${shareUrl}`
+        : `Xem phiếu đối chiếu sổ nợ: ${shareUrl}`
+    );
   }
 
   return lines.join('\n');
@@ -949,7 +953,13 @@ export async function approvePersonalDebtPaymentRequest(
     type: 'subtract',
     amount: request.amount,
     entryDate: request.entryDate,
-    note: sanitizeStr(request.note || 'Người nợ báo đã trả', 160),
+    note: sanitizeStr(
+      request.note ||
+        (ledger.direction === 'they_owe_me'
+          ? `${ledger.personName} báo đã trả`
+          : `${ledger.personName} xác nhận đã nhận tiền`),
+      160
+    ),
     balanceAfter: 0,
     addedBy: 'debtor',
     createdAt: { toMillis: () => nowMs } as unknown as PersonalDebtEntry['createdAt'],

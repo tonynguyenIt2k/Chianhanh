@@ -936,12 +936,12 @@ object AiSmartClient {
         }
 
         if (Regex("\\b(nhac no|doi no|soan tin nhan|gui nhac|nhan tin nhac)\\b").containsMatchIn(lower)) {
-            val open = ledgers.filter { it.currentBalance > 0L }
+            val open = ledgers.filter { it.direction == "they_owe_me" && it.currentBalance > 0L }
             val matched = open.firstOrNull { l ->
                 val norm = stripDiacritics(l.personName)
                 val short = norm.split(Regex("\\s+")).lastOrNull().orEmpty()
                 lower.contains(norm) || (short.length >= 2 && lower.contains(short))
-            } ?: open.firstOrNull { it.direction == "they_owe_me" } ?: open.firstOrNull()
+            } ?: open.firstOrNull()
             return if (matched != null) {
                 UnifiedAssistantResponse(
                     mode = "open_reminder",
@@ -951,7 +951,7 @@ object AiSmartClient {
             } else {
                 UnifiedAssistantResponse(
                     mode = "reply",
-                    reply = "Hiện chưa có sổ nợ cá nhân nào đang mở để gửi lời nhắc."
+                    reply = "Hiện chưa có ai đang nợ bạn trong sổ cá nhân để gửi nhắc nợ."
                 )
             }
         }

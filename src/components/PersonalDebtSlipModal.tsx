@@ -346,7 +346,7 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
         <div className="flex items-center justify-between px-5 pt-4 pb-3.5 border-b border-rose-100/90 dark:border-[#332842] shrink-0">
           <div className="min-w-0 pr-2">
             <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-              Phiếu báo nợ · {ledger.personName}
+              {isTheyOweMe ? 'Phiếu báo nợ' : 'Phiếu đối chiếu nợ'} · {ledger.personName}
             </h3>
           </div>
           <button
@@ -543,13 +543,15 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
             {/* Owner Permission Toggle: Allow debtor to self-record (+) debt via link */}
             <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842]">
               <span className="text-xs font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-                Cho phép tự ghi thêm nợ (+)
+                {isTheyOweMe
+                  ? `Cho ${ledger.personName} tự ghi thêm nợ (+)`
+                  : `Cho ${ledger.personName} ghi thêm khoản mình nợ (+)`}
               </span>
               <button
                 type="button"
                 role="switch"
                 aria-checked={allowDebtorAdd}
-                aria-label="Cho phép người nợ tự ghi thêm nợ qua link"
+                aria-label="Cho phép ghi thêm khoản nợ qua link"
                 disabled={togglingPerm}
                 onClick={handleToggleDebtorAdd}
                 className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-60 ${

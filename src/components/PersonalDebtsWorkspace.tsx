@@ -423,9 +423,12 @@ export function PersonalDebtsWorkspace({
 
   const requestRejectPayment = (req: PersonalDebtPaymentRequest) => {
     if (!user || !activeLedger) return;
+    const isTheyOwe = activeLedger.direction === 'they_owe_me';
     setConfirmState({
       title: 'Từ chối yêu cầu trừ nợ?',
-      description: `Yêu cầu báo đã trả -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`,
+      description: isTheyOwe
+        ? `Yêu cầu báo đã trả -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`
+        : `Xác nhận đã nhận tiền -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`,
       confirmLabel: 'Từ chối',
       tone: 'warning',
       onConfirm: async () => {
@@ -769,7 +772,7 @@ export function PersonalDebtsWorkspace({
                       actions={[
                         {
                           id: 'qr',
-                          label: 'QR',
+                          label: isTheyOwe ? 'QR' : 'Phiếu',
                           icon: QrCode,
                           tone: 'slate',
                           onClick: () => {
@@ -1061,7 +1064,7 @@ export function PersonalDebtsWorkspace({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
-                      {displayBalance > 0 && (
+                      {displayBalance > 0 && activeLedger.direction === 'they_owe_me' && (
                         <button
                           type="button"
                           onClick={() => setShowReminderModal(true)}
@@ -1091,20 +1094,24 @@ export function PersonalDebtsWorkspace({
                         className="hidden lg:inline-flex h-10 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.97] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.42)] items-center gap-1.5 transition-all whitespace-nowrap"
                       >
                         <Send className="w-3.5 h-3.5" />
-                        Gửi phiếu &amp; VietQR
+                        {activeLedger.direction === 'they_owe_me'
+                          ? 'Gửi phiếu & VietQR'
+                          : 'Gửi phiếu đối chiếu'}
                       </button>
                     </div>
                   </div>
                 </div>
 
-                {/* PENDING DEBTOR PAYMENT (-) APPROVAL QUEUE */}
+                {/* PENDING PAYMENT (-) APPROVAL QUEUE */}
                 {pendingRequests.length > 0 && (
                   <div className="p-4 sm:p-5 bg-teal-50/65 dark:bg-teal-950/25 border-b border-teal-200/80 dark:border-teal-500/25 space-y-2.5">
                     <div className="flex items-center justify-between gap-2">
                       <div className="inline-flex items-center gap-1.5 text-xs font-display font-extrabold text-teal-800 dark:text-teal-300">
                         <Clock className="w-4 h-4 shrink-0" />
                         <span>
-                          Chờ phê duyệt trừ nợ ({pendingRequests.length})
+                          {activeLedger.direction === 'they_owe_me'
+                            ? `Chờ duyệt báo đã trả (${pendingRequests.length})`
+                            : `Chờ xác nhận đã nhận tiền (${pendingRequests.length})`}
                         </span>
                       </div>
                       <span className="text-[11px] font-medium text-teal-700/80 dark:text-teal-300/80 truncate">
@@ -1130,7 +1137,10 @@ export function PersonalDebtsWorkspace({
                                 </span>
                               </div>
                               <div className="text-xs text-[#564664] dark:text-[#C5B7D6] truncate mt-0.5">
-                                {req.note || `${activeLedger.personName} báo đã thanh toán`}
+                                {req.note ||
+                                  (activeLedger.direction === 'they_owe_me'
+                                    ? `${activeLedger.personName} báo đã trả`
+                                    : `${activeLedger.personName} báo đã nhận tiền`)}
                               </div>
                             </div>
 
@@ -1150,7 +1160,13 @@ export function PersonalDebtsWorkspace({
                                 className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white text-xs font-display font-bold inline-flex items-center gap-1 whitespace-nowrap shadow-xs transition-all disabled:opacity-50"
                               >
                                 <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>{busy ? 'Đang xử lý...' : 'Phê duyệt'}</span>
+                                <span>
+                                  {busy
+                                    ? 'Đang xử lý...'
+                                    : activeLedger.direction === 'they_owe_me'
+                                    ? 'Duyệt trừ nợ'
+                                    : 'Xác nhận trừ nợ'}
+                                </span>
                               </button>
                             </div>
                           </div>
@@ -1179,7 +1195,13 @@ export function PersonalDebtsWorkspace({
                           entryType === 'add' ? 'bg-amber-500' : 'bg-teal-500'
                         }`}
                       />
-                      {entryType === 'add' ? 'Ghi thêm nợ (+)' : 'Trả / Trừ bớt (-)'}
+                      {entryType === 'add'
+                        ? activeLedger.direction === 'they_owe_me'
+                          ? 'Ghi thêm nợ (+)'
+                          : 'Nợ thêm (+)'
+                        : activeLedger.direction === 'they_owe_me'
+                        ? 'Họ đã trả (-)'
+                        : 'Mình đã trả (-)'}
                     </div>
 
                     {/* Desktop +/- mode toggle */}
@@ -1194,7 +1216,7 @@ export function PersonalDebtsWorkspace({
                         }`}
                       >
                         <Plus className="w-3.5 h-3.5" />
-                        Ghi thêm nợ (+)
+                        {activeLedger.direction === 'they_owe_me' ? 'Ghi thêm nợ (+)' : 'Nợ thêm (+)'}
                       </button>
                       <button
                         type="button"
@@ -1206,7 +1228,7 @@ export function PersonalDebtsWorkspace({
                         }`}
                       >
                         <Minus className="w-3.5 h-3.5" />
-                        Trả / Trừ bớt (-)
+                        {activeLedger.direction === 'they_owe_me' ? 'Họ đã trả (-)' : 'Mình đã trả (-)'}
                       </button>
                     </div>
 
@@ -1485,7 +1507,7 @@ export function PersonalDebtsWorkspace({
                                     </span>
                                     <span className="text-[11px] font-mono text-[#8C7B9B] whitespace-nowrap truncate">
                                       · {formatShortDate(item.entryDate)}
-                                      {item.addedBy === 'debtor' ? ' · Tự ghi' : ''}
+                                      {item.addedBy === 'debtor' ? ` · ${activeLedger.personName} gửi` : ''}
                                     </span>
                                   </div>
                                   {item.note && (
@@ -1739,7 +1761,7 @@ export function PersonalDebtsWorkspace({
                 },
                 {
                   id: 'qr_slip',
-                  label: 'Phiếu QR',
+                  label: activeLedger.direction === 'they_owe_me' ? 'Phiếu QR' : 'Phiếu nợ',
                   icon: QrCode,
                   onClick: () => setShowSlipModal(true),
                 },

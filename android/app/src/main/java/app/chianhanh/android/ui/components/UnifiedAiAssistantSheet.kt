@@ -169,7 +169,7 @@ fun UnifiedAiAssistantSheet(
     var pickerMode by remember { mutableStateOf("none") } // "none" | "scan_group" | "reminder"
 
     val openDebtors = remember(personalLedgers) {
-        personalLedgers.filter { it.currentBalance > 0L }
+        personalLedgers.filter { it.direction == "they_owe_me" && it.currentBalance > 0L }
     }
     val defaultGroupId = activeGroupId
         ?: contextSnapshot.activeGroup?.id
@@ -383,7 +383,7 @@ fun UnifiedAiAssistantSheet(
                 modifier = Modifier.weight(1f),
                 onClick = {
                     when {
-                        openDebtors.isEmpty() -> onMessage("Hiện chưa có sổ nợ cá nhân nào đang mở.")
+                        openDebtors.isEmpty() -> onMessage("Hiện chưa có ai nợ bạn trong sổ cá nhân để gửi nhắc nợ.")
                         openDebtors.size == 1 -> {
                             onDismiss()
                             onOpenReminder(openDebtors.first().id)

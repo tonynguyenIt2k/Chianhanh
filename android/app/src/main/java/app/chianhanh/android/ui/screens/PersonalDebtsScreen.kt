@@ -722,6 +722,7 @@ fun PersonalLedgerDetailScreen(
     onDeleteLedger: () -> Unit
 ) {
     var entryModalType by remember { mutableStateOf<String?>(null) }
+    val isTheyOwe = ledger.direction == "they_owe_me"
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
 
@@ -815,17 +816,22 @@ fun PersonalLedgerDetailScreen(
                         ) {
                             Column {
                                 Text(
-                                    text = "Số dư hiện tại",
+                                    text = when {
+                                        ledger.currentBalance <= 0L -> "Đã thanh toán hết"
+                                        isTheyOwe -> "${ledger.personName} đang nợ bạn"
+                                        else -> "Bạn đang nợ ${ledger.personName}"
+                                    },
                                     style = MaterialTheme.typography.labelLarge,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
-                                    softWrap = false
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
                                 )
                                 Spacer(Modifier.height(4.dp))
                                 Text(
                                     text = SplittingEngine.formatVND(ledger.currentBalance),
                                     style = MaterialTheme.typography.headlineLarge,
-                                    color = if (ledger.direction == "they_owe_me") tealColor else MaterialTheme.colorScheme.primary,
+                                    color = if (isTheyOwe) tealColor else MaterialTheme.colorScheme.primary,
                                     maxLines = 1,
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
@@ -858,7 +864,7 @@ fun PersonalLedgerDetailScreen(
                                         Icon(Icons.Rounded.Add, contentDescription = null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Ghi thêm",
+                                            text = if (isTheyOwe) "Ghi thêm" else "Nợ thêm",
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
@@ -874,7 +880,7 @@ fun PersonalLedgerDetailScreen(
                                         Icon(Icons.Rounded.Remove, contentDescription = null, modifier = Modifier.size(17.dp))
                                         Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = "Đã trả",
+                                            text = if (isTheyOwe) "Họ đã trả" else "Mình đã trả",
                                             maxLines = 1,
                                             softWrap = false,
                                             overflow = TextOverflow.Ellipsis
@@ -889,7 +895,11 @@ fun PersonalLedgerDetailScreen(
                                     horizontalArrangement = Arrangement.SpaceBetween
                                 ) {
                                     Text(
-                                        text = "Khách tự ghi (+) nợ trên link",
+                                        text = if (isTheyOwe) {
+                                            "Cho ${ledger.personName} tự ghi (+) nợ trên link"
+                                        } else {
+                                            "Cho ${ledger.personName} ghi (+) thêm nợ trên link"
+                                        },
                                         style = MaterialTheme.typography.labelMedium,
                                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                                         maxLines = 1,
@@ -983,11 +993,15 @@ fun PersonalLedgerDetailScreen(
                         }
                     }
 
-                    // Pending debtor payment requests
+                    // Pending payment confirmation requests from shared link
                     if (pendingRequests.isNotEmpty()) {
                         item {
                             Text(
-                                text = "Chờ duyệt báo đã trả (${pendingRequests.size})",
+                                text = if (isTheyOwe) {
+                                    "Chờ duyệt báo đã trả (${pendingRequests.size})"
+                                } else {
+                                    "Chờ xác nhận đã nhận tiền (${pendingRequests.size})"
+                                },
                                 style = MaterialTheme.typography.titleMedium,
                                 color = MaterialTheme.colorScheme.primary,
                                 fontWeight = FontWeight.ExtraBold,
@@ -1014,7 +1028,11 @@ fun PersonalLedgerDetailScreen(
                                         verticalAlignment = Alignment.CenterVertically
                                     ) {
                                         Text(
-                                            text = "${ledger.personName} báo đã trả",
+                                            text = if (isTheyOwe) {
+                                                "${ledger.personName} báo đã trả"
+                                            } else {
+                                                "${ledger.personName} báo đã nhận tiền"
+                                            },
                                             style = MaterialTheme.typography.titleMedium,
                                             color = MaterialTheme.colorScheme.onSurface,
                                             fontWeight = FontWeight.Bold,
@@ -1066,7 +1084,7 @@ fun PersonalLedgerDetailScreen(
                                             Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
                                             Spacer(Modifier.width(4.dp))
                                             Text(
-                                                text = "Duyệt trừ nợ",
+                                                text = if (isTheyOwe) "Duyệt trừ nợ" else "Xác nhận trừ nợ",
                                                 style = MaterialTheme.typography.labelLarge,
                                                 maxLines = 1,
                                                 softWrap = false,
@@ -1117,7 +1135,13 @@ fun PersonalLedgerDetailScreen(
                         ) {
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
-                                    text = e.note.ifBlank { if (isAdd) "Ghi thêm nợ" else "Thanh toán bớt nợ" },
+                                    text = e.note.ifBlank {
+                                        if (isAdd) {
+                                            if (isTheyOwe) "Ghi thêm nợ" else "Nợ thêm"
+                                        } else {
+                                            if (isTheyOwe) "${ledger.personName} đã trả" else "Đã trả ${ledger.personName}"
+                                        }
+                                    },
                                     style = MaterialTheme.typography.titleMedium,
                                     color = MaterialTheme.colorScheme.onSurface,
                                     fontWeight = FontWeight.SemiBold,
@@ -1127,7 +1151,7 @@ fun PersonalLedgerDetailScreen(
                                 )
                                 Text(
                                     text = "${e.entryDate} · Dư sau: ${SplittingEngine.formatVND(e.balanceAfter)}" +
-                                        if (e.addedBy == "debtor") " · Khách gửi" else "",
+                                        if (e.addedBy == "debtor") " · ${ledger.personName} gửi" else "",
                                     style = MaterialTheme.typography.labelMedium,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                     maxLines = 1,
@@ -1193,15 +1217,17 @@ fun PersonalLedgerDetailScreen(
         }
     }
 
-    if (entryModalType != null) {
+    val activeEntryModalType = entryModalType
+    if (activeEntryModalType != null) {
         AddPersonalEntryDialog(
-            type = entryModalType!!,
+            type = activeEntryModalType,
+            isTheyOwe = isTheyOwe,
+            personName = ledger.personName,
             maxSubtract = ledger.currentBalance,
             onDismiss = { entryModalType = null },
             onSave = { amount, note ->
-                val t = entryModalType!!
                 entryModalType = null
-                onAddEntry(t, amount, note)
+                onAddEntry(activeEntryModalType, amount, note)
             }
         )
     }
@@ -1316,6 +1342,8 @@ fun CreatePersonalLedgerDialog(
 @Composable
 private fun AddPersonalEntryDialog(
     type: String,
+    isTheyOwe: Boolean,
+    personName: String,
     maxSubtract: Long,
     onDismiss: () -> Unit,
     onSave: (amount: Long, note: String) -> Unit
@@ -1331,7 +1359,11 @@ private fun AddPersonalEntryDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (isAdd) "Ghi thêm (+) vào sổ nợ" else "Ghi nhận (-) đã thanh toán",
+                text = if (isAdd) {
+                    if (isTheyOwe) "Ghi thêm (+) vào sổ nợ" else "Ghi thêm (+) khoản mình nợ"
+                } else {
+                    if (isTheyOwe) "Ghi nhận $personName đã trả (-)" else "Ghi nhận mình đã trả (-)"
+                },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold,
@@ -1349,7 +1381,10 @@ private fun AddPersonalEntryDialog(
                 shape = RoundedCornerShape(16.dp),
                 supportingText = {
                     if (!isAdd && maxSubtract > 0L) {
-                        Text("Hiện còn nợ: ${SplittingEngine.formatVND(maxSubtract)}")
+                        Text(
+                            if (isTheyOwe) "$personName hiện còn nợ: ${SplittingEngine.formatVND(maxSubtract)}"
+                            else "Bạn hiện còn nợ $personName: ${SplittingEngine.formatVND(maxSubtract)}"
+                        )
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
@@ -1358,7 +1393,7 @@ private fun AddPersonalEntryDialog(
             if (!isAdd && maxSubtract > 0L) {
                 TextButton(onClick = { amountText = maxSubtract.toString() }) {
                     Text(
-                        text = "Trả hết (${SplittingEngine.formatVND(maxSubtract)})",
+                        text = "${if (isTheyOwe) "Trả hết" else "Đã trả hết"} (${SplittingEngine.formatVND(maxSubtract)})",
                         maxLines = 1,
                         softWrap = false
                     )

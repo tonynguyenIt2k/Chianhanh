@@ -1587,7 +1587,12 @@ class ChiaNhanhRepository {
         val actualDeduct = minOf(request.amount, ledger.currentBalance).coerceAtLeast(1L)
         val newBalance = maxOf(0L, ledger.currentBalance - actualDeduct)
         val newStatus = if (newBalance == 0L) "settled" else "open"
-        val cleanNote = request.note.ifBlank { "Khách báo đã trả (đã duyệt)" }.take(160)
+        val defaultNote = if (ledger.direction == "they_owe_me") {
+            "${ledger.personName} báo đã trả (đã duyệt)"
+        } else {
+            "${ledger.personName} xác nhận đã nhận tiền"
+        }
+        val cleanNote = request.note.ifBlank { defaultNote }.take(160)
         val summary = "-${SplittingEngine.formatVND(actualDeduct)} · $cleanNote".take(180)
 
         val ledgerRef = db.collection("users").document(profile.uid)

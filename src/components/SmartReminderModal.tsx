@@ -96,7 +96,7 @@ export function SmartReminderModal({
 
   const bank = useMemo(() => findBankByCode(bankCode), [bankCode]);
   const qrPayload = useMemo(() => {
-    if (!bank || !bankAccount || amount <= 0) return '';
+    if (direction !== 'they_owe_me' || !bank || !bankAccount || amount <= 0) return '';
     return (
       buildVietQRPayload({
         bankCode: bank.code,
@@ -105,7 +105,7 @@ export function SmartReminderModal({
         description: `CHIANHANH ${personName} TRA NO`,
       }) || ''
     );
-  }, [bank, bankAccount, amount, personName]);
+  }, [direction, bank, bankAccount, amount, personName]);
 
   const message = useMemo(
     () =>

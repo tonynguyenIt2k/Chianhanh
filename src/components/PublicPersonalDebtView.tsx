@@ -82,6 +82,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
     };
   }, [tokenId]);
 
+  const isTheyOweOwner = slip?.direction !== 'i_owe_them';
   const canDebtorAdd = Boolean(slip?.active && slip?.allowDebtorAdd);
   const canDebtorSubtract = Boolean(slip?.active && (slip?.currentBalance ?? 0) > 0);
   const showActionCard = canDebtorAdd || canDebtorSubtract;
@@ -191,8 +192,10 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
       setAmountRaw('');
       setNoteRaw('');
       pushToast({
-        title: `Đã gửi yêu cầu trừ -${formatVND(parsedInput.total)}`,
-        description: `Đang chờ ${slip.ownerName} phê duyệt để cập nhật số dư.`,
+        title: isTheyOweOwner
+          ? `Đã gửi yêu cầu trừ -${formatVND(parsedInput.total)}`
+          : `Đã gửi xác nhận đã nhận -${formatVND(parsedInput.total)}`,
+        description: `Đang chờ ${slip.ownerName} xác nhận để cập nhật số dư.`,
         tone: 'success',
       });
     } catch {
@@ -332,7 +335,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                           }`}
                         >
                           <Minus className="w-3.5 h-3.5 shrink-0" />
-                          <span>Báo đã trả (-)</span>
+                          <span>{isTheyOweOwner ? 'Báo đã trả (-)' : 'Đã nhận tiền (-)'}</span>
                         </button>
                         <button
                           type="button"
@@ -360,8 +363,12 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                           }`}
                         >
                           {effectiveMode === 'add'
-                            ? 'Tự ghi thêm nợ (+)'
-                            : 'Báo đã trả bớt nợ (-)'}
+                            ? isTheyOweOwner
+                              ? 'Tự ghi thêm nợ (+)'
+                              : `Ghi thêm khoản ${slip.ownerName} nợ (+)`
+                            : isTheyOweOwner
+                            ? 'Báo đã trả bớt nợ (-)'
+                            : 'Xác nhận đã nhận tiền (-)'}
                         </span>
                         {parsedInput.total > 0 && (
                           <span
@@ -382,7 +389,9 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                       <div className="flex items-center gap-1.5 text-[11px] font-medium text-teal-700/90 dark:text-teal-300/90">
                         <Clock className="w-3.5 h-3.5 shrink-0" />
                         <span>
-                          Số dư sẽ tự trừ ngay sau khi {slip.ownerName} xác nhận phê duyệt.
+                          {isTheyOweOwner
+                            ? `Số dư sẽ tự trừ ngay sau khi ${slip.ownerName} xác nhận phê duyệt.`
+                            : `Số dư sẽ tự trừ ngay sau khi ${slip.ownerName} xác nhận đối chiếu.`}
                         </span>
                       </div>
                     )}
@@ -413,7 +422,7 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                             onClick={() => setAmountRaw(String(slip.currentBalance))}
                             className="h-8 px-2.5 rounded-xl bg-teal-600/10 dark:bg-teal-400/15 border border-teal-300/80 dark:border-teal-500/35 text-xs font-display font-bold text-teal-700 dark:text-teal-300 whitespace-nowrap shrink-0 hover:bg-teal-600/15 transition-colors"
                           >
-                            Trả hết ({formatShortK(slip.currentBalance)})
+                            {isTheyOweOwner ? 'Trả hết' : 'Đã nhận đủ'} ({formatShortK(slip.currentBalance)})
                           </button>
                         )}
                       </div>
@@ -427,7 +436,9 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                           placeholder={
                             effectiveMode === 'add'
                               ? 'VD: 25k, 50.000...'
-                              : 'Nhập số tiền đã trả (VD: 50k)...'
+                              : isTheyOweOwner
+                              ? 'Nhập số tiền đã trả (VD: 50k)...'
+                              : 'Nhập số tiền đã nhận (VD: 50k)...'
                           }
                           className={`flex-1 min-w-0 h-10 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border text-sm font-mono font-semibold text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 ${
                             effectiveMode === 'add'
@@ -456,14 +467,18 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                               ? 'Đang gửi...'
                               : effectiveMode === 'add'
                               ? 'Ghi thêm'
-                              : 'Gửi duyệt'}
+                              : isTheyOweOwner
+                              ? 'Gửi duyệt'
+                              : 'Gửi xác nhận'}
                           </span>
                         </button>
                       </div>
 
                       {isSubtractOverBalance && (
                         <p className="text-[11px] font-medium text-rose-600 dark:text-rose-400">
-                          Số tiền báo trả không thể lớn hơn số nợ hiện tại ({formatVND(slip.currentBalance)}).
+                          {isTheyOweOwner
+                            ? `Số tiền báo trả không thể lớn hơn số nợ hiện tại (${formatVND(slip.currentBalance)}).`
+                            : `Số tiền đã nhận không thể lớn hơn số nợ hiện tại (${formatVND(slip.currentBalance)}).`}
                         </p>
                       )}
 
@@ -475,7 +490,9 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                         placeholder={
                           effectiveMode === 'add'
                             ? 'Ghi chú (VD: Cà phê, ăn trưa...)'
-                            : 'Ghi chú (VD: Đã CK Vietcombank, đưa tiền mặt...)'
+                            : isTheyOweOwner
+                            ? 'Ghi chú (VD: Đã CK Vietcombank, đưa tiền mặt...)'
+                            : 'Ghi chú (VD: Đã nhận CK, nhận tiền mặt...)'
                         }
                         className={`w-full h-9 px-3.5 rounded-2xl bg-white dark:bg-[#201A29] border text-xs text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 ${
                           effectiveMode === 'add'
@@ -487,12 +504,14 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                   </div>
                 )}
 
-                {/* Live Approval Requests Status (Debtor feedback) */}
+                {/* Live Approval Requests Status */}
                 {paymentRequests.length > 0 && (
                   <div className="space-y-2">
                     <div className="flex items-center justify-between gap-2 text-xs font-semibold text-[#564664] dark:text-[#A495B5]">
                       <span className="truncate">
-                        Yêu cầu trừ nợ đã gửi ({paymentRequests.length})
+                        {isTheyOweOwner
+                          ? `Yêu cầu trừ nợ đã gửi (${paymentRequests.length})`
+                          : `Xác nhận đã nhận đã gửi (${paymentRequests.length})`}
                       </span>
                       {pendingCount > 0 && (
                         <span className="text-[11px] font-display font-bold text-amber-600 dark:text-amber-400 whitespace-nowrap shrink-0">
@@ -714,7 +733,11 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
               ? [
                   {
                     id: 'action',
-                    label: canDebtorSubtract ? 'Báo trả' : 'Ghi thêm',
+                    label: canDebtorSubtract
+                      ? isTheyOweOwner
+                        ? 'Báo trả'
+                        : 'Đã nhận'
+                      : 'Ghi thêm',
                     icon: canDebtorSubtract ? Minus : Plus,
                     active: activeSection === 'action',
                     badge: pendingCount > 0 ? pendingCount : undefined,

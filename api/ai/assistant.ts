@@ -192,13 +192,13 @@ function runLocalAssistantFallback(message: string, ctx: AssistantContextInput, 
 
   // 2. Debt reminder command
   if (/\b(nhac no|doi no|soan tin nhan|gui nhac|nhan tin nhac)\b/.test(lower)) {
-    const openDebtors = ledgers.filter((l) => l.currentBalance > 0);
+    const openDebtors = ledgers.filter((l) => l.direction === 'they_owe_me' && l.currentBalance > 0);
     const matched = openDebtors.find((l) => {
       const norm = stripDiacritics(l.personName);
       const short = norm.split(/\s+/).pop() || norm;
       return lower.includes(norm) || (short.length >= 2 && lower.includes(short));
     });
-    const chosen = matched || openDebtors.find((l) => l.direction === 'they_owe_me') || openDebtors[0];
+    const chosen = matched || openDebtors[0];
     if (chosen) {
       return {
         mode: 'open_reminder',
@@ -210,7 +210,7 @@ function runLocalAssistantFallback(message: string, ctx: AssistantContextInput, 
     }
     return {
       mode: 'reply',
-      reply: 'Hiện tại bạn không có sổ nợ cá nhân nào đang mở để gửi lời nhắc.',
+      reply: 'Hiện tại chưa có ai đang nợ bạn trong sổ cá nhân để gửi lời nhắc.',
       targetGroupId: '',
       targetLedgerId: '',
       parsed: null,

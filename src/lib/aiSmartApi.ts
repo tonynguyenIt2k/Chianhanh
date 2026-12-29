@@ -367,13 +367,13 @@ function buildLocalAssistantResponse(
   }
 
   if (/\b(nhac no|doi no|soan tin nhan|gui nhac|nhan tin nhac)\b/.test(lower)) {
-    const open = ledgers.filter((l) => l.currentBalance > 0);
+    const open = ledgers.filter((l) => l.direction === 'they_owe_me' && l.currentBalance > 0);
     const matched = open.find((l) => {
       const norm = stripDiacritics(l.personName);
       const short = norm.split(/\s+/).pop() || norm;
       return lower.includes(norm) || (short.length >= 2 && lower.includes(short));
     });
-    const chosen = matched || open.find((l) => l.direction === 'they_owe_me') || open[0];
+    const chosen = matched || open[0];
     if (chosen) {
       return {
         mode: 'open_reminder',
@@ -383,7 +383,7 @@ function buildLocalAssistantResponse(
     }
     return {
       mode: 'reply',
-      reply: 'Hiện chưa có sổ nợ cá nhân nào đang mở để gửi lời nhắc.',
+      reply: 'Hiện chưa có ai đang nợ bạn trong sổ cá nhân để gửi lời nhắc.',
     };
   }
 

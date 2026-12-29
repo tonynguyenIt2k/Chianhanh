@@ -247,10 +247,15 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                     for (ledger in ledgers) {
                         val oldCount = prevPendingCounts[ledger.id] ?: 0
                         if (ledger.pendingRequestCount > oldCount) {
+                            val isTheyOwe = ledger.direction == "they_owe_me"
                             NativeNotificationHelper.showNotification(
                                 context = getApplication<Application>(),
-                                title = "Có yêu cầu báo đã trả mới",
-                                body = "${ledger.personName} vừa gửi yêu cầu trừ nợ trên sổ cá nhân. Chạm để duyệt.",
+                                title = if (isTheyOwe) "Có yêu cầu báo đã trả mới" else "Có xác nhận đã nhận tiền",
+                                body = if (isTheyOwe) {
+                                    "${ledger.personName} vừa báo đã trả trên sổ cá nhân. Chạm để duyệt."
+                                } else {
+                                    "${ledger.personName} vừa báo đã nhận tiền trên sổ cá nhân. Chạm để xác nhận."
+                                },
                                 deepLink = "chianhanh://open?mode=personal"
                             )
                         }
@@ -1291,9 +1296,13 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val profile = state.profile ?: return
         val ledger = state.selectedLedger ?: return
+        val isTheyOwe = ledger.direction == "they_owe_me"
         runBusy {
             repo.approvePaymentRequest(profile, ledger, state.ledgerEntries, request)
-            showMessage("Đã duyệt khoản báo trả ${SplittingEngine.formatVND(request.amount)}")
+            showMessage(
+                if (isTheyOwe) "Đã duyệt khoản báo trả ${SplittingEngine.formatVND(request.amount)}"
+                else "Đã xác nhận trừ nợ ${SplittingEngine.formatVND(request.amount)}"
+            )
         }
     }
 
@@ -1301,10 +1310,15 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val uid = state.uid ?: return
         val ledger = state.selectedLedger ?: return
+        val isTheyOwe = ledger.direction == "they_owe_me"
         showConfirmDialog(
             ConfirmDialogData(
                 title = "Từ chối yêu cầu trừ nợ?",
-                message = "Khoản báo trả ${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và không trừ vào số dư.",
+                message = if (isTheyOwe) {
+                    "Khoản báo trả ${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và không trừ vào số dư."
+                } else {
+                    "Xác nhận đã nhận tiền ${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và giữ nguyên số dư."
+                },
                 confirmLabel = "Từ chối",
                 onConfirm = {
                     showConfirmDialog(null)

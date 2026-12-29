@@ -144,7 +144,7 @@ export function UnifiedAiAssistantModal({
   }, []);
 
   const openDebtors = useMemo(
-    () => personalLedgers.filter((l) => l.currentBalance > 0),
+    () => personalLedgers.filter((l) => l.direction === 'they_owe_me' && l.currentBalance > 0),
     [personalLedgers]
   );
 
