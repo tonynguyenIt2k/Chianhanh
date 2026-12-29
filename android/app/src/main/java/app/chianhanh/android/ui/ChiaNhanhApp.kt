@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
@@ -35,11 +36,13 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.ConfirmDialogData
 import app.chianhanh.android.ui.components.AppUpdateDialog
 import app.chianhanh.android.ui.components.BankSettingsDialog
 import app.chianhanh.android.ui.components.BillScannerBottomSheet
 import app.chianhanh.android.ui.components.BrandMark
+import app.chianhanh.android.ui.components.ChiaAiFloatingButton
 import app.chianhanh.android.ui.components.ConfirmActionDialog
 import app.chianhanh.android.ui.components.DockTone
 import app.chianhanh.android.ui.components.LiquidDockItem
@@ -48,8 +51,15 @@ import app.chianhanh.android.ui.components.PastelAmbientBackground
 import app.chianhanh.android.ui.components.PersonalSlipShareBottomSheet
 import app.chianhanh.android.ui.components.ShareLinksBottomSheet
 import app.chianhanh.android.ui.components.SmartReminderBottomSheet
+import app.chianhanh.android.ui.components.UnifiedAiAssistantSheet
 import app.chianhanh.android.ui.components.UpdateAvailableBanner
 import app.chianhanh.android.ui.components.VietQrDialog
+import app.chianhanh.android.util.AssistantActiveGroupSnapshot
+import app.chianhanh.android.util.AssistantContextSnapshot
+import app.chianhanh.android.util.AssistantGroupSummary
+import app.chianhanh.android.util.AssistantPersonalLedgerSummary
+import app.chianhanh.android.util.AssistantTransferSummary
+import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.ui.screens.AddExpenseDialog
 import app.chianhanh.android.ui.screens.AddMemberDialog
 import app.chianhanh.android.ui.screens.CreateGroupDialog
@@ -142,14 +152,6 @@ fun ChiaNhanhApp(
                             viewModel.setTab(WorkspaceTab.SETTINGS)
                         },
                         onShareGroup = { viewModel.setShareLinksModal(true) },
-                        onOpenBillScanner = {
-                            if (state.members.isEmpty()) {
-                                viewModel.showMessage("Nhóm chưa có thành viên để chia hóa đơn")
-                            } else {
-                                viewModel.setBillScannerModal(true)
-                            }
-                        },
-                        onApplySmartGroupInput = { viewModel.applySmartGroupInput(it) },
                         onOpenAddExpense = { viewModel.setAddExpenseModal(true) },
                         onDeleteExpense = { viewModel.requestDeleteExpense(it) },
                         onOpenAddMember = { viewModel.setAddMemberModal(true) },
@@ -289,8 +291,6 @@ fun ChiaNhanhApp(
                                                 pendingBankMatches = state.pendingBankMatches,
                                                 onConfirmBankMatch = { viewModel.confirmBankMatch(it) },
                                                 onDismissBankMatch = { viewModel.dismissBankMatch(it) },
-                                                onApplySmartPersonalInput = { viewModel.applySmartPersonalInput(it) },
-                                                onMessage = { viewModel.showMessage(it) },
                                                 onOpenLedger = { viewModel.openLedger(it) },
                                                 onDeleteLedger = { viewModel.requestDeletePersonalLedger(it) },
                                                 onOpenQr = { viewModel.showQrModal(it) },
@@ -387,6 +387,17 @@ fun ChiaNhanhApp(
                 }
             }
 
+            // Single Dedicated Unified AI Assistant Button (ChiaAI) across all signed-in screens
+            if (state.authChecked && state.uid != null) {
+                ChiaAiFloatingButton(
+                    onClick = { viewModel.setAiAssistantModal(true) },
+                    modifier = Modifier
+                        .align(Alignment.BottomEnd)
+                        .navigationBarsPadding()
+                        .padding(end = 16.dp, bottom = 92.dp)
+                )
+            }
+
             // Global Snackbar overlay positioned above the floating Liquid Glass Dock
             SnackbarHost(
                 hostState = snackbarHostState,
@@ -450,6 +461,94 @@ fun ChiaNhanhApp(
                     onRevokeSlip = { viewModel.requestRevokePersonalSlip() },
                     onCopied = { viewModel.showMessage(it) },
                     onDismiss = { viewModel.setPersonalSlipModal(false) }
+                )
+            }
+
+            if (state.openAiAssistantModal && state.uid != null) {
+                val aiContext = remember(
+                    state.activeTab,
+                    state.selectedGroupId,
+                    state.selectedLedgerId,
+                    state.activeGroup,
+                    state.members,
+                    state.expenses,
+                    state.settlements,
+                    state.memberships,
+                    state.personalLedgers,
+                    state.profile
+                ) {
+                    val activeGroupSnap = if (state.selectedGroupId != null && state.activeGroup != null) {
+                        val balances = SplittingEngine.calculateMemberBalances(
+                            state.members,
+                            state.expenses,
+                            state.settlements
+                        )
+                        val transfers = SplittingEngine.simplifyDebts(balances)
+                        val catTotals = state.expenses
+                            .groupBy { CategoryLabels.expenseLabel(it.category) }
+                            .mapValues { (_, list) -> list.sumOf { it.amount } }
+                        AssistantActiveGroupSnapshot(
+                            id = state.activeGroup.id,
+                            name = state.activeGroup.name,
+                            totalExpenses = state.expenses.sumOf { it.amount },
+                            expenseCount = state.expenses.size,
+                            memberNames = state.members.map { it.name },
+                            transfers = transfers.map {
+                                AssistantTransferSummary(it.fromMemberName, it.toMemberName, it.amount)
+                            },
+                            categoryTotals = catTotals
+                        )
+                    } else {
+                        null
+                    }
+                    val screenKey = when {
+                        state.selectedGroupId != null -> "group_detail"
+                        state.selectedLedgerId != null || state.activeTab == WorkspaceTab.PERSONAL_DEBTS -> "personal"
+                        state.activeTab == WorkspaceTab.SETTINGS -> "settings"
+                        else -> "groups"
+                    }
+                    AssistantContextSnapshot(
+                        currentScreen = screenKey,
+                        currentUserName = state.profile?.displayName.orEmpty(),
+                        activeGroup = activeGroupSnap,
+                        groups = state.memberships.map {
+                            AssistantGroupSummary(
+                                id = it.groupId,
+                                name = it.groupName
+                            )
+                        },
+                        personalLedgers = state.personalLedgers.map {
+                            AssistantPersonalLedgerSummary(
+                                id = it.id,
+                                personName = it.personName,
+                                direction = it.direction,
+                                currentBalance = it.currentBalance,
+                                dueDate = it.dueDate
+                            )
+                        }
+                    )
+                }
+
+                UnifiedAiAssistantSheet(
+                    contextSnapshot = aiContext,
+                    memberships = state.memberships,
+                    activeGroupId = state.selectedGroupId,
+                    personalLedgers = state.personalLedgers,
+                    onDismiss = { viewModel.setAiAssistantModal(false) },
+                    onApplyGroupExpense = { gid, parsed ->
+                        viewModel.applySmartGroupInputForGroup(gid, parsed)
+                    },
+                    onApplyPersonalDebt = { parsed ->
+                        viewModel.applySmartPersonalInput(parsed)
+                    },
+                    onOpenBillScanner = { gid ->
+                        viewModel.openGroupAndScanBill(gid)
+                    },
+                    onOpenReminder = { ledgerId ->
+                        viewModel.setAiAssistantModal(false)
+                        viewModel.setReminderLedgerId(ledgerId)
+                    },
+                    onMessage = { viewModel.showMessage(it) }
                 )
             }
 

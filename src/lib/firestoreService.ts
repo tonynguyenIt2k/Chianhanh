@@ -4,6 +4,7 @@ import {
   deleteDoc,
   doc,
   getDoc,
+  getDocs,
   increment,
   serverTimestamp,
   setDoc,
@@ -2178,5 +2179,29 @@ export async function deleteGroupFundEntry(
     handleFirestoreError(error, OperationType.DELETE, `groups/${groupId}/fundEntries/${entry.id}`);
   }
 }
+
+export async function fetchGroupMembers(groupId: string): Promise<GroupMember[]> {
+  try {
+    const snap = await getDocs(collection(db, 'groups', groupId, 'members'));
+    return snap.docs.map((d) => ({
+      ...(d.data() as Omit<GroupMember, 'id'>),
+      id: d.id,
+    }));
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `groups/${groupId}/members`);
+  }
+}
+
+export async function fetchGroupTotalExpense(groupId: string): Promise<number> {
+  try {
+    const snap = await getDoc(doc(db, 'groups', groupId));
+    if (!snap.exists()) return 0;
+    const raw = snap.data()?.totalExpense;
+    return typeof raw === 'number' && Number.isFinite(raw) ? raw : 0;
+  } catch {
+    return 0;
+  }
+}
+
 
 

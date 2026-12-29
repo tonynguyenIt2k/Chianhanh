@@ -63,6 +63,53 @@ data class ParsedNaturalInput(
     val note: String
 )
 
+data class AssistantGroupSummary(
+    val id: String,
+    val name: String,
+    val memberCount: Int = 0,
+    val totalExpenses: Long = 0L
+)
+
+data class AssistantTransferSummary(
+    val fromName: String,
+    val toName: String,
+    val amount: Long
+)
+
+data class AssistantActiveGroupSnapshot(
+    val id: String,
+    val name: String,
+    val totalExpenses: Long,
+    val expenseCount: Int,
+    val memberNames: List<String>,
+    val transfers: List<AssistantTransferSummary> = emptyList(),
+    val categoryTotals: Map<String, Long> = emptyMap()
+)
+
+data class AssistantPersonalLedgerSummary(
+    val id: String,
+    val personName: String,
+    val direction: String,
+    val currentBalance: Long,
+    val dueDate: String = ""
+)
+
+data class AssistantContextSnapshot(
+    val currentScreen: String = "groups",
+    val currentUserName: String = "",
+    val activeGroup: AssistantActiveGroupSnapshot? = null,
+    val groups: List<AssistantGroupSummary> = emptyList(),
+    val personalLedgers: List<AssistantPersonalLedgerSummary> = emptyList()
+)
+
+data class UnifiedAssistantResponse(
+    val mode: String, // "reply" | "group_expense" | "personal_debt" | "open_scanner" | "open_reminder"
+    val reply: String,
+    val targetGroupId: String = "",
+    val targetLedgerId: String = "",
+    val parsed: ParsedNaturalInput? = null
+)
+
 object AiSmartClient {
 
     private fun apiBase(): String = BuildConfig.APP_URL.trimEnd('/')
@@ -757,4 +804,239 @@ object AiSmartClient {
             conn.disconnect()
         }
     }
+
+    suspend fun askUnifiedAssistant(
+        message: String,
+        context: AssistantContextSnapshot
+    ): UnifiedAssistantResponse = withContext(Dispatchers.IO) {
+        val today = SplittingEngine.todayIso()
+        try {
+            val ctxJson = JSONObject().apply {
+                put("currentScreen", context.currentScreen)
+                put("currentUserName", context.currentUserName)
+                context.activeGroup?.let { g ->
+                    put("activeGroup", JSONObject().apply {
+                        put("id", g.id)
+                        put("name", g.name)
+                        put("totalExpenses", g.totalExpenses)
+                        put("expenseCount", g.expenseCount)
+                        put("memberNames", JSONArray(g.memberNames))
+                        put("transfers", JSONArray().apply {
+                            g.transfers.forEach { t ->
+                                put(JSONObject().apply {
+                                    put("fromName", t.fromName)
+                                    put("toName", t.toName)
+                                    put("amount", t.amount)
+                                })
+                            }
+                        })
+                        if (g.categoryTotals.isNotEmpty()) {
+                            put("categoryTotals", JSONObject().apply {
+                                g.categoryTotals.forEach { (k, v) -> put(k, v) }
+                            })
+                        }
+                    })
+                }
+                put("groups", JSONArray().apply {
+                    context.groups.forEach { g ->
+                        put(JSONObject().apply {
+                            put("id", g.id)
+                            put("name", g.name)
+                            put("memberCount", g.memberCount)
+                            put("totalExpenses", g.totalExpenses)
+                        })
+                    }
+                })
+                put("personalLedgers", JSONArray().apply {
+                    context.personalLedgers.forEach { l ->
+                        put(JSONObject().apply {
+                            put("id", l.id)
+                            put("personName", l.personName)
+                            put("direction", l.direction)
+                            put("currentBalance", l.currentBalance)
+                            put("dueDate", l.dueDate)
+                        })
+                    }
+                })
+            }
+
+            val payload = JSONObject().apply {
+                put("message", message)
+                put("today", today)
+                put("context", ctxJson)
+            }
+
+            val json = postJson("${apiBase()}/api/ai/assistant", payload)
+            val reply = json.optString("reply").trim()
+            if (reply.isNotBlank()) {
+                val mode = json.optString("mode").ifBlank { "reply" }
+                val parsedObj = json.optJSONObject("parsed")
+                val parsed = if (parsedObj != null && parsedObj.optLong("amount", 0L) > 0L) {
+                    val dir = parsedObj.optString("debtDirection")
+                        .ifBlank { parsedObj.optString("direction") }
+                        .ifBlank { "they_owe_me" }
+                    val eType = parsedObj.optString("debtEntryType")
+                        .ifBlank { parsedObj.optString("entryType") }
+                        .ifBlank { "add" }
+                    ParsedNaturalInput(
+                        intent = parsedObj.optString("intent").ifBlank {
+                            if (mode == "personal_debt") "personal_debt" else "group_expense"
+                        },
+                        title = parsedObj.optString("title"),
+                        amount = parsedObj.optLong("amount", 0L),
+                        category = parsedObj.optString("category").ifBlank { "an_uong" },
+                        paidByName = parsedObj.optString("paidByName"),
+                        participantNames = parsedObj.optJSONArray("participantNames").toStringList(),
+                        excludedNames = parsedObj.optJSONArray("excludedNames").toStringList(),
+                        personName = parsedObj.optString("personName"),
+                        direction = dir,
+                        entryType = eType,
+                        dueDate = parsedObj.optString("dueDate"),
+                        note = parsedObj.optString("note")
+                    )
+                } else {
+                    null
+                }
+
+                return@withContext UnifiedAssistantResponse(
+                    mode = mode,
+                    reply = reply,
+                    targetGroupId = json.optString("targetGroupId"),
+                    targetLedgerId = json.optString("targetLedgerId"),
+                    parsed = parsed
+                )
+            }
+        } catch (_: Throwable) {
+            // Fall through to offline Vietnamese assistant engine
+        }
+
+        runLocalAssistantFallback(message, context)
+    }
+
+    private fun runLocalAssistantFallback(
+        message: String,
+        context: AssistantContextSnapshot
+    ): UnifiedAssistantResponse {
+        val text = message.trim()
+        val lower = stripDiacritics(text)
+        val ledgers = context.personalLedgers
+        val groups = context.groups
+        val activeGroup = context.activeGroup
+
+        if (Regex("\\b(quet|chup|scan)\\b.*\\b(bill|hoa don|anh|phieu)\\b|\\b(bill|hoa don)\\b.*\\b(quet|chup|scan)\\b").containsMatchIn(lower)) {
+            return UnifiedAssistantResponse(
+                mode = "open_scanner",
+                reply = if (activeGroup != null) {
+                    "Mình mở trình quét hóa đơn cho nhóm \"${activeGroup.name}\" ngay đây!"
+                } else {
+                    "Bạn chọn nhóm muốn chia hóa đơn rồi chụp ảnh để ChiaAI đọc giúp nhé!"
+                },
+                targetGroupId = activeGroup?.id ?: groups.firstOrNull()?.id.orEmpty()
+            )
+        }
+
+        if (Regex("\\b(nhac no|doi no|soan tin nhan|gui nhac|nhan tin nhac)\\b").containsMatchIn(lower)) {
+            val open = ledgers.filter { it.currentBalance > 0L }
+            val matched = open.firstOrNull { l ->
+                val norm = stripDiacritics(l.personName)
+                val short = norm.split(Regex("\\s+")).lastOrNull().orEmpty()
+                lower.contains(norm) || (short.length >= 2 && lower.contains(short))
+            } ?: open.firstOrNull { it.direction == "they_owe_me" } ?: open.firstOrNull()
+            return if (matched != null) {
+                UnifiedAssistantResponse(
+                    mode = "open_reminder",
+                    reply = "Mình mở mẫu nhắc nợ khéo cho ${matched.personName} (${SplittingEngine.formatVND(matched.currentBalance)}) ngay nhé!",
+                    targetLedgerId = matched.id
+                )
+            } else {
+                UnifiedAssistantResponse(
+                    mode = "reply",
+                    reply = "Hiện chưa có sổ nợ cá nhân nào đang mở để gửi lời nhắc."
+                )
+            }
+        }
+
+        val amount = parseVietnameseAmount(text)
+        val isQuestion = text.endsWith("?") || Regex("\\b(bao nhieu|tong hop|tom tat|ai dang no|minh no ai|thong ke|bao cao|kiem tra|xem so du|con no)\\b").containsMatchIn(lower)
+        if (amount > 0L && !isQuestion) {
+            val looksPersonal = Regex("\\b(cho\\s+.+\\s+(vay|muon)|muon|vay|no|tra no|vua tra|da tra|tra bot|hen\\s+(thu|ngay|mai|tuan|cuoi))\\b").containsMatchIn(lower) ||
+                (context.currentScreen == "personal" && !Regex("\\b(chia deu|chia nhom|nhom|moi nguoi|tru )\\b").containsMatchIn(lower))
+
+            val baseParsed = parseNaturalInputLocalFallback(
+                rawText = text,
+                mode = if (looksPersonal) "personal" else "group",
+                memberNames = activeGroup?.memberNames.orEmpty(),
+                currentUserName = context.currentUserName
+            )
+            val resolvedPerson = if (looksPersonal && baseParsed.personName.isBlank()) {
+                ledgers.firstOrNull { l ->
+                    val norm = stripDiacritics(l.personName)
+                    val short = norm.split(Regex("\\s+")).lastOrNull().orEmpty()
+                    lower.contains(norm) || (short.length >= 2 && lower.contains(short))
+                }?.personName.orEmpty()
+            } else {
+                baseParsed.personName
+            }
+            val parsed = baseParsed.copy(personName = resolvedPerson)
+            return UnifiedAssistantResponse(
+                mode = if (looksPersonal) "personal_debt" else "group_expense",
+                reply = if (looksPersonal) {
+                    "Mình đã ghi nhận nháp sổ nợ ${if (parsed.personName.isNotBlank()) "với ${parsed.personName} " else ""}số tiền ${SplittingEngine.formatVND(amount)}. Bấm Lưu để xác nhận nhé!"
+                } else {
+                    "Mình đã phân tích khoản chi \"${parsed.title}\" (${SplittingEngine.formatVND(amount)}). Bấm Lưu để ghi vào nhóm ngay nhé!"
+                },
+                targetGroupId = activeGroup?.id ?: groups.firstOrNull()?.id.orEmpty(),
+                parsed = parsed
+            )
+        }
+
+        val theyOwe = ledgers.filter { it.direction == "they_owe_me" && it.currentBalance > 0L }
+        val iOwe = ledgers.filter { it.direction == "i_owe_them" && it.currentBalance > 0L }
+        val totalTheyOwe = theyOwe.sumOf { it.currentBalance }
+        val totalIOwe = iOwe.sumOf { it.currentBalance }
+
+        if (Regex("\\b(ai.*no|no minh|no nhieu nhat|phai thu)\\b").containsMatchIn(lower)) {
+            if (theyOwe.isEmpty()) {
+                return UnifiedAssistantResponse(mode = "reply", reply = "Hiện chưa có ai nợ bạn trong Sổ cá nhân.")
+            }
+            val sorted = theyOwe.sortedByDescending { it.currentBalance }
+            val lines = sorted.take(4).joinToString("\n") { "• ${it.personName}: ${SplittingEngine.formatVND(it.currentBalance)}" }
+            return UnifiedAssistantResponse(
+                mode = "reply",
+                reply = "Hiện có ${theyOwe.size} người đang nợ bạn tổng cộng ${SplittingEngine.formatVND(totalTheyOwe)}:\n$lines",
+                targetLedgerId = sorted.first().id
+            )
+        }
+
+        if (Regex("\\b(minh no|toi no|phai tra)\\b").containsMatchIn(lower)) {
+            if (iOwe.isEmpty()) {
+                return UnifiedAssistantResponse(mode = "reply", reply = "Tuyệt vời! Bạn hiện không nợ ai trong Sổ cá nhân.")
+            }
+            val sorted = iOwe.sortedByDescending { it.currentBalance }
+            val lines = sorted.take(4).joinToString("\n") { "• ${it.personName}: ${SplittingEngine.formatVND(it.currentBalance)}" }
+            return UnifiedAssistantResponse(
+                mode = "reply",
+                reply = "Bạn đang nợ ${iOwe.size} người với tổng ${SplittingEngine.formatVND(totalIOwe)}:\n$lines"
+            )
+        }
+
+        val summaryLines = mutableListOf<String>()
+        if (activeGroup != null) {
+            summaryLines += "• Nhóm \"${activeGroup.name}\": đã chi ${SplittingEngine.formatVND(activeGroup.totalExpenses)} (${activeGroup.expenseCount} khoản)."
+            if (activeGroup.transfers.isNotEmpty()) {
+                val topTransfers = activeGroup.transfers.take(3)
+                    .joinToString("; ") { "${it.fromName} → ${it.toName}: ${SplittingEngine.formatVND(it.amount)}" }
+                summaryLines += "• Cần chuyển khoản: $topTransfers."
+            }
+        } else if (groups.isNotEmpty()) {
+            summaryLines += "• Bạn đang tham gia ${groups.size} nhóm chi tiêu."
+        }
+        summaryLines += "• Sổ cá nhân: Họ nợ bạn ${SplittingEngine.formatVND(totalTheyOwe)} (${theyOwe.size} sổ) · Bạn nợ họ ${SplittingEngine.formatVND(totalIOwe)} (${iOwe.size} sổ)."
+
+        return UnifiedAssistantResponse(
+            mode = "reply",
+            reply = "Tổng quan nhanh từ ChiaAI:\n${summaryLines.joinToString("\n")}"
+        )
+    }
 }
+

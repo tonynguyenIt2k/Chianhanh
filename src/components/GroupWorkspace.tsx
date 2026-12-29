@@ -4,7 +4,6 @@ import {
   ArrowRight,
   Bell,
   BookOpen,
-  Camera,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -43,6 +42,8 @@ import {
   addExpense,
   deleteExpense,
   deleteSettlement,
+  fetchGroupMembers,
+  fetchGroupTotalExpense,
   recordSettlement,
   removeGroupFromMyList,
   submitPendingGroupChange,
@@ -78,12 +79,22 @@ import { SwipeableListItem, type SwipeAction } from './SwipeableListItem';
 import { ListLoadingSkeleton } from './LoadingVisuals';
 import { ConfirmDialog } from './ConfirmDialog';
 import { BillScannerModal } from './BillScannerModal';
-import { SmartQuickAddBar } from './SmartQuickAddBar';
+import { SmartReminderModal } from './SmartReminderModal';
+import { ChiaAiFab, UnifiedAiAssistantModal } from './UnifiedAiAssistantModal';
 import { RecurringAndFundPanel } from './RecurringAndFundPanel';
 import { AnalyticsWrapUpPanel } from './AnalyticsWrapUpPanel';
-import type { ParsedNaturalInput } from '../lib/aiSmartApi';
+import type { AssistantContextSnapshot, ParsedNaturalInput } from '../lib/aiSmartApi';
 import { usePersonalDebts } from '../hooks/usePersonalDebts';
-import { formatShortK } from '../lib/personalDebtService';
+import {
+  addPersonalDebtEntries,
+  buildPersonalDebtShareUrl,
+  createPersonalDebtLedger,
+  fetchPersonalDebtEntries,
+  formatFullDate,
+  formatShortK,
+  updatePersonalDebtDueDate,
+} from '../lib/personalDebtService';
+import type { PersonalDebtLedger } from '../types/models';
 
 type WorkspaceTab =
   | 'overview'
@@ -270,6 +281,9 @@ export function GroupWorkspace({
   const [showShareModal, setShowShareModal] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
   const [showBillScanner, setShowBillScanner] = useState(false);
+  const [showAiAssistant, setShowAiAssistant] = useState(false);
+  const [aiReminderLedger, setAiReminderLedger] = useState<PersonalDebtLedger | null>(null);
+  const [pendingScanGroupId, setPendingScanGroupId] = useState<string | null>(null);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [debtSlipSource, setDebtSlipSource] = useState<DebtSlipSource | null>(null);
@@ -521,25 +535,39 @@ export function GroupWorkspace({
     });
   };
 
-  const handleApplySmartGroupInput = async (parsed: ParsedNaturalInput) => {
-    if (!group || members.length === 0) return;
+  const handleApplySmartGroupInputForGroup = async (
+    targetGroupId: string,
+    parsed: ParsedNaturalInput
+  ) => {
+    const isCurrentActiveGroup = Boolean(group && group.id === targetGroupId && members.length > 0);
+    const targetMembersList = isCurrentActiveGroup
+      ? members
+      : await fetchGroupMembers(targetGroupId);
+
+    if (targetMembersList.length === 0) {
+      throw new Error('Nhóm chưa có thành viên để chia khoản chi.');
+    }
 
     const matchMember = (name: string) => {
       const needle = normalizeMatch(name);
       if (!needle) return undefined;
       return (
-        members.find((m) => normalizeMatch(m.name) === needle) ||
-        members.find((m) => normalizeMatch(m.name).includes(needle)) ||
-        members.find((m) => needle.includes(normalizeMatch(m.name)))
+        targetMembersList.find((m) => normalizeMatch(m.name) === needle) ||
+        targetMembersList.find((m) => normalizeMatch(m.name).includes(needle)) ||
+        targetMembersList.find((m) => needle.includes(normalizeMatch(m.name)))
       );
     };
 
+    const currentMemberInTarget = isCurrentActiveGroup
+      ? myMember
+      : targetMembersList.find((m) => m.linkedUid === user?.uid);
+
     const payer =
       (parsed.paidByName ? matchMember(parsed.paidByName) : undefined) ||
-      myMember ||
-      members[0];
+      currentMemberInTarget ||
+      targetMembersList[0];
 
-    let targetMembers = members;
+    let targetMembers = targetMembersList;
     if (parsed.participantNames && parsed.participantNames.length > 0) {
       const matched = parsed.participantNames
         .map((n) => matchMember(n))
@@ -570,7 +598,7 @@ export function GroupWorkspace({
       targetMembers.map((m) => ({ id: m.id, name: m.name }))
     );
 
-    await handleSaveSmartExpense({
+    const expenseInput: ExpenseInput = {
       title: parsed.title || 'Khoản chi mới',
       amount: parsed.amount,
       category: parsed.category || 'an_uong',
@@ -580,8 +608,164 @@ export function GroupWorkspace({
       splits,
       note: parsed.note || '',
       expenseDate: parsed.entryDate || new Date().toISOString().slice(0, 10),
+    };
+
+    if (isCurrentActiveGroup) {
+      await handleSaveSmartExpense(expenseInput);
+      return;
+    }
+
+    const membership = memberships.find((m) => m.groupId === targetGroupId);
+    const currentTotal = await fetchGroupTotalExpense(targetGroupId);
+    await addExpense(targetGroupId, currentTotal, expenseInput, actor);
+    pushToast({
+      title: `Đã thêm vào nhóm ${membership?.groupName || ''}`.trim(),
+      description: `${expenseInput.title} · ${formatVND(expenseInput.amount)}`,
+      tone: 'success',
     });
   };
+
+  const handleApplySmartPersonalInputFromAi = async (parsed: ParsedNaturalInput) => {
+    if (!user || parsed.amount <= 0) {
+      throw new Error('Cần đăng nhập và có số tiền hợp lệ để lưu sổ nợ.');
+    }
+    const personName = (parsed.personName || parsed.title || '').trim();
+    if (!personName) {
+      throw new Error('Hãy nêu rõ tên người trong sổ nợ.');
+    }
+    const todayIso = new Date().toISOString().slice(0, 10);
+    const targetNeedle = normalizeMatch(personName);
+    const existing =
+      personalLedgers.find((l) => normalizeMatch(l.personName) === targetNeedle) ||
+      personalLedgers.find(
+        (l) =>
+          normalizeMatch(l.personName).includes(targetNeedle) ||
+          targetNeedle.includes(normalizeMatch(l.personName))
+      );
+
+    if (existing) {
+      const existingEntries = await fetchPersonalDebtEntries(user.uid, existing.id);
+      const res = await addPersonalDebtEntries(
+        user.uid,
+        existing,
+        existingEntries,
+        {
+          type: parsed.debtEntryType || 'add',
+          amounts: [parsed.amount],
+          entryDate: parsed.entryDate || todayIso,
+          note: parsed.note || parsed.title || '',
+        },
+        profile,
+        user.displayName || 'Chủ sổ'
+      );
+      if (parsed.dueDate) {
+        await updatePersonalDebtDueDate(user.uid, existing, parsed.dueDate);
+      }
+      pushToast({
+        title:
+          parsed.debtEntryType === 'subtract'
+            ? `Đã trừ -${formatShortK(parsed.amount)} sổ ${existing.personName}`
+            : `Đã ghi +${formatShortK(parsed.amount)} vào sổ ${existing.personName}`,
+        description: `Số dư mới: ${formatVND(res.nextBalance)}`,
+        tone: 'success',
+      });
+      return;
+    }
+
+    await createPersonalDebtLedger(user.uid, {
+      personName,
+      direction: parsed.debtDirection || 'they_owe_me',
+      initialAmount: parsed.amount,
+      entryDate: parsed.entryDate || todayIso,
+      note: parsed.note || parsed.title || '',
+      dueDate: parsed.dueDate || undefined,
+    });
+    pushToast({
+      title: `Đã tạo sổ ${personName} (${formatShortK(parsed.amount)})`,
+      description: parsed.dueDate ? `Hẹn trả ngày ${formatFullDate(parsed.dueDate)}` : undefined,
+      tone: 'success',
+    });
+  };
+
+  useEffect(() => {
+    if (!pendingScanGroupId) return;
+    if (group?.id === pendingScanGroupId && members.length > 0) {
+      setPendingScanGroupId(null);
+      setShowBillScanner(true);
+    }
+  }, [pendingScanGroupId, group?.id, members.length]);
+
+  const handleOpenScannerFromAi = (targetGroupId: string) => {
+    if (group?.id === targetGroupId && members.length > 0) {
+      setShowBillScanner(true);
+      return;
+    }
+    setWorkspaceMode('group');
+    onSelectGroup(targetGroupId);
+    setGroupView('detail');
+    setTab('overview');
+    setPendingScanGroupId(targetGroupId);
+  };
+
+  const aiContextSnapshot: AssistantContextSnapshot = useMemo(() => {
+    const categoryTotals: Record<string, number> = {};
+    for (const exp of expenses) {
+      const label = EXPENSE_CATEGORY_LABELS[exp.category] || 'Khác';
+      categoryTotals[label] = (categoryTotals[label] || 0) + exp.amount;
+    }
+    const screen: AssistantContextSnapshot['currentScreen'] = isSettingsMode
+      ? 'settings'
+      : isPersonalMode
+      ? 'personal'
+      : groupView === 'detail' && group
+      ? 'group_detail'
+      : 'groups';
+    return {
+      currentScreen: screen,
+      currentUserName: actor.name,
+      activeGroup:
+        group && !isPersonalMode && !isSettingsMode && groupView === 'detail'
+          ? {
+              id: group.id,
+              name: group.name,
+              totalExpenses: totalExpenseAmount,
+              expenseCount: expenses.length,
+              memberNames: members.map((m) => m.name),
+              balances: balances.map((b) => ({ memberName: b.memberName, net: b.netBalance })),
+              transfers: transfers.map((t) => ({
+                fromName: t.fromMemberName,
+                toName: t.toMemberName,
+                amount: t.amount,
+              })),
+              categoryTotals,
+            }
+          : null,
+      groups: memberships.map((m) => ({
+        id: m.groupId,
+        name: m.groupName,
+      })),
+      personalLedgers: personalLedgers.map((l) => ({
+        id: l.id,
+        personName: l.personName,
+        direction: l.direction,
+        currentBalance: l.currentBalance,
+        dueDate: l.dueDate,
+      })),
+    };
+  }, [
+    isSettingsMode,
+    isPersonalMode,
+    groupView,
+    group,
+    actor.name,
+    totalExpenseAmount,
+    expenses,
+    members,
+    balances,
+    transfers,
+    memberships,
+    personalLedgers,
+  ]);
 
   const openEditGroupMeta = () => {
     if (!group) return;
@@ -1093,28 +1277,17 @@ export function GroupWorkspace({
                 )}
 
                 {group && myPermissions.canAddExpense && (
-                  <>
-                    <button
-                      type="button"
-                      onClick={() => setShowBillScanner(true)}
-                      className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-2xl border border-rose-200/80 dark:border-[#342942] bg-white dark:bg-[#221B2D] text-[#564664] dark:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#332842] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
-                    >
-                      <Camera className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
-                      <span className="hidden sm:inline">Quét bill AI</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => {
-                        setEditingExpense(null);
-                        setShowExpenseForm(true);
-                      }}
-                      className="hidden lg:inline-flex h-10 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.97] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
-                    >
-                      <Plus className="w-4 h-4" />
-                      <span>Thêm chi</span>
-                    </button>
-                  </>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setEditingExpense(null);
+                      setShowExpenseForm(true);
+                    }}
+                    className="hidden lg:inline-flex h-10 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.97] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                  >
+                    <Plus className="w-4 h-4" />
+                    <span>Thêm chi</span>
+                  </button>
                 )}
               </>
             )}
@@ -1540,16 +1713,6 @@ export function GroupWorkspace({
                         </button>
                       )}
                     </div>
-
-                    {/* Smart Natural Language & Voice Quick Add */}
-                    {myPermissions.canAddExpense && (
-                      <SmartQuickAddBar
-                        mode="group"
-                        memberNames={members.map((m) => m.name)}
-                        currentUserName={actor.name}
-                        onApplyParsed={handleApplySmartGroupInput}
-                      />
-                    )}
 
                     {/* 2x2 / 4-Column Compact KPI Grid */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
@@ -2510,6 +2673,59 @@ export function GroupWorkspace({
           shareToken={isGuestMode ? guestAccess?.tokenId || '' : ''}
           actor={actor}
           onClose={() => setDebtSlipSource(null)}
+        />
+      )}
+
+      {/* Single Dedicated Unified AI Assistant Button (ChiaAI) */}
+      <ChiaAiFab
+        onClick={() => setShowAiAssistant(true)}
+        hasBottomDock={!isGuestMode}
+      />
+
+      <UnifiedAiAssistantModal
+        open={showAiAssistant}
+        onClose={() => setShowAiAssistant(false)}
+        context={aiContextSnapshot}
+        memberships={memberships}
+        activeGroupId={group?.id || null}
+        personalLedgers={personalLedgers}
+        canAddGroupExpense={myPermissions.canAddExpense || memberships.length > 0}
+        isGuestMode={isGuestMode}
+        onApplyGroupExpense={handleApplySmartGroupInputForGroup}
+        onApplyPersonalDebt={handleApplySmartPersonalInputFromAi}
+        onOpenBillScanner={handleOpenScannerFromAi}
+        onOpenReminder={(ledger) => setAiReminderLedger(ledger)}
+      />
+
+      {aiReminderLedger && (
+        <SmartReminderModal
+          open={Boolean(aiReminderLedger)}
+          personName={aiReminderLedger.personName}
+          amount={aiReminderLedger.currentBalance}
+          direction={aiReminderLedger.direction}
+          initialDueDate={aiReminderLedger.dueDate || ''}
+          bankCode={profile?.bankCode || ''}
+          bankAccount={profile?.bankAccount || ''}
+          bankAccountName={profile?.bankAccountName || ''}
+          shareUrl={
+            aiReminderLedger.shareToken
+              ? buildPersonalDebtShareUrl(aiReminderLedger.shareToken)
+              : null
+          }
+          onSaveDueDate={
+            user
+              ? async (dueDate) => {
+                  await updatePersonalDebtDueDate(user.uid, aiReminderLedger, dueDate);
+                  pushToast({
+                    title: dueDate
+                      ? `Đã đặt hẹn trả ${formatFullDate(dueDate)}`
+                      : 'Đã xóa ngày hẹn trả',
+                    tone: 'success',
+                  });
+                }
+              : undefined
+          }
+          onClose={() => setAiReminderLedger(null)}
         />
       )}
 

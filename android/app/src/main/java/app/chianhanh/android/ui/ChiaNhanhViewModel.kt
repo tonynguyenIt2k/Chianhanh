@@ -82,6 +82,8 @@ data class ChiaNhanhUiState(
     val openCreateGroupModal: Boolean = false,
     val openAddExpenseModal: Boolean = false,
     val openBillScannerModal: Boolean = false,
+    val openAiAssistantModal: Boolean = false,
+    val pendingScanGroupId: String? = null,
     val openAddMemberModal: Boolean = false,
     val openShareLinksModal: Boolean = false,
     val openPersonalSlipModal: Boolean = false,
@@ -643,7 +645,14 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         }
         groupJobs += viewModelScope.launch {
             repo.observeGroupMembers(groupId).collect { m ->
-                _uiState.update { it.copy(members = m) }
+                _uiState.update { cur ->
+                    val shouldOpenScanner = cur.pendingScanGroupId == groupId && m.isNotEmpty()
+                    cur.copy(
+                        members = m,
+                        openBillScannerModal = if (shouldOpenScanner) true else cur.openBillScannerModal,
+                        pendingScanGroupId = if (shouldOpenScanner) null else cur.pendingScanGroupId
+                    )
+                }
             }
         }
         groupJobs += viewModelScope.launch {
@@ -727,6 +736,18 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
     fun setCreateGroupModal(open: Boolean) = _uiState.update { it.copy(openCreateGroupModal = open) }
     fun setAddExpenseModal(open: Boolean) = _uiState.update { it.copy(openAddExpenseModal = open) }
     fun setBillScannerModal(open: Boolean) = _uiState.update { it.copy(openBillScannerModal = open) }
+    fun setAiAssistantModal(open: Boolean) = _uiState.update { it.copy(openAiAssistantModal = open) }
+
+    fun openGroupAndScanBill(groupId: String) {
+        val state = _uiState.value
+        if (state.selectedGroupId == groupId && state.members.isNotEmpty()) {
+            _uiState.update { it.copy(openBillScannerModal = true, openAiAssistantModal = false) }
+            return
+        }
+        _uiState.update { it.copy(openAiAssistantModal = false, pendingScanGroupId = groupId) }
+        openGroup(groupId)
+    }
+
     fun setAddMemberModal(open: Boolean) = _uiState.update { it.copy(openAddMemberModal = open) }
     fun setShareLinksModal(open: Boolean) = _uiState.update { it.copy(openShareLinksModal = open) }
     fun setPersonalSlipModal(open: Boolean) = _uiState.update { it.copy(openPersonalSlipModal = open) }
@@ -1372,6 +1393,68 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
             note = parsed.note,
             expenseDate = SplittingEngine.todayIso()
         )
+    }
+
+    fun applySmartGroupInputForGroup(groupId: String?, parsed: ParsedNaturalInput) {
+        val state = _uiState.value
+        val targetId = groupId?.takeIf { it.isNotBlank() }
+            ?: state.selectedGroupId
+            ?: state.memberships.firstOrNull()?.groupId
+        if (targetId.isNullOrBlank()) {
+            showMessage("Hãy tạo một nhóm trước khi lưu khoản chi")
+            return
+        }
+        if (state.selectedGroupId == targetId && state.members.isNotEmpty()) {
+            applySmartGroupInput(parsed)
+            return
+        }
+        val profile = state.profile ?: return
+        if (parsed.amount <= 0L) {
+            showMessage("Chưa nhận diện được số tiền hợp lệ")
+            return
+        }
+        runBusy {
+            val targetMembers = repo.fetchGroupMembers(targetId)
+            if (targetMembers.isEmpty()) {
+                showMessage("Nhóm chưa có thành viên để chia khoản chi")
+                return@runBusy
+            }
+            fun matchMember(query: String): GroupMember? {
+                val norm = VietQrGenerator.stripVietnameseAccents(query).lowercase().trim()
+                if (norm.isBlank()) return null
+                return targetMembers.firstOrNull {
+                    val mn = VietQrGenerator.stripVietnameseAccents(it.name).lowercase()
+                    mn == norm || mn.contains(norm) || norm.contains(mn)
+                }
+            }
+            val currentMem = targetMembers.firstOrNull { it.linkedUid == profile.uid }
+            val payer = matchMember(parsed.paidByName) ?: currentMem ?: targetMembers.first()
+            val excludedIds = parsed.excludedNames.mapNotNull { matchMember(it)?.id }.toSet()
+            val explicitParticipants = parsed.participantNames.mapNotNull { matchMember(it) }.distinctBy { it.id }
+            val participants = when {
+                explicitParticipants.isNotEmpty() -> explicitParticipants.filterNot { it.id in excludedIds }
+                excludedIds.isNotEmpty() -> targetMembers.filterNot { it.id in excludedIds }
+                else -> targetMembers
+            }.ifEmpty { targetMembers }
+            val splits = SplittingEngine.computeEqualSplits(parsed.amount, participants)
+            val membership = state.memberships.firstOrNull { it.groupId == targetId }
+            val currentGroupTotal = repo.fetchGroupTotalExpense(targetId)
+            repo.addExpense(
+                groupId = targetId,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" },
+                title = parsed.title.ifBlank { "Khoản chi nhanh" },
+                amount = parsed.amount,
+                category = parsed.category.ifBlank { "an_uong" },
+                payer = payer,
+                splitType = "equal",
+                splits = splits,
+                note = parsed.note,
+                expenseDate = SplittingEngine.todayIso(),
+                currentGroupTotal = currentGroupTotal
+            )
+            showMessage("Đã thêm \"${parsed.title.ifBlank { "Khoản chi nhanh" }}\" vào ${membership?.groupName ?: "nhóm"}")
+        }
     }
 
     fun applySmartPersonalInput(parsed: ParsedNaturalInput) {

@@ -55,9 +55,7 @@ import type {
   PersonalDebtPaymentRequest,
 } from '../types/models';
 import { PersonalDebtSlipModal } from './PersonalDebtSlipModal';
-import { SmartQuickAddBar } from './SmartQuickAddBar';
 import { SmartReminderModal } from './SmartReminderModal';
-import type { ParsedNaturalInput } from '../lib/aiSmartApi';
 import { ConfirmDialog } from './ConfirmDialog';
 import { getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { FloatingDock, type DockItem } from './FloatingDock';
@@ -319,76 +317,6 @@ export function PersonalDebtsWorkspace({
     }
   };
 
-  const handleApplySmartPersonalInput = async (parsed: ParsedNaturalInput) => {
-    if (!user || !parsed.personName || parsed.amount <= 0) return;
-
-    const norm = (s: string) =>
-      s
-        .normalize('NFD')
-        .replace(/[\u0300-\u036f]/g, '')
-        .replace(/đ/g, 'd')
-        .replace(/Đ/g, 'D')
-        .trim()
-        .toLowerCase();
-
-    const targetNeedle = norm(parsed.personName);
-    const existing =
-      ledgers.find((l) => norm(l.personName) === targetNeedle) ||
-      ledgers.find((l) => norm(l.personName).includes(targetNeedle) || targetNeedle.includes(norm(l.personName)));
-
-    const dateStr = parsed.entryDate || todayIso;
-
-    if (existing) {
-      const existingEntries =
-        activeLedger?.id === existing.id
-          ? entries
-          : await fetchPersonalDebtEntries(user.uid, existing.id);
-      const res = await addPersonalDebtEntries(
-        user.uid,
-        existing,
-        existingEntries,
-        {
-          type: parsed.debtEntryType || 'add',
-          amounts: [parsed.amount],
-          entryDate: dateStr,
-          note: parsed.note || parsed.title || '',
-        },
-        profile,
-        user.displayName || 'Chủ sổ'
-      );
-      if (parsed.dueDate) {
-        await updatePersonalDebtDueDate(user.uid, existing, parsed.dueDate);
-      }
-      setSelectedId(existing.id);
-      setMobileDetailOpen(true);
-      pushToast({
-        title:
-          parsed.debtEntryType === 'subtract'
-            ? `Đã trừ -${formatShortK(parsed.amount)} sổ ${existing.personName}`
-            : `Đã ghi +${formatShortK(parsed.amount)} vào sổ ${existing.personName}`,
-        description: `Số dư mới: ${formatVND(res.nextBalance)}`,
-        tone: 'success',
-      });
-      return;
-    }
-
-    const id = await createPersonalDebtLedger(user.uid, {
-      personName: parsed.personName,
-      direction: parsed.debtDirection || 'they_owe_me',
-      initialAmount: parsed.amount,
-      entryDate: dateStr,
-      note: parsed.note || parsed.title || '',
-      dueDate: parsed.dueDate || undefined,
-    });
-    setSelectedId(id);
-    setMobileDetailOpen(true);
-    pushToast({
-      title: `Đã tạo sổ ${parsed.personName} (${formatShortK(parsed.amount)})`,
-      description: parsed.dueDate ? `Hẹn trả ngày ${formatFullDate(parsed.dueDate)}` : undefined,
-      tone: 'success',
-    });
-  };
-
   const handleAddEntry = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!user || !activeLedger || parsedInput.items.length === 0) return;
@@ -607,15 +535,8 @@ export function PersonalDebtsWorkspace({
 
   return (
     <div className="space-y-4">
-      {/* Top Smart Quick Add + Search + Filter Funnel & Compact 2x2 Stats Grid */}
+      {/* Top Search + Filter Funnel & Compact 2x2 Stats Grid */}
       <div className={`${mobileDetailOpen ? 'hidden lg:block' : 'block'} space-y-3`}>
-        <SmartQuickAddBar
-          mode="personal"
-          memberNames={ledgers.map((l) => l.personName)}
-          currentUserName={profile?.displayName || user?.displayName || ''}
-          onApplyParsed={handleApplySmartPersonalInput}
-        />
-
         {/* Search Bar + Filter Funnel Button */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">

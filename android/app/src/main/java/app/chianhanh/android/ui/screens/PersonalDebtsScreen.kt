@@ -75,13 +75,11 @@ import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
 import app.chianhanh.android.ui.components.SearchFilterBar
-import app.chianhanh.android.ui.components.SmartQuickAddCard
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
 import app.chianhanh.android.ui.components.matchesSearchQuery
 import app.chianhanh.android.ui.theme.ChiaColors
-import app.chianhanh.android.util.ParsedNaturalInput
 import app.chianhanh.android.util.SplittingEngine
 
 @Composable
@@ -91,8 +89,6 @@ fun PersonalDebtsListScreen(
     pendingBankMatches: List<PendingBankMatch>,
     onConfirmBankMatch: (PendingBankMatch) -> Unit,
     onDismissBankMatch: (String) -> Unit,
-    onApplySmartPersonalInput: (ParsedNaturalInput) -> Unit,
-    onMessage: (String) -> Unit,
     onOpenLedger: (String) -> Unit,
     onDeleteLedger: (PersonalDebtLedger) -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
@@ -444,17 +440,6 @@ fun PersonalDebtsListScreen(
                     }
                 }
             }
-        }
-
-        // AI Natural Language / Voice Quick Add Bar
-        item {
-            SmartQuickAddCard(
-                mode = "personal",
-                memberNames = ledgers.map { it.personName },
-                currentUserName = profile?.displayName.orEmpty(),
-                onApplyParsed = onApplySmartPersonalInput,
-                onMessage = onMessage
-            )
         }
 
         if (filteredLedgers.isNotEmpty()) {

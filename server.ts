@@ -428,6 +428,14 @@ async function startServer() {
     }
   });
 
+  // =========================================================================
+  // POST /api/ai/assistant — Unified ChiaAI Assistant (Q&A + Actions)
+  // =========================================================================
+  app.post('/api/ai/assistant', async (req, res) => {
+    const { default: assistantHandler } = await import('./api/ai/assistant.ts');
+    await assistantHandler(req, res);
+  });
+
   if (!isProduction) {
     const { createServer: createViteServer } = await import('vite');
     const vite = await createViteServer({

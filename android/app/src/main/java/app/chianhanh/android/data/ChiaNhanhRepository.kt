@@ -211,6 +211,36 @@ class ChiaNhanhRepository {
         awaitClose { reg.remove() }
     }
 
+    suspend fun fetchGroupMembers(groupId: String): List<GroupMember> {
+        val snap = db.collection("groups").document(groupId)
+            .collection("members")
+            .get()
+            .await()
+        return snap.documents.map { doc ->
+            GroupMember(
+                id = doc.id,
+                groupId = doc.getString("groupId") ?: groupId,
+                name = doc.getString("name") ?: "",
+                linkedUid = doc.getString("linkedUid") ?: "",
+                role = doc.getString("role") ?: "viewer",
+                permissions = MemberPermissions.fromMap(doc.get("permissions") as? Map<*, *>),
+                bankCode = doc.getString("bankCode") ?: "",
+                bankAccount = doc.getString("bankAccount") ?: "",
+                bankAccountName = doc.getString("bankAccountName") ?: "",
+                joinToken = doc.getString("joinToken") ?: ""
+            )
+        }.sortedBy { if (it.role == "owner") 0 else 1 }
+    }
+
+    suspend fun fetchGroupTotalExpense(groupId: String): Long {
+        return try {
+            val doc = db.collection("groups").document(groupId).get().await()
+            doc.getLong("totalExpense") ?: doc.getDouble("totalExpense")?.toLong() ?: 0L
+        } catch (_: Throwable) {
+            0L
+        }
+    }
+
     fun observeGroupExpenses(groupId: String): Flow<List<Expense>> = callbackFlow {
         val reg = db.collection("groups").document(groupId)
             .collection("expenses")

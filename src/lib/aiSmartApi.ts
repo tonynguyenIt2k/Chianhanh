@@ -300,3 +300,206 @@ export async function parseNaturalTextWithAI(params: {
   }
   return local;
 }
+
+export interface AssistantContextSnapshot {
+  currentScreen?: 'groups' | 'group_detail' | 'personal' | 'settings';
+  currentUserName?: string;
+  activeGroup?: {
+    id: string;
+    name: string;
+    totalExpenses: number;
+    expenseCount: number;
+    memberNames: string[];
+    balances?: Array<{ memberName: string; net: number }>;
+    transfers?: Array<{ fromName: string; toName: string; amount: number }>;
+    categoryTotals?: Record<string, number>;
+  } | null;
+  groups?: Array<{
+    id: string;
+    name: string;
+    memberCount?: number;
+    totalExpenses?: number;
+  }>;
+  personalLedgers?: Array<{
+    id: string;
+    personName: string;
+    direction: PersonalDebtDirection;
+    currentBalance: number;
+    dueDate?: string;
+  }>;
+}
+
+export type UnifiedAssistantMode =
+  | 'reply'
+  | 'group_expense'
+  | 'personal_debt'
+  | 'open_scanner'
+  | 'open_reminder';
+
+export interface UnifiedAssistantResponse {
+  mode: UnifiedAssistantMode;
+  reply: string;
+  targetGroupId?: string;
+  targetLedgerId?: string;
+  parsed?: ParsedNaturalInput | null;
+}
+
+function buildLocalAssistantResponse(
+  message: string,
+  context: AssistantContextSnapshot,
+  today: string
+): UnifiedAssistantResponse {
+  const text = message.trim();
+  const lower = stripDiacritics(text);
+  const ledgers = context.personalLedgers || [];
+  const groups = context.groups || [];
+  const activeGroup = context.activeGroup || null;
+  const fmtVnd = (n: number) => `${Math.round(n).toLocaleString('vi-VN')} ₫`;
+
+  if (/\b(quet|chup|scan)\b.*\b(bill|hoa don|anh|phieu)\b|\b(bill|hoa don)\b.*\b(quet|chup|scan)\b/.test(lower)) {
+    return {
+      mode: 'open_scanner',
+      reply: activeGroup
+        ? `Mình mở trình quét hóa đơn cho nhóm "${activeGroup.name}" ngay đây!`
+        : 'Bạn chọn nhóm muốn chia hóa đơn rồi chụp ảnh để ChiaAI đọc giúp nhé!',
+      targetGroupId: activeGroup?.id || groups[0]?.id || '',
+    };
+  }
+
+  if (/\b(nhac no|doi no|soan tin nhan|gui nhac|nhan tin nhac)\b/.test(lower)) {
+    const open = ledgers.filter((l) => l.currentBalance > 0);
+    const matched = open.find((l) => {
+      const norm = stripDiacritics(l.personName);
+      const short = norm.split(/\s+/).pop() || norm;
+      return lower.includes(norm) || (short.length >= 2 && lower.includes(short));
+    });
+    const chosen = matched || open.find((l) => l.direction === 'they_owe_me') || open[0];
+    if (chosen) {
+      return {
+        mode: 'open_reminder',
+        reply: `Mình mở mẫu nhắc nợ khéo cho ${chosen.personName} (${fmtVnd(chosen.currentBalance)}) ngay nhé!`,
+        targetLedgerId: chosen.id,
+      };
+    }
+    return {
+      mode: 'reply',
+      reply: 'Hiện chưa có sổ nợ cá nhân nào đang mở để gửi lời nhắc.',
+    };
+  }
+
+  const amount = parseLocalVietnameseAmount(text);
+  const isQuestion = /[?]$|\b(bao nhieu|tong hop|tom tat|ai dang no|minh no ai|thong ke|bao cao|kiem tra|xem so du|con no)\b/.test(lower);
+
+  if (amount > 0 && !isQuestion) {
+    const looksPersonal =
+      /\b(cho\s+.+\s+(vay|muon)|muon|vay|no|tra no|vua tra|da tra|tra bot|hen\s+(thu|ngay|mai|tuan|cuoi))\b/.test(lower) ||
+      (context.currentScreen === 'personal' && !/\b(chia deu|chia nhom|nhom|moi nguoi|tru )\b/.test(lower));
+
+    const parsed = parseVietnameseFallback({
+      text,
+      mode: looksPersonal ? 'personal' : 'group',
+      memberNames: activeGroup?.memberNames || [],
+      currentUserName: context.currentUserName,
+      today,
+    });
+
+    if (looksPersonal && !parsed.personName) {
+      const matched = ledgers.find((l) => {
+        const norm = stripDiacritics(l.personName);
+        const short = norm.split(/\s+/).pop() || norm;
+        return lower.includes(norm) || (short.length >= 2 && lower.includes(short));
+      });
+      if (matched) parsed.personName = matched.personName;
+    }
+
+    return {
+      mode: looksPersonal ? 'personal_debt' : 'group_expense',
+      reply: looksPersonal
+        ? `Mình đã ghi nhận nháp sổ nợ ${parsed.personName ? `với ${parsed.personName}` : ''} số tiền ${fmtVnd(amount)}. Bạn kiểm tra rồi bấm Lưu nhé!`
+        : `Mình đã phân tích khoản chi "${parsed.title}" (${fmtVnd(amount)}). Bấm Lưu để ghi vào nhóm ngay nhé!`,
+      targetGroupId: activeGroup?.id || groups[0]?.id || '',
+      parsed,
+    };
+  }
+
+  const theyOwe = ledgers.filter((l) => l.direction === 'they_owe_me' && l.currentBalance > 0);
+  const iOwe = ledgers.filter((l) => l.direction === 'i_owe_them' && l.currentBalance > 0);
+  const totalTheyOwe = theyOwe.reduce((s, l) => s + l.currentBalance, 0);
+  const totalIOwe = iOwe.reduce((s, l) => s + l.currentBalance, 0);
+
+  if (/\b(ai.*no|no minh|no nhieu nhat|phai thu)\b/.test(lower)) {
+    if (theyOwe.length === 0) {
+      return { mode: 'reply', reply: 'Hiện chưa có ai nợ bạn trong Sổ cá nhân.' };
+    }
+    const sorted = [...theyOwe].sort((a, b) => b.currentBalance - a.currentBalance);
+    const rows = sorted.slice(0, 4).map((l) => `• ${l.personName}: ${fmtVnd(l.currentBalance)}`).join('\n');
+    return {
+      mode: 'reply',
+      reply: `Hiện có ${theyOwe.length} người đang nợ bạn tổng cộng ${fmtVnd(totalTheyOwe)}:\n${rows}`,
+      targetLedgerId: sorted[0].id,
+    };
+  }
+
+  if (/\b(minh no|toi no|phai tra)\b/.test(lower)) {
+    if (iOwe.length === 0) {
+      return { mode: 'reply', reply: 'Tuyệt vời! Hiện bạn không nợ ai trong Sổ cá nhân.' };
+    }
+    const sorted = [...iOwe].sort((a, b) => b.currentBalance - a.currentBalance);
+    const rows = sorted.slice(0, 4).map((l) => `• ${l.personName}: ${fmtVnd(l.currentBalance)}`).join('\n');
+    return {
+      mode: 'reply',
+      reply: `Bạn đang nợ ${iOwe.length} người với tổng ${fmtVnd(totalIOwe)}:\n${rows}`,
+    };
+  }
+
+  const lines: string[] = [];
+  if (activeGroup) {
+    lines.push(
+      `• Nhóm "${activeGroup.name}": đã chi ${fmtVnd(activeGroup.totalExpenses)} (${activeGroup.expenseCount} khoản).`
+    );
+    if (activeGroup.transfers && activeGroup.transfers.length > 0) {
+      lines.push(
+        `• Cần chuyển khoản: ${activeGroup.transfers
+          .slice(0, 3)
+          .map((t) => `${t.fromName} → ${t.toName}: ${fmtVnd(t.amount)}`)
+          .join('; ')}.`
+      );
+    }
+  } else if (groups.length > 0) {
+    lines.push(`• Bạn đang có ${groups.length} nhóm chi tiêu.`);
+  }
+  lines.push(
+    `• Sổ cá nhân: Họ nợ bạn ${fmtVnd(totalTheyOwe)} (${theyOwe.length} sổ) · Bạn nợ họ ${fmtVnd(totalIOwe)} (${iOwe.length} sổ).`
+  );
+
+  return {
+    mode: 'reply',
+    reply: `Tổng quan nhanh từ ChiaAI:\n${lines.join('\n')}`,
+  };
+}
+
+export async function askUnifiedAssistant(params: {
+  message: string;
+  context: AssistantContextSnapshot;
+}): Promise<UnifiedAssistantResponse> {
+  const today = new Date().toISOString().slice(0, 10);
+  try {
+    const res = await fetch('/api/ai/assistant', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        message: params.message,
+        context: params.context,
+        today,
+      }),
+    });
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data && typeof data === 'object' && typeof data.reply === 'string') {
+      return data as UnifiedAssistantResponse;
+    }
+  } catch {
+    // Fall through to local Vietnamese assistant engine
+  }
+  return buildLocalAssistantResponse(params.message, params.context, today);
+}
+
