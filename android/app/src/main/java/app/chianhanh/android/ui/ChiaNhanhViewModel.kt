@@ -45,7 +45,8 @@ import kotlinx.coroutines.launch
 
 enum class WorkspaceTab {
     GROUPS,
-    PERSONAL_DEBTS
+    PERSONAL_DEBTS,
+    SETTINGS
 }
 
 data class ChiaNhanhUiState(
@@ -1097,6 +1098,14 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
             _uiState.update { it.copy(openBankSettingsModal = false) }
             showMessage("Đã lưu thông tin ngân hàng VietQR")
         }
+    }
+
+    fun refreshWidgetsNow() {
+        val state = _uiState.value
+        WidgetDataStore.saveGroups(getApplication(), state.memberships)
+        WidgetDataStore.saveDebts(getApplication(), state.personalLedgers)
+        ChiaNhanhWidgetProvider.refreshAllWidgets(getApplication())
+        showMessage("Đã làm mới Widget màn hình chính")
     }
 
     // -------------------------------------------------------------------------

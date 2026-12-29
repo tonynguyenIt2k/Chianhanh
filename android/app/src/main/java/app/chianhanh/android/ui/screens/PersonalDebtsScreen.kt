@@ -60,12 +60,8 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.window.Dialog
-import android.content.Intent
-import android.provider.Settings
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material.icons.rounded.NotificationsActive
-import androidx.compose.material.icons.rounded.AccountBalance
+import androidx.compose.material.icons.rounded.Settings
 import app.chianhanh.android.model.PendingBankMatch
 import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
@@ -93,7 +89,6 @@ fun PersonalDebtsListScreen(
     ledgers: List<PersonalDebtLedger>,
     profile: UserProfile?,
     pendingBankMatches: List<PendingBankMatch>,
-    bankListenerEnabled: Boolean,
     onConfirmBankMatch: (PendingBankMatch) -> Unit,
     onDismissBankMatch: (String) -> Unit,
     onApplySmartPersonalInput: (ParsedNaturalInput) -> Unit,
@@ -103,7 +98,6 @@ fun PersonalDebtsListScreen(
     onOpenQr: (VietQrModalData) -> Unit,
     onOpenCreateLedger: () -> Unit
 ) {
-    val context = LocalContext.current
     val today = remember { SplittingEngine.todayIso() }
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
@@ -452,68 +446,6 @@ fun PersonalDebtsListScreen(
             }
         }
 
-        // Enable Auto Bank Notification Matcher banner (Android native)
-        item {
-            val shape = RoundedCornerShape(20.dp)
-            Surface(
-                shape = shape,
-                color = MaterialTheme.colorScheme.surface,
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .border(
-                        1.dp,
-                        if (bankListenerEnabled) tealColor.copy(alpha = 0.45f)
-                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
-                        shape
-                    )
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Icon(
-                        Icons.Rounded.AccountBalance,
-                        contentDescription = null,
-                        tint = if (bankListenerEnabled) tealColor else ChiaColors.RosePrimary,
-                        modifier = Modifier.size(20.dp)
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (bankListenerEnabled) "Đang bật tự động gạch nợ ngân hàng"
-                            else "Tự động gạch nợ từ thông báo ngân hàng",
-                            style = MaterialTheme.typography.labelLarge,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Text(
-                            text = if (bankListenerEnabled) "Tự khớp tiền vào từ VCB, TCB, MB, TPB, MoMo..."
-                            else "Tự nhận tiền chuyển vào & hiện nút Xác nhận 1 chạm",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    if (!bankListenerEnabled) {
-                        Spacer(Modifier.width(8.dp))
-                        TextButton(
-                            onClick = {
-                                try {
-                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-                                } catch (_: Throwable) {
-                                    onMessage("Mở Cài đặt → Quyền đọc thông báo → bật ChiaNhanh")
-                                }
-                            }
-                        ) {
-                            Text("Bật ngay", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
-                        }
-                    }
-                }
-            }
-        }
-
         // AI Natural Language / Voice Quick Add Bar
         item {
             SmartQuickAddCard(
@@ -791,8 +723,10 @@ fun PersonalLedgerDetailScreen(
     pendingRequests: List<PersonalDebtPaymentRequest>,
     personalBadgeCount: Int,
     groupsBadgeCount: Int,
+    settingsBadgeCount: Int = 0,
     onBack: () -> Unit,
     onJumpToGroups: () -> Unit,
+    onJumpToSettings: () -> Unit,
     onAddEntry: (type: String, amount: Long, note: String) -> Unit,
     onToggleAllowDebtorAdd: (Boolean) -> Unit,
     onOpenShareSlip: () -> Unit,
@@ -1258,6 +1192,15 @@ fun PersonalLedgerDetailScreen(
                         active = false,
                         tone = DockTone.AMBER,
                         onClick = { entryModalType = "add" }
+                    ),
+                    LiquidDockItem(
+                        id = "settings",
+                        label = "Cài đặt",
+                        icon = Icons.Rounded.Settings,
+                        active = false,
+                        badge = settingsBadgeCount,
+                        tone = DockTone.TEAL,
+                        onClick = onJumpToSettings
                     )
                 ),
                 modifier = Modifier.align(Alignment.BottomCenter)

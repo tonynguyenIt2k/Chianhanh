@@ -16,6 +16,7 @@ import {
   QrCode,
   Search,
   Send,
+  Settings,
   Trash2,
   User,
   UserPlus,
@@ -68,12 +69,14 @@ const QUICK_CHIPS = [5_000, 10_000, 15_000, 20_000, 50_000, 100_000];
 interface Props {
   openNewLedgerSignal?: number;
   onSwitchToGroups?: () => void;
+  onOpenSettings?: () => void;
   groupCount?: number;
 }
 
 export function PersonalDebtsWorkspace({
   openNewLedgerSignal = 0,
   onSwitchToGroups,
+  onOpenSettings,
   groupCount = 0,
 }: Props) {
   const { user, profile, pushToast } = useApp();
@@ -1847,6 +1850,17 @@ export function PersonalDebtsWorkspace({
                   icon: UserPlus,
                   onClick: () => setShowNewModal(true),
                 },
+                ...(onOpenSettings
+                  ? [
+                      {
+                        id: 'settings_tab',
+                        label: 'Cài đặt',
+                        icon: Settings,
+                        tone: 'teal' as const,
+                        onClick: onOpenSettings,
+                      },
+                    ]
+                  : []),
               ] as DockItem[])
         }
       />

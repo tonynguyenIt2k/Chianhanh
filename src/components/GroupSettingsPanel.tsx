@@ -1,15 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import {
-  Bell,
-  BellOff,
   Check,
+  ChevronRight,
   Clock,
-  Landmark,
   Link2,
-  Moon,
   Pencil,
+  Settings,
   ShieldCheck,
-  Sun,
   Trash2,
   UserCheck,
   X,
@@ -196,12 +193,8 @@ interface SettingsProps {
   guestName: string;
   onChangeGuestName: (name: string) => void;
   canCreateShareLink: boolean;
-  browserAlertsEnabled: boolean;
-  onToggleBrowserAlerts: () => void;
-  theme: 'light' | 'dark';
-  onToggleTheme: () => void;
   onOpenShareLinks: () => void;
-  onOpenBankSettings: () => void;
+  onOpenAppSettings?: () => void;
   onRemoveGroup: () => void;
   actor: ActorInfo;
 }
@@ -213,12 +206,8 @@ export function GroupSettingsPanel({
   guestName,
   onChangeGuestName,
   canCreateShareLink,
-  browserAlertsEnabled,
-  onToggleBrowserAlerts,
-  theme,
-  onToggleTheme,
   onOpenShareLinks,
-  onOpenBankSettings,
+  onOpenAppSettings,
   onRemoveGroup,
   actor,
 }: SettingsProps) {
@@ -476,70 +465,29 @@ export function GroupSettingsPanel({
         </form>
       )}
 
-      {/* 3. App & Personal Preferences */}
-      <div className="rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] p-5 space-y-2">
-        <h3 className="font-display text-base font-extrabold text-[#2D2235] dark:text-[#FFF8FB] mb-2">
-          Cài đặt chung
-        </h3>
-
+      {/* 3. Shortcut to unified App Settings on the Dock */}
+      {!isGuestMode && onOpenAppSettings && (
         <button
           type="button"
-          onClick={onToggleBrowserAlerts}
-          className="w-full p-3 rounded-2xl hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center justify-between gap-3 text-left transition-colors"
+          onClick={onOpenAppSettings}
+          className="w-full rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] hover:bg-rose-50/60 dark:hover:bg-[#2A2236] p-4 flex items-center justify-between gap-3 text-left transition-colors cursor-pointer"
         >
           <div className="flex items-center gap-3 min-w-0">
-            {browserAlertsEnabled ? (
-              <Bell className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-            ) : (
-              <BellOff className="w-4 h-4 text-[#8C7B9B] shrink-0" />
-            )}
-            <span className="text-sm font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-              Thông báo thay đổi tức thì
+            <span className="w-9 h-9 rounded-2xl bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-400 flex items-center justify-center shrink-0">
+              <Settings className="w-4.5 h-4.5" />
             </span>
-          </div>
-          <span className="text-xs font-bold text-rose-600 dark:text-rose-300 whitespace-nowrap">
-            {browserAlertsEnabled ? 'Đang bật' : 'Đang tắt'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={onToggleTheme}
-          className="w-full p-3 rounded-2xl hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center justify-between gap-3 text-left transition-colors"
-        >
-          <div className="flex items-center gap-3 min-w-0">
-            {theme === 'dark' ? (
-              <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-            ) : (
-              <Moon className="w-4 h-4 text-violet-500 shrink-0" />
-            )}
-            <span className="text-sm font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-              Giao diện ứng dụng
-            </span>
-          </div>
-          <span className="text-xs font-bold text-[#6B5A7A] dark:text-[#C5B7D6] whitespace-nowrap">
-            {theme === 'dark' ? 'Nền tối' : 'Nền sáng'}
-          </span>
-        </button>
-
-        {!isGuestMode && (
-          <button
-            type="button"
-            onClick={onOpenBankSettings}
-            className="w-full p-3 rounded-2xl hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center justify-between gap-3 text-left transition-colors"
-          >
-            <div className="flex items-center gap-3 min-w-0">
-              <Landmark className="w-4 h-4 text-teal-600 dark:text-teal-400 shrink-0" />
-              <span className="text-sm font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-                Tài khoản ngân hàng VietQR
-              </span>
+            <div className="min-w-0">
+              <div className="text-sm font-display font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
+                Cài đặt ứng dụng
+              </div>
+              <p className="text-xs text-[#6B5A7A] dark:text-[#A495B5] truncate">
+                Giao diện, tài khoản VietQR, thông báo &amp; tải APK
+              </p>
             </div>
-            <span className="text-xs font-bold text-rose-600 dark:text-rose-300 whitespace-nowrap">
-              Cấu hình
-            </span>
-          </button>
-        )}
-      </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#9A89A8] shrink-0" />
+        </button>
+      )}
 
       {/* 4. Danger Zone */}
       {!isGuestMode && (

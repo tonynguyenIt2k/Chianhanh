@@ -20,25 +20,48 @@ interface PWAInstallButtonProps {
   onActionDone?: () => void;
 }
 
+function triggerDirectApkDownload(url: string) {
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = 'ChiaNhanh-latest.apk';
+  link.rel = 'noopener noreferrer';
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+}
+
 export function PWAInstallButton({
   variant = 'button',
   className = '',
   onActionDone,
 }: PWAInstallButtonProps) {
-  const { isInstallable, isInstalled, isIOS, install } = usePWAInstall();
-  const { apkUrl, latestVersion, isAndroid } = useApkRelease();
+  const { isInstallable, isIOS, install } = usePWAInstall();
+  const { apkUrl, latestVersion } = useApkRelease();
   const [showGuide, setShowGuide] = useState(false);
   const [installing, setInstalling] = useState(false);
 
   const isNativeAndroidApk =
     typeof window !== 'undefined' && Boolean(window.ChiaNhanhAndroid?.isNativeApp?.());
 
-  if (isNativeAndroidApk || (isInstalled && !apkUrl)) {
+  if (isNativeAndroidApk) {
     return null;
   }
 
+  const canDownloadApkDirect = Boolean(apkUrl && !isIOS);
+
   const handleClick = async () => {
-    if (isInstallable && !apkUrl) {
+    if (canDownloadApkDirect && apkUrl) {
+      triggerDirectApkDownload(apkUrl);
+      onActionDone?.();
+      return;
+    }
+
+    if (isIOS) {
+      setShowGuide(true);
+      return;
+    }
+
+    if (isInstallable) {
       setInstalling(true);
       try {
         await install();
@@ -48,6 +71,7 @@ export function PWAInstallButton({
       }
       return;
     }
+
     setShowGuide(true);
   };
 
@@ -63,6 +87,12 @@ export function PWAInstallButton({
     }
   };
 
+  const primaryLabel = isIOS
+    ? 'Cài ứng dụng về máy'
+    : latestVersion
+    ? `Tải xuống APK (v${latestVersion})`
+    : 'Tải xuống APK';
+
   const trigger =
     variant === 'menu-item' ? (
       <button
@@ -73,7 +103,7 @@ export function PWAInstallButton({
       >
         <Download className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
         <span className="truncate">
-          {installing ? 'Đang mở cài đặt...' : apkUrl && isAndroid ? 'Tải APK Android' : 'Cài ứng dụng về máy'}
+          {installing ? 'Đang mở cài đặt...' : primaryLabel}
         </span>
       </button>
     ) : variant === 'compact' ? (
@@ -84,7 +114,7 @@ export function PWAInstallButton({
         className={`h-9 px-3 rounded-xl border border-rose-200/80 dark:border-[#342942] bg-white/90 dark:bg-[#221B2D] text-xs font-semibold text-[#564664] dark:text-[#E5DAF0] hover:bg-rose-50/80 dark:hover:bg-[#2B2238] inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${className}`}
       >
         <Download className="w-3.5 h-3.5 text-rose-500 dark:text-rose-400 shrink-0" />
-        <span>{installing ? 'Đang cài...' : 'Tải app'}</span>
+        <span>{installing ? 'Đang cài...' : isIOS ? 'Tải app' : 'Tải APK'}</span>
       </button>
     ) : (
       <button
@@ -94,7 +124,7 @@ export function PWAInstallButton({
         className={`h-12 px-5 rounded-2xl border border-rose-200/85 dark:border-[#342942] bg-white/90 dark:bg-[#211A2B] text-[#4C3D58] dark:text-[#E5DAF0] hover:bg-rose-50/75 dark:hover:bg-[#2A2237] active:scale-[0.98] text-sm font-semibold inline-flex items-center justify-center gap-2 transition-all duration-150 whitespace-nowrap shrink-0 cursor-pointer disabled:opacity-50 ${className}`}
       >
         <Download className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
-        <span>{installing ? 'Đang mở cài đặt...' : 'Tải xuống như app'}</span>
+        <span>{installing ? 'Đang mở cài đặt...' : primaryLabel}</span>
       </button>
     );
 
@@ -157,7 +187,7 @@ export function PWAInstallButton({
                 </p>
                 <a
                   href={apkUrl}
-                  download
+                  download="ChiaNhanh-latest.apk"
                   onClick={() => {
                     setShowGuide(false);
                     onActionDone?.();
@@ -204,7 +234,7 @@ export function PWAInstallButton({
                     <MoreVertical className="w-4 h-4" />
                   </span>
                   <span>
-                    Hoặc mở bằng <strong>Chrome / Edge</strong> rồi chọn <strong>Cài đặt ứng dụng</strong> để ghim nhanh không cần file APK.
+                    Mở trên <strong>Chrome / Edge</strong> rồi chọn <strong>Cài đặt ứng dụng</strong>, hoặc deploy repo qua GitHub để nút này tải trực tiếp file <strong>.APK</strong>.
                   </span>
                 </li>
                 <li className="flex items-start gap-3">
@@ -273,7 +303,7 @@ export function ApkUpdateBanner() {
       </div>
       <a
         href={apkUrl}
-        download
+        download="ChiaNhanh-latest.apk"
         className="h-8 px-3 rounded-xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 text-white text-xs font-display font-bold inline-flex items-center gap-1.5 whitespace-nowrap shrink-0 transition-colors"
       >
         <Download className="w-3.5 h-3.5" />

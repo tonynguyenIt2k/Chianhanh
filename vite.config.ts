@@ -5,6 +5,30 @@ import path from 'path';
 import {defineConfig} from 'vite';
 import {VitePWA} from 'vite-plugin-pwa';
 
+function resolveGithubRepo(): string {
+  const fromEnv = (process.env.VITE_GITHUB_REPO || '').trim();
+  if (fromEnv) return fromEnv;
+
+  const vercelOwner = (process.env.VERCEL_GIT_REPO_OWNER || '').trim();
+  const vercelSlug = (process.env.VERCEL_GIT_REPO_SLUG || '').trim();
+  if (vercelOwner && vercelSlug) return `${vercelOwner}/${vercelSlug}`;
+
+  const ghRepo = (process.env.GITHUB_REPOSITORY || '').trim();
+  if (ghRepo) return ghRepo;
+
+  try {
+    const gitConfigPath = path.resolve(__dirname, '.git/config');
+    if (fs.existsSync(gitConfigPath)) {
+      const content = fs.readFileSync(gitConfigPath, 'utf8');
+      const match = content.match(/github\.com[:/]([^/\s]+\/[^/\s]+?)(?:\.git)?\s*$/m);
+      if (match?.[1]) return match[1].trim();
+    }
+  } catch {
+    // ignore git config read errors
+  }
+  return '';
+}
+
 export default defineConfig(({ command }) => {
   const rawBase = (process.env.VITE_BASE_PATH || '/').trim();
   const base =
@@ -13,9 +37,13 @@ export default defineConfig(({ command }) => {
       : rawBase.endsWith('/')
         ? rawBase
         : `${rawBase}/`;
+  const resolvedGithubRepo = resolveGithubRepo();
 
   return {
     base,
+    define: {
+      'import.meta.env.VITE_GITHUB_REPO': JSON.stringify(resolvedGithubRepo),
+    },
     plugins: [
       react(),
       tailwindcss(),

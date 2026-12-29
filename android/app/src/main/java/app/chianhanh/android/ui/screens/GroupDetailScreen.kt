@@ -49,7 +49,9 @@ import androidx.compose.material.icons.rounded.PendingActions
 import androidx.compose.material.icons.rounded.Person
 import androidx.compose.material.icons.rounded.PersonAdd
 import androidx.compose.material.icons.rounded.QrCode2
+import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.ReceiptLong
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.Share
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -142,16 +144,13 @@ fun GroupDetailScreen(
     recurringExpenses: List<RecurringExpense>,
     fundEntries: List<GroupFundEntry>,
     isOwner: Boolean,
-    isDarkTheme: Boolean,
     busy: Boolean,
-    nativeNotificationsEnabled: Boolean,
     personalBadgeCount: Int,
     groupsBadgeCount: Int,
+    settingsBadgeCount: Int = 0,
     onBack: () -> Unit,
     onJumpToPersonal: () -> Unit,
-    onToggleNotifications: () -> Unit,
-    onToggleTheme: () -> Unit,
-    onOpenBankSettings: () -> Unit,
+    onJumpToSettings: () -> Unit,
     onShareGroup: () -> Unit,
     onOpenBillScanner: () -> Unit,
     onApplySmartGroupInput: (ParsedNaturalInput) -> Unit,
@@ -261,26 +260,6 @@ fun GroupDetailScreen(
                                 contentDescription = "Quét hóa đơn AI",
                                 tint = ChiaColors.RosePrimary,
                                 modifier = Modifier.size(19.dp)
-                            )
-                        }
-                    }
-
-                    Spacer(Modifier.width(6.dp))
-
-                    Surface(
-                        shape = CircleShape,
-                        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                        contentColor = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .size(40.dp)
-                            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), CircleShape)
-                    ) {
-                        IconButton(onClick = onToggleNotifications) {
-                            Icon(
-                                if (nativeNotificationsEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-                                contentDescription = "Thông báo native",
-                                tint = if (nativeNotificationsEnabled) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurface,
-                                modifier = Modifier.size(20.dp)
                             )
                         }
                     }
@@ -421,23 +400,19 @@ fun GroupDetailScreen(
                         else -> GroupSettingsTab(
                             group = group,
                             isOwner = isOwner,
-                            isDarkTheme = isDarkTheme,
                             busy = busy,
-                            nativeNotificationsEnabled = nativeNotificationsEnabled,
                             pendingCount = pendingApprovals.size,
                             onToggleRequireApproval = onToggleRequireApproval,
                             onToggleGuestEdit = onToggleGuestEdit,
                             onShareGroup = onShareGroup,
-                            onToggleNotifications = onToggleNotifications,
-                            onToggleTheme = onToggleTheme,
-                            onOpenBankSettings = onOpenBankSettings,
+                            onJumpToSettings = onJumpToSettings,
                             onDeleteGroup = onDeleteGroup
                         )
                     }
                 }
             }
 
-            // Floating Liquid Glass Dock matching web (Bạn · Nhóm · + Thêm chi)
+            // Floating Liquid Glass Dock (Bạn · Nhóm · + Thêm · Cài đặt)
             LiquidGlassDock(
                 items = listOf(
                     LiquidDockItem(
@@ -467,6 +442,15 @@ fun GroupDetailScreen(
                         onClick = {
                             if (selectedTab == 4) onOpenAddMember() else onOpenAddExpense()
                         }
+                    ),
+                    LiquidDockItem(
+                        id = "settings",
+                        label = "Cài đặt",
+                        icon = Icons.Rounded.Settings,
+                        active = false,
+                        badge = settingsBadgeCount,
+                        tone = DockTone.TEAL,
+                        onClick = onJumpToSettings
                     )
                 ),
                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -1775,16 +1759,12 @@ private fun PendingApprovalsCard(
 private fun GroupSettingsTab(
     group: Group,
     isOwner: Boolean,
-    isDarkTheme: Boolean,
     busy: Boolean,
-    nativeNotificationsEnabled: Boolean,
     pendingCount: Int,
     onToggleRequireApproval: (Boolean) -> Unit,
     onToggleGuestEdit: (Boolean) -> Unit,
     onShareGroup: () -> Unit,
-    onToggleNotifications: () -> Unit,
-    onToggleTheme: () -> Unit,
-    onOpenBankSettings: () -> Unit,
+    onJumpToSettings: () -> Unit,
     onDeleteGroup: () -> Unit
 ) {
     val cardShape = RoundedCornerShape(24.dp)
@@ -1910,132 +1890,49 @@ private fun GroupSettingsTab(
             }
         }
 
-        // Card 2: Cài đặt chung
+        // Card 2: Shortcut to unified App Settings on the Dock
         item {
-            Column(
+            Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .clip(cardShape)
                     .background(MaterialTheme.colorScheme.surface)
                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
+                    .clickable { onJumpToSettings() }
                     .padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(12.dp)
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
             ) {
-                Text(
-                    text = "Cài đặt ứng dụng",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onSurface,
-                    fontWeight = FontWeight.ExtraBold,
-                    maxLines = 1,
-                    softWrap = false
+                Icon(
+                    Icons.Rounded.Settings,
+                    contentDescription = null,
+                    tint = ChiaColors.TealPositive,
+                    modifier = Modifier.size(22.dp)
                 )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        modifier = Modifier.weight(1f).padding(end = 10.dp)
-                    ) {
-                        Icon(
-                            if (nativeNotificationsEnabled) Icons.Rounded.NotificationsActive else Icons.Rounded.NotificationsOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Thông báo biến động nhóm",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Switch(
-                        checked = nativeNotificationsEnabled,
-                        onCheckedChange = { onToggleNotifications() },
-                        colors = SwitchDefaults.colors(checkedTrackColor = ChiaColors.RosePrimary)
-                    )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onToggleTheme() }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            if (isDarkTheme) Icons.Rounded.LightMode else Icons.Rounded.DarkMode,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Giao diện hiển thị",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = if (isDarkTheme) "Chế độ Tối" else "Chế độ Sáng",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
+                        text = "Cài đặt ứng dụng",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        fontWeight = FontWeight.ExtraBold,
                         maxLines = 1,
-                        softWrap = false
+                        softWrap = false,
+                        overflow = TextOverflow.Ellipsis
                     )
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(16.dp))
-                        .clickable { onOpenBankSettings() }
-                        .padding(vertical = 8.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.SpaceBetween
-                ) {
-                    Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.weight(1f)) {
-                        Icon(
-                            Icons.Rounded.AccountBalance,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.primary,
-                            modifier = Modifier.size(20.dp)
-                        )
-                        Spacer(Modifier.width(10.dp))
-                        Text(
-                            text = "Tài khoản VietQR & Cập nhật",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.SemiBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
                     Text(
-                        text = "Mở",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.primary,
-                        fontWeight = FontWeight.Bold,
+                        text = "Giao diện, VietQR, thông báo & cập nhật",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
-                        softWrap = false
+                        overflow = TextOverflow.Ellipsis
                     )
                 }
+                Icon(
+                    Icons.Rounded.ChevronRight,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.size(20.dp)
+                )
             }
         }
 

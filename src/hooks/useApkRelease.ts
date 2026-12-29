@@ -7,7 +7,7 @@ interface CachedRelease {
   releaseUrl: string;
 }
 
-const CACHE_KEY = 'chianhanh_apk_release_cache_v1';
+const CACHE_KEY = 'chianhanh_apk_release_cache_v2';
 const DISMISS_KEY = 'chianhanh_apk_dismissed_version';
 const CACHE_TTL_MS = 15 * 60 * 1000;
 
@@ -39,10 +39,52 @@ function detectAndroid(): boolean {
   return /android/i.test(navigator.userAgent);
 }
 
+interface GitHubAsset {
+  name?: string;
+  browser_download_url?: string;
+}
+
+interface GitHubReleasePayload {
+  tag_name?: string;
+  html_url?: string;
+  assets?: GitHubAsset[];
+}
+
+function extractRelease(
+  data: GitHubReleasePayload | null,
+  repo: string,
+  currentVersion: string
+): CachedRelease | null {
+  if (!data || !Array.isArray(data.assets)) return null;
+  const apkAssets = data.assets.filter(
+    (asset) =>
+      typeof asset?.name === 'string' &&
+      asset.name.toLowerCase().endsWith('.apk') &&
+      typeof asset?.browser_download_url === 'string'
+  );
+  if (apkAssets.length === 0) return null;
+
+  const preferred =
+    apkAssets.find((a) => (a.name || '').toLowerCase().includes('latest')) || apkAssets[0];
+
+  if (!preferred?.browser_download_url) return null;
+
+  return {
+    fetchedAt: Date.now(),
+    version: String(data.tag_name || '').replace(/^v/i, '') || currentVersion,
+    apkUrl: preferred.browser_download_url,
+    releaseUrl: String(data.html_url || `https://github.com/${repo}/releases/latest`),
+  };
+}
+
 export function useApkRelease() {
   const repo = (import.meta.env.VITE_GITHUB_REPO as string | undefined)?.trim() || '';
   const currentVersion =
     (import.meta.env.VITE_APP_VERSION as string | undefined)?.trim() || '1.0.0';
+
+  const fallbackDirectApkUrl = repo
+    ? `https://github.com/${repo}/releases/latest/download/ChiaNhanh-latest.apk`
+    : null;
 
   const [release, setRelease] = useState<CachedRelease | null>(() => {
     if (!repo || typeof sessionStorage === 'undefined') return null;
@@ -72,41 +114,45 @@ export function useApkRelease() {
     if (release && Date.now() - release.fetchedAt < CACHE_TTL_MS) return;
 
     const controller = new AbortController();
-    fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
-      headers: { Accept: 'application/vnd.github+json' },
-      signal: controller.signal,
-    })
-      .then((res) => (res.ok ? res.json() : null))
-      .then((data) => {
-        if (!data || !Array.isArray(data.assets)) return;
-        const apkAssets = data.assets.filter(
-          (asset: { name?: string; browser_download_url?: string }) =>
-            typeof asset?.name === 'string' &&
-            asset.name.toLowerCase().endsWith('.apk') &&
-            typeof asset?.browser_download_url === 'string'
-        );
-        if (apkAssets.length === 0) return;
+    const headers = { Accept: 'application/vnd.github+json' };
 
-        const preferred =
-          apkAssets.find((a: { name: string }) => a.name.toLowerCase().includes('latest')) ||
-          apkAssets[0];
-
-        const next: CachedRelease = {
-          fetchedAt: Date.now(),
-          version: String(data.tag_name || '').replace(/^v/i, '') || currentVersion,
-          apkUrl: preferred.browser_download_url,
-          releaseUrl: String(data.html_url || `https://github.com/${repo}/releases/latest`),
-        };
-        setRelease(next);
-        try {
-          sessionStorage.setItem(CACHE_KEY, JSON.stringify(next));
-        } catch {
-          // ignore storage errors
+    const fetchRelease = async () => {
+      try {
+        const res = await fetch(`https://api.github.com/repos/${repo}/releases/latest`, {
+          headers,
+          signal: controller.signal,
+        });
+        let parsed: CachedRelease | null = null;
+        if (res.ok) {
+          const data = (await res.json()) as GitHubReleasePayload;
+          parsed = extractRelease(data, repo, currentVersion);
         }
-      })
-      .catch(() => {
-        // Silent fallback if offline or GitHub API rate-limited
-      });
+        if (!parsed) {
+          const listRes = await fetch(`https://api.github.com/repos/${repo}/releases?per_page=1`, {
+            headers,
+            signal: controller.signal,
+          });
+          if (listRes.ok) {
+            const list = (await listRes.json()) as GitHubReleasePayload[];
+            if (Array.isArray(list) && list.length > 0) {
+              parsed = extractRelease(list[0], repo, currentVersion);
+            }
+          }
+        }
+        if (parsed) {
+          setRelease(parsed);
+          try {
+            sessionStorage.setItem(CACHE_KEY, JSON.stringify(parsed));
+          } catch {
+            // ignore storage errors
+          }
+        }
+      } catch {
+        // Silent fallback: direct ChiaNhanh-latest.apk download URL still works immediately
+      }
+    };
+
+    void fetchRelease();
 
     return () => controller.abort();
   }, [repo, release, currentVersion]);
@@ -134,7 +180,7 @@ export function useApkRelease() {
     repo,
     currentVersion,
     latestVersion: release?.version || null,
-    apkUrl: release?.apkUrl || null,
+    apkUrl: release?.apkUrl || fallbackDirectApkUrl,
     releaseUrl: release?.releaseUrl || (repo ? `https://github.com/${repo}/releases/latest` : null),
     hasUpdate,
     isAndroid,

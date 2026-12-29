@@ -9,9 +9,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Filter,
-  Landmark,
   Link2,
-  LogOut,
   Moon,
   Pencil,
   Plus,
@@ -19,6 +17,7 @@ import {
   Receipt,
   Scale,
   Search,
+  Settings,
   Sun,
   Trash2,
   User,
@@ -71,12 +70,12 @@ import { MembersAndRolesPanel } from './MembersAndRolesPanel';
 import { ActivityLogPanel } from './ActivityLogPanel';
 import { GroupSettingsPanel, PendingApprovalsBanner } from './GroupSettingsPanel';
 import { BankSettingsModal } from './BankSettingsModal';
+import { AppSettingsPanel } from './AppSettingsPanel';
 import { PersonalDebtsWorkspace } from './PersonalDebtsWorkspace';
 import { CuteBrandMark, getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { FloatingDock } from './FloatingDock';
 import { SwipeableListItem, type SwipeAction } from './SwipeableListItem';
 import { ListLoadingSkeleton } from './LoadingVisuals';
-import { PWAInstallButton } from './PWAControls';
 import { ConfirmDialog } from './ConfirmDialog';
 import { BillScannerModal } from './BillScannerModal';
 import { SmartQuickAddBar } from './SmartQuickAddBar';
@@ -182,12 +181,14 @@ export function GroupWorkspace({
     [personalLedgers]
   );
 
-  const [workspaceMode, setWorkspaceMode] = useState<'group' | 'personal'>(() => {
+  const [workspaceMode, setWorkspaceMode] = useState<'group' | 'personal' | 'settings'>(() => {
     if (guestAccess || initialDebtId) return 'group';
     try {
       const params = new URLSearchParams(window.location.search);
       const modeParam = params.get('mode');
-      if (modeParam === 'personal' || modeParam === 'group') return modeParam;
+      if (modeParam === 'personal' || modeParam === 'group' || modeParam === 'settings') {
+        return modeParam;
+      }
       return localStorage.getItem('chianhanh_workspace_mode') === 'personal' ? 'personal' : 'group';
     } catch {
       return 'group';
@@ -204,9 +205,10 @@ export function GroupWorkspace({
     return null;
   });
   const isPersonalMode = !isGuestMode && workspaceMode === 'personal';
+  const isSettingsMode = !isGuestMode && workspaceMode === 'settings';
 
   useEffect(() => {
-    if (isGuestMode) return;
+    if (isGuestMode || workspaceMode === 'settings') return;
     try {
       localStorage.setItem('chianhanh_workspace_mode', workspaceMode);
     } catch {
@@ -239,7 +241,6 @@ export function GroupWorkspace({
     return 'list';
   });
   const [tab, setTab] = useState<WorkspaceTab>('overview');
-  const [accountMenuOpen, setAccountMenuOpen] = useState(false);
   const [notifPopoverOpen, setNotifPopoverOpen] = useState(false);
 
   // Groups list search & filter
@@ -334,7 +335,7 @@ export function GroupWorkspace({
     onConsumeInitialDebt?.();
   }, [initialDebtId, onConsumeInitialDebt]);
 
-  const showGroupList = !isPersonalMode && !isGuestMode && groupView === 'list';
+  const showGroupList = !isPersonalMode && !isSettingsMode && !isGuestMode && groupView === 'list';
 
   const ownedGroupCount = useMemo(
     () => memberships.filter((m) => m.role === 'owner').length,
@@ -810,7 +811,7 @@ export function GroupWorkspace({
           </div>
         ) : (
           memberships.map((m) => {
-            const active = !isPersonalMode && !showGroupList && m.groupId === resolvedGroupId;
+            const active = !isPersonalMode && !isSettingsMode && !showGroupList && m.groupId === resolvedGroupId;
             return (
               <button
                 key={m.groupId}
@@ -842,51 +843,34 @@ export function GroupWorkspace({
         )}
       </div>
 
-      {/* Account & Preferences Footer */}
-      <div className="p-3 border-t border-rose-100/90 dark:border-[#2A2236] space-y-1.5 shrink-0">
+      {/* Unified Settings & Account Footer */}
+      <div className="p-3 border-t border-rose-100/90 dark:border-[#2A2236] shrink-0">
         <button
           type="button"
-          onClick={() => setShowBankSettings(true)}
-          className="w-full h-10 px-3 rounded-2xl text-xs font-semibold text-[#564664] dark:text-[#D9CCE6] hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center gap-2.5 transition-colors"
+          onClick={() => setWorkspaceMode('settings')}
+          className={`w-full px-3 py-2.5 rounded-2xl flex items-center gap-2.5 text-left transition-all cursor-pointer ${
+            isSettingsMode
+              ? 'bg-teal-50 dark:bg-teal-500/15 text-teal-900 dark:text-teal-100 ring-1 ring-teal-200 dark:ring-teal-500/40'
+              : 'text-[#4C3D58] dark:text-[#D9CCE6] hover:bg-rose-50/70 dark:hover:bg-[#2A2236]'
+          }`}
         >
-          <Landmark className="w-4 h-4 text-rose-400 shrink-0" />
-          <span className="truncate">
-            {profile?.bankAccount ? `VietQR: ${profile.bankCode} · ${profile.bankAccount}` : 'Cài đặt TK VietQR'}
-          </span>
-        </button>
-
-        <button
-          type="button"
-          onClick={toggleTheme}
-          className="w-full h-10 px-3 rounded-2xl text-xs font-semibold text-[#564664] dark:text-[#D9CCE6] hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center gap-2.5 transition-colors"
-        >
-          {theme === 'light' ? (
-            <Moon className="w-4 h-4 text-violet-400 shrink-0" />
-          ) : (
-            <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-          )}
-          <span>{theme === 'light' ? 'Chuyển chế độ tối' : 'Chuyển chế độ sáng'}</span>
-        </button>
-
-        <PWAInstallButton variant="menu-item" className="h-10" />
-
-        <div className="pt-2 mt-1 border-t border-rose-100/80 dark:border-[#2A2236] flex items-center justify-between px-2">
-          <div className="min-w-0 pr-2">
-            <div className="text-xs font-display font-bold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-              {profile?.displayName || user?.displayName}
-            </div>
-            <div className="text-[11px] text-[#8C7B9B] truncate">{user?.email}</div>
-          </div>
-          <button
-            type="button"
-            onClick={logout}
-            title="Đăng xuất"
-            aria-label="Đăng xuất"
-            className="min-h-[40px] min-w-[40px] flex items-center justify-center rounded-xl text-[#8C7B9B] hover:text-rose-600 dark:hover:text-rose-400 hover:bg-rose-50 dark:hover:bg-[#2A2236] transition-colors shrink-0"
+          <span
+            className={`w-9 h-9 rounded-xl flex items-center justify-center shrink-0 ${
+              isSettingsMode
+                ? 'bg-teal-500 text-white'
+                : 'bg-teal-50 dark:bg-teal-500/15 text-teal-600 dark:text-teal-300'
+            }`}
           >
-            <LogOut className="w-4 h-4" />
-          </button>
-        </div>
+            <Settings className="w-4.5 h-4.5" />
+          </span>
+          <div className="min-w-0 flex-1">
+            <div className="text-sm font-display font-bold truncate">Cài đặt</div>
+            <div className="text-[11px] text-[#8C7B9B] dark:text-[#9A8AAC] truncate">
+              {profile?.displayName || user?.displayName || user?.email || 'Tài khoản & ứng dụng'}
+            </div>
+          </div>
+          <ChevronRight className="w-4 h-4 text-[#9A89A8] shrink-0" />
+        </button>
       </div>
     </div>
   );
@@ -936,7 +920,7 @@ export function GroupWorkspace({
                 <CuteBrandMark size="sm" />
                 <span className="hidden xs:inline">ChiaNhanh</span>
               </button>
-            ) : !isPersonalMode && !showGroupList ? (
+            ) : !isPersonalMode && !isSettingsMode && !showGroupList ? (
               <button
                 type="button"
                 onClick={() => setGroupView('list')}
@@ -953,7 +937,9 @@ export function GroupWorkspace({
 
             <div className="min-w-0 flex items-center gap-2">
               <h1 className="text-sm sm:text-base font-display font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-                {isPersonalMode
+                {isSettingsMode
+                  ? 'Cài đặt'
+                  : isPersonalMode
                   ? 'Sổ cá nhân'
                   : showGroupList
                   ? 'Nhóm của bạn'
@@ -961,12 +947,12 @@ export function GroupWorkspace({
                   ? group.name
                   : 'Nhóm'}
               </h1>
-              {!isPersonalMode && !showGroupList && isGuestMode && (
+              {!isPersonalMode && !isSettingsMode && !showGroupList && isGuestMode && (
                 <span className="hidden md:inline text-xs text-[#8C7B9B] whitespace-nowrap shrink-0">
                   · {guestRoleLabel}
                 </span>
               )}
-              {!isPersonalMode && !showGroupList && !isGuestMode && myMember && (
+              {!isPersonalMode && !isSettingsMode && !showGroupList && !isGuestMode && myMember && (
                 <span className="hidden lg:inline text-xs text-[#8C7B9B] whitespace-nowrap shrink-0">
                   · {ROLE_LABELS[myMember.role]}
                 </span>
@@ -988,12 +974,11 @@ export function GroupWorkspace({
             )}
 
             {/* Notification Bell Popover (only inside group detail) */}
-            {!showGroupList && !isPersonalMode && group && (
+            {!showGroupList && !isPersonalMode && !isSettingsMode && group && (
               <div className="relative">
                 <button
                   type="button"
                   onClick={() => {
-                    setAccountMenuOpen(false);
                     setNotifPopoverOpen((v) => !v);
                     if (!notifPopoverOpen && unreadCount > 0) {
                       markAllNotificationsRead();
@@ -1076,7 +1061,7 @@ export function GroupWorkspace({
             )}
 
             {/* Personal Mode vs Group List vs Group Detail actions (desktop CTA only where Dock handles mobile) */}
-            {isPersonalMode ? (
+            {isSettingsMode ? null : isPersonalMode ? (
               <button
                 type="button"
                 onClick={() => setNewPersonalSignal((n) => n + 1)}
@@ -1133,98 +1118,11 @@ export function GroupWorkspace({
                 )}
               </>
             )}
-
-            {/* Mobile Account & Quick Settings Popover */}
-            {!isGuestMode && (
-              <div className="relative lg:hidden">
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAccountMenuOpen((v) => !v);
-                    setNotifPopoverOpen(false);
-                  }}
-                  aria-label="Tài khoản và cài đặt"
-                  className={`w-9 h-9 rounded-full text-xs font-display font-extrabold flex items-center justify-center ring-2 ring-white dark:ring-[#2A2236] shadow-xs transition-transform active:scale-95 shrink-0 ${getPastelAvatarClass(
-                    profile?.displayName || user?.displayName || user?.email || 'U'
-                  )}`}
-                >
-                  {getAvatarInitials(profile?.displayName || user?.displayName || user?.email || 'U')}
-                </button>
-
-                {accountMenuOpen && (
-                  <>
-                    <div
-                      className="fixed inset-0 z-20"
-                      onClick={() => setAccountMenuOpen(false)}
-                    />
-                    <div className="absolute right-0 mt-2 w-64 max-w-[calc(100vw-1.5rem)] rounded-3xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#342942] shadow-xl z-30 p-2 space-y-1">
-                      <div className="px-3 py-2 border-b border-rose-100/90 dark:border-[#2A2236]">
-                        <div className="text-xs font-display font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-                          {profile?.displayName || user?.displayName || 'Tài khoản'}
-                        </div>
-                        <div className="text-[11px] text-[#8C7B9B] truncate">{user?.email}</div>
-                      </div>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          setAccountMenuOpen(false);
-                          setShowBankSettings(true);
-                        }}
-                        className="w-full px-3 py-2.5 rounded-2xl text-xs font-semibold text-[#564664] dark:text-[#D9CCE6] hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center gap-2.5 transition-colors"
-                      >
-                        <Landmark className="w-4 h-4 text-rose-400 shrink-0" />
-                        <span className="truncate">
-                          {profile?.bankAccount
-                            ? `VietQR: ${profile.bankCode} · ${profile.bankAccount}`
-                            : 'Cài đặt TK VietQR'}
-                        </span>
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() => {
-                          toggleTheme();
-                          setAccountMenuOpen(false);
-                        }}
-                        className="w-full px-3 py-2.5 rounded-2xl text-xs font-semibold text-[#564664] dark:text-[#D9CCE6] hover:bg-rose-50/70 dark:hover:bg-[#2A2236] flex items-center gap-2.5 transition-colors"
-                      >
-                        {theme === 'light' ? (
-                          <Moon className="w-4 h-4 text-violet-400 shrink-0" />
-                        ) : (
-                          <Sun className="w-4 h-4 text-amber-400 shrink-0" />
-                        )}
-                        <span>{theme === 'light' ? 'Chuyển chế độ tối' : 'Chuyển chế độ sáng'}</span>
-                      </button>
-
-                      <PWAInstallButton
-                        variant="menu-item"
-                        onActionDone={() => setAccountMenuOpen(false)}
-                      />
-
-                      <div className="pt-1 border-t border-rose-100/90 dark:border-[#2A2236]">
-                        <button
-                          type="button"
-                          onClick={() => {
-                            setAccountMenuOpen(false);
-                            logout();
-                          }}
-                          className="w-full px-3 py-2.5 rounded-2xl text-xs font-semibold text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-500/10 flex items-center gap-2.5 transition-colors"
-                        >
-                          <LogOut className="w-4 h-4 shrink-0" />
-                          <span>Đăng xuất</span>
-                        </button>
-                      </div>
-                    </div>
-                  </>
-                )}
-              </div>
-            )}
           </div>
         </header>
 
         {/* Group Sub-Navigation Tabs (only in Group Detail view) */}
-        {!isPersonalMode && !showGroupList && group && !accessDenied && (
+        {!isPersonalMode && !isSettingsMode && !showGroupList && group && !accessDenied && (
           <div className="bg-white/85 dark:bg-[#201A29]/85 backdrop-blur-sm border-b border-rose-100/90 dark:border-[#2A2236] px-3 sm:px-6">
             <div className="max-w-5xl mx-auto flex items-center justify-between gap-4">
               <div className="flex items-center gap-5 sm:gap-6 overflow-x-auto no-scrollbar">
@@ -1277,12 +1175,28 @@ export function GroupWorkspace({
         {/* Main Viewport Container */}
         <main className="flex-1 px-4 sm:px-6 py-4 sm:py-5 pb-28 lg:pb-10">
           <div className="max-w-5xl mx-auto">
-            {isPersonalMode ? (
+            {isSettingsMode ? (
+              <AppSettingsPanel
+                profile={profile}
+                userEmail={user?.email}
+                userDisplayName={user?.displayName}
+                theme={theme}
+                onToggleTheme={toggleTheme}
+                browserAlertsEnabled={browserAlertsEnabled}
+                onToggleBrowserAlerts={toggleBrowserAlerts}
+                onOpenBankSettings={() => setShowBankSettings(true)}
+                onLogout={logout}
+              />
+            ) : isPersonalMode ? (
               <PersonalDebtsWorkspace
                 openNewLedgerSignal={newPersonalSignal}
                 onSwitchToGroups={() => {
                   setWorkspaceMode('group');
                   setGroupView('list');
+                }}
+                onOpenSettings={() => {
+                  setWorkspaceMode('settings');
+                  window.scrollTo({ top: 0, behavior: 'smooth' });
                 }}
                 groupCount={memberships.length}
               />
@@ -2306,12 +2220,11 @@ export function GroupWorkspace({
                     guestName={guestName}
                     onChangeGuestName={handleChangeGuestName}
                     canCreateShareLink={myPermissions.canCreateShareLink}
-                    browserAlertsEnabled={browserAlertsEnabled}
-                    onToggleBrowserAlerts={toggleBrowserAlerts}
-                    theme={theme}
-                    onToggleTheme={toggleTheme}
                     onOpenShareLinks={() => setShowShareModal(true)}
-                    onOpenBankSettings={() => setShowBankSettings(true)}
+                    onOpenAppSettings={() => {
+                      setWorkspaceMode('settings');
+                      window.scrollTo({ top: 0, behavior: 'smooth' });
+                    }}
                     onRemoveGroup={handleRemoveGroup}
                     actor={actor}
                   />
@@ -2339,7 +2252,7 @@ export function GroupWorkspace({
         </div>
       )}
 
-      {/* Adaptive Liquid Glass Floating Dock for Group Mode (2 main tabs: Bạn & Nhóm + contextual CTA) */}
+      {/* Adaptive Liquid Glass Floating Dock (Bạn · Nhóm · + Tạo mới · Cài đặt) */}
       {!isPersonalMode && !isGuestMode && (
         <FloatingDock
           className="lg:hidden"
@@ -2350,29 +2263,32 @@ export function GroupWorkspace({
               label: 'Bạn',
               icon: User,
               badge: openPersonalCount > 0 ? openPersonalCount : undefined,
+              tone: 'violet',
               onClick: () => setWorkspaceMode('personal'),
             },
             {
               id: 'groups_tab',
               label: 'Nhóm',
               icon: Users,
-              active: true,
+              active: !isSettingsMode,
               badge: memberships.length > 0 ? memberships.length : undefined,
               tone: 'rose',
               onClick: () => {
+                setWorkspaceMode('group');
                 if (groupView === 'detail') {
                   setGroupView('list');
                 }
                 window.scrollTo({ top: 0, behavior: 'smooth' });
               },
             },
-            ...(!showGroupList && group && !accessDenied
+            ...(!isSettingsMode && !showGroupList && group && !accessDenied
               ? myPermissions.canAddExpense
                 ? [
                     {
                       id: 'add_expense',
                       label: 'Thêm chi',
                       icon: Plus,
+                      tone: 'amber' as const,
                       onClick: () => {
                         setEditingExpense(null);
                         setShowExpenseForm(true);
@@ -2385,9 +2301,24 @@ export function GroupWorkspace({
                     id: 'create_group',
                     label: 'Tạo nhóm',
                     icon: Plus,
-                    onClick: () => setShowCreateGroup(true),
+                    tone: 'amber' as const,
+                    onClick: () => {
+                      setWorkspaceMode('group');
+                      setShowCreateGroup(true);
+                    },
                   },
                 ]),
+            {
+              id: 'settings_tab',
+              label: 'Cài đặt',
+              icon: Settings,
+              active: isSettingsMode,
+              tone: 'teal',
+              onClick: () => {
+                setWorkspaceMode('settings');
+                window.scrollTo({ top: 0, behavior: 'smooth' });
+              },
+            },
           ]}
         />
       )}

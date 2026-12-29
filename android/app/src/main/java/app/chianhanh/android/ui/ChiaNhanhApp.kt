@@ -16,20 +16,14 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.automirrored.rounded.Logout
-import androidx.compose.material.icons.rounded.AccountBalance
 import androidx.compose.material.icons.rounded.Add
-import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.Groups
-import androidx.compose.material.icons.rounded.LightMode
 import androidx.compose.material.icons.rounded.Person
+import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material3.CircularProgressIndicator
-import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
@@ -38,7 +32,6 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
@@ -66,6 +59,7 @@ import app.chianhanh.android.ui.screens.GroupsScreen
 import app.chianhanh.android.ui.screens.LoginScreen
 import app.chianhanh.android.ui.screens.PersonalDebtsListScreen
 import app.chianhanh.android.ui.screens.PersonalLedgerDetailScreen
+import app.chianhanh.android.ui.screens.SettingsScreen
 import app.chianhanh.android.ui.theme.ChiaNhanhTheme
 
 @Composable
@@ -79,13 +73,13 @@ fun ChiaNhanhApp(
     val systemDark = isSystemInDarkTheme()
     val isDark = state.darkThemeOverride ?: systemDark
     val snackbarHostState = remember { SnackbarHostState() }
-    val context = LocalContext.current
 
     val personalBadge = remember(state.personalLedgers, state.totalPendingRequests) {
         if (state.totalPendingRequests > 0) state.totalPendingRequests
         else state.personalLedgers.count { it.currentBalance > 0L }
     }
     val groupsBadge = state.memberships.size
+    val settingsBadge = if (state.updateInfo != null) 1 else 0
 
     LaunchedEffect(isDark) {
         onThemeChanged(isDark)
@@ -134,23 +128,19 @@ fun ChiaNhanhApp(
                         recurringExpenses = state.recurringExpenses,
                         fundEntries = state.fundEntries,
                         isOwner = state.isActiveGroupOwner,
-                        isDarkTheme = isDark,
                         busy = state.busy,
-                        nativeNotificationsEnabled = state.nativeNotificationsEnabled,
                         personalBadgeCount = personalBadge,
                         groupsBadgeCount = groupsBadge,
+                        settingsBadgeCount = settingsBadge,
                         onBack = { viewModel.closeGroup() },
                         onJumpToPersonal = {
                             viewModel.closeGroup()
                             viewModel.setTab(WorkspaceTab.PERSONAL_DEBTS)
                         },
-                        onToggleNotifications = {
-                            val next = !state.nativeNotificationsEnabled
-                            if (next) onRequestNotificationPermission()
-                            viewModel.toggleNativeNotifications(next)
+                        onJumpToSettings = {
+                            viewModel.closeGroup()
+                            viewModel.setTab(WorkspaceTab.SETTINGS)
                         },
-                        onToggleTheme = { viewModel.toggleTheme(isDark) },
-                        onOpenBankSettings = { viewModel.setBankSettingsModal(true) },
                         onShareGroup = { viewModel.setShareLinksModal(true) },
                         onOpenBillScanner = {
                             if (state.members.isEmpty()) {
@@ -211,10 +201,15 @@ fun ChiaNhanhApp(
                         pendingRequests = state.pendingPaymentRequests,
                         personalBadgeCount = personalBadge,
                         groupsBadgeCount = groupsBadge,
+                        settingsBadgeCount = settingsBadge,
                         onBack = { viewModel.closeLedger() },
                         onJumpToGroups = {
                             viewModel.closeLedger()
                             viewModel.setTab(WorkspaceTab.GROUPS)
+                        },
+                        onJumpToSettings = {
+                            viewModel.closeLedger()
+                            viewModel.setTab(WorkspaceTab.SETTINGS)
                         },
                         onAddEntry = { type, amount, note -> viewModel.addPersonalEntry(type, amount, note) },
                         onToggleAllowDebtorAdd = { allow -> viewModel.updatePersonalSlipPermission(allow) },
@@ -231,7 +226,7 @@ fun ChiaNhanhApp(
                     PastelAmbientBackground {
                         Box(modifier = Modifier.fillMaxSize()) {
                             Column(modifier = Modifier.fillMaxSize()) {
-                                // Frosted Pastel Top Header
+                                // Clean Frosted Pastel Top Header (all settings live in the Dock's Cài đặt tab)
                                 Row(
                                     modifier = Modifier
                                         .fillMaxWidth()
@@ -243,7 +238,11 @@ fun ChiaNhanhApp(
                                     Spacer(Modifier.width(10.dp))
                                     Column(modifier = Modifier.weight(1f)) {
                                         Text(
-                                            text = "ChiaNhanh",
+                                            text = when (state.activeTab) {
+                                                WorkspaceTab.SETTINGS -> "Cài đặt"
+                                                WorkspaceTab.PERSONAL_DEBTS -> "Sổ cá nhân"
+                                                WorkspaceTab.GROUPS -> "ChiaNhanh"
+                                            },
                                             style = MaterialTheme.typography.titleLarge,
                                             color = MaterialTheme.colorScheme.onBackground,
                                             fontWeight = FontWeight.ExtraBold,
@@ -261,36 +260,6 @@ fun ChiaNhanhApp(
                                             )
                                         }
                                     }
-
-                                    HeaderCircleButton(
-                                        onClick = { viewModel.toggleTheme(isDark) },
-                                        contentDescription = "Đổi giao diện Sáng/Tối",
-                                        icon = if (isDark) Icons.Rounded.LightMode else Icons.Rounded.DarkMode
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    HeaderCircleButton(
-                                        onClick = { viewModel.setBankSettingsModal(true) },
-                                        contentDescription = "Ngân hàng VietQR",
-                                        icon = Icons.Rounded.AccountBalance
-                                    )
-                                    Spacer(Modifier.width(6.dp))
-                                    HeaderCircleButton(
-                                        onClick = {
-                                            viewModel.showConfirmDialog(
-                                                ConfirmDialogData(
-                                                    title = "Đăng xuất?",
-                                                    message = "Bạn có chắc muốn đăng xuất khỏi tài khoản hiện tại?",
-                                                    confirmLabel = "Đăng xuất",
-                                                    onConfirm = {
-                                                        viewModel.showConfirmDialog(null)
-                                                        viewModel.signOut()
-                                                    }
-                                                )
-                                            )
-                                        },
-                                        contentDescription = "Đăng xuất",
-                                        icon = Icons.AutoMirrored.Rounded.Logout
-                                    )
                                 }
 
                                 state.updateInfo?.let { update ->
@@ -304,33 +273,69 @@ fun ChiaNhanhApp(
                                 }
 
                                 Box(modifier = Modifier.weight(1f)) {
-                                    if (state.activeTab == WorkspaceTab.GROUPS) {
-                                        GroupsScreen(
-                                            memberships = state.memberships,
-                                            onOpenGroup = { viewModel.openGroup(it) },
-                                            onDeleteGroup = { viewModel.requestDeleteGroup(it) },
-                                            onOpenCreateGroup = { viewModel.setCreateGroupModal(true) }
-                                        )
-                                    } else {
-                                        PersonalDebtsListScreen(
-                                            ledgers = state.personalLedgers,
-                                            profile = state.profile,
-                                            pendingBankMatches = state.pendingBankMatches,
-                                            bankListenerEnabled = state.bankListenerEnabled,
-                                            onConfirmBankMatch = { viewModel.confirmBankMatch(it) },
-                                            onDismissBankMatch = { viewModel.dismissBankMatch(it) },
-                                            onApplySmartPersonalInput = { viewModel.applySmartPersonalInput(it) },
-                                            onMessage = { viewModel.showMessage(it) },
-                                            onOpenLedger = { viewModel.openLedger(it) },
-                                            onDeleteLedger = { viewModel.requestDeletePersonalLedger(it) },
-                                            onOpenQr = { viewModel.showQrModal(it) },
-                                            onOpenCreateLedger = { viewModel.setCreateLedgerModal(true) }
-                                        )
+                                    when (state.activeTab) {
+                                        WorkspaceTab.GROUPS -> {
+                                            GroupsScreen(
+                                                memberships = state.memberships,
+                                                onOpenGroup = { viewModel.openGroup(it) },
+                                                onDeleteGroup = { viewModel.requestDeleteGroup(it) },
+                                                onOpenCreateGroup = { viewModel.setCreateGroupModal(true) }
+                                            )
+                                        }
+                                        WorkspaceTab.PERSONAL_DEBTS -> {
+                                            PersonalDebtsListScreen(
+                                                ledgers = state.personalLedgers,
+                                                profile = state.profile,
+                                                pendingBankMatches = state.pendingBankMatches,
+                                                onConfirmBankMatch = { viewModel.confirmBankMatch(it) },
+                                                onDismissBankMatch = { viewModel.dismissBankMatch(it) },
+                                                onApplySmartPersonalInput = { viewModel.applySmartPersonalInput(it) },
+                                                onMessage = { viewModel.showMessage(it) },
+                                                onOpenLedger = { viewModel.openLedger(it) },
+                                                onDeleteLedger = { viewModel.requestDeletePersonalLedger(it) },
+                                                onOpenQr = { viewModel.showQrModal(it) },
+                                                onOpenCreateLedger = { viewModel.setCreateLedgerModal(true) }
+                                            )
+                                        }
+                                        WorkspaceTab.SETTINGS -> {
+                                            SettingsScreen(
+                                                profile = state.profile,
+                                                isDarkTheme = isDark,
+                                                nativeNotificationsEnabled = state.nativeNotificationsEnabled,
+                                                bankListenerEnabled = state.bankListenerEnabled,
+                                                checkingUpdate = state.checkingUpdate,
+                                                updateInfo = state.updateInfo,
+                                                onOpenBankSettings = { viewModel.setBankSettingsModal(true) },
+                                                onToggleTheme = { viewModel.toggleTheme(isDark) },
+                                                onToggleNotifications = {
+                                                    val next = !state.nativeNotificationsEnabled
+                                                    if (next) onRequestNotificationPermission()
+                                                    viewModel.toggleNativeNotifications(next)
+                                                },
+                                                onRefreshWidgets = { viewModel.refreshWidgetsNow() },
+                                                onCheckForUpdates = { viewModel.checkForUpdates(manual = true) },
+                                                onOpenUpdateDialog = { viewModel.openUpdateDialog() },
+                                                onRequestSignOut = {
+                                                    viewModel.showConfirmDialog(
+                                                        ConfirmDialogData(
+                                                            title = "Đăng xuất?",
+                                                            message = "Bạn có chắc muốn đăng xuất khỏi tài khoản hiện tại?",
+                                                            confirmLabel = "Đăng xuất",
+                                                            onConfirm = {
+                                                                viewModel.showConfirmDialog(null)
+                                                                viewModel.signOut()
+                                                            }
+                                                        )
+                                                    )
+                                                },
+                                                onMessage = { viewModel.showMessage(it) }
+                                            )
+                                        }
                                     }
                                 }
                             }
 
-                            // Floating Liquid Glass Dock matching web (Bạn · Nhóm · + Tạo mới)
+                            // Floating Liquid Glass Dock (Bạn · Nhóm · + Tạo mới · Cài đặt)
                             LiquidGlassDock(
                                 items = listOf(
                                     LiquidDockItem(
@@ -353,17 +358,26 @@ fun ChiaNhanhApp(
                                     ),
                                     LiquidDockItem(
                                         id = "create",
-                                        label = if (state.activeTab == WorkspaceTab.GROUPS) "Tạo nhóm" else "Ghi nợ",
+                                        label = if (state.activeTab == WorkspaceTab.PERSONAL_DEBTS) "Ghi nợ" else "Tạo nhóm",
                                         icon = Icons.Rounded.Add,
                                         active = false,
                                         tone = DockTone.AMBER,
                                         onClick = {
-                                            if (state.activeTab == WorkspaceTab.GROUPS) {
-                                                viewModel.setCreateGroupModal(true)
-                                            } else {
+                                            if (state.activeTab == WorkspaceTab.PERSONAL_DEBTS) {
                                                 viewModel.setCreateLedgerModal(true)
+                                            } else {
+                                                viewModel.setCreateGroupModal(true)
                                             }
                                         }
+                                    ),
+                                    LiquidDockItem(
+                                        id = "settings",
+                                        label = "Cài đặt",
+                                        icon = Icons.Rounded.Settings,
+                                        active = state.activeTab == WorkspaceTab.SETTINGS,
+                                        badge = settingsBadge,
+                                        tone = DockTone.TEAL,
+                                        onClick = { viewModel.setTab(WorkspaceTab.SETTINGS) }
                                     )
                                 ),
                                 modifier = Modifier.align(Alignment.BottomCenter)
@@ -510,31 +524,6 @@ fun ChiaNhanhApp(
                     onDismiss = { viewModel.showConfirmDialog(null) }
                 )
             }
-        }
-    }
-}
-
-@Composable
-private fun HeaderCircleButton(
-    onClick: () -> Unit,
-    contentDescription: String,
-    icon: androidx.compose.ui.graphics.vector.ImageVector
-) {
-    Surface(
-        shape = CircleShape,
-        color = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-        contentColor = MaterialTheme.colorScheme.onSurface,
-        modifier = Modifier
-            .size(38.dp)
-            .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.7f), CircleShape)
-    ) {
-        IconButton(onClick = onClick) {
-            Icon(
-                imageVector = icon,
-                contentDescription = contentDescription,
-                tint = MaterialTheme.colorScheme.onSurface,
-                modifier = Modifier.size(19.dp)
-            )
         }
     }
 }
