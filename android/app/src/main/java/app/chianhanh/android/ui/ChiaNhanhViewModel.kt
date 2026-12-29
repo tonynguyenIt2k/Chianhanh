@@ -4,6 +4,7 @@ import android.app.Application
 import androidx.lifecycle.AndroidViewModel
 import androidx.lifecycle.viewModelScope
 import app.chianhanh.android.BuildConfig
+import app.chianhanh.android.ChiaNhanhWidgetProvider
 import app.chianhanh.android.data.ChiaNhanhRepository
 import app.chianhanh.android.data.FirebaseManager
 import app.chianhanh.android.model.ActivityLog
@@ -26,6 +27,7 @@ import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.util.NativeNotificationHelper
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.UpdateChecker
+import app.chianhanh.android.util.WidgetDataStore
 import java.io.File
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -124,6 +126,8 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
     private var initialActivityLoadedForGroup: String? = null
     private var prevPendingCounts = mutableMapOf<String, Int>()
     private var pendingWidgetAction: String? = null
+    private var pendingDeepLinkGroupId: String? = null
+    private var pendingDeepLinkLedgerId: String? = null
 
     private var updateDownloadJob: Job? = null
 
@@ -137,6 +141,8 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
             repo.observeAuthUser().collect { user ->
                 cancelUserSubscriptions()
                 if (user == null) {
+                    WidgetDataStore.clearAll(getApplication())
+                    ChiaNhanhWidgetProvider.refreshAllWidgets(getApplication())
                     _uiState.update {
                         it.copy(
                             authChecked = true,
@@ -199,7 +205,15 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         userJobs += viewModelScope.launch {
             repo.observeMemberships(uid).collect { list ->
                 _uiState.update { it.copy(memberships = list) }
-                if (pendingWidgetAction == "add-expense" && list.isNotEmpty()) {
+                WidgetDataStore.saveGroups(getApplication(), list)
+                ChiaNhanhWidgetProvider.refreshAllWidgets(getApplication())
+
+                val targetGroupId = pendingDeepLinkGroupId
+                if (!targetGroupId.isNullOrBlank() && list.any { it.groupId == targetGroupId }) {
+                    pendingDeepLinkGroupId = null
+                    _uiState.update { it.copy(activeTab = WorkspaceTab.GROUPS) }
+                    openGroup(targetGroupId)
+                } else if (pendingWidgetAction == "add-expense" && list.isNotEmpty()) {
                     pendingWidgetAction = null
                     openGroup(list.first().groupId)
                     _uiState.update { it.copy(openAddExpenseModal = true) }
@@ -225,6 +239,17 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 }
                 prevPendingCounts = ledgers.associate { it.id to it.pendingRequestCount }.toMutableMap()
                 _uiState.update { it.copy(personalLedgers = ledgers) }
+                WidgetDataStore.saveDebts(getApplication(), ledgers)
+                ChiaNhanhWidgetProvider.refreshAllWidgets(getApplication())
+
+                val targetLedgerId = pendingDeepLinkLedgerId
+                if (!targetLedgerId.isNullOrBlank() && ledgers.any { it.id == targetLedgerId }) {
+                    pendingDeepLinkLedgerId = null
+                    _uiState.update {
+                        it.copy(activeTab = WorkspaceTab.PERSONAL_DEBTS, selectedGroupId = null)
+                    }
+                    openLedger(targetLedgerId)
+                }
 
                 val currentLedgerId = _uiState.value.selectedLedgerId
                 if (currentLedgerId != null && ledgers.none { it.id == currentLedgerId }) {
@@ -256,7 +281,12 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
-    fun handleDeepLink(mode: String?, action: String?) {
+    fun handleDeepLink(
+        mode: String?,
+        action: String?,
+        groupId: String? = null,
+        ledgerId: String? = null
+    ) {
         when (mode) {
             "personal" -> {
                 _uiState.update {
@@ -266,10 +296,23 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                         openCreateLedgerModal = action == "add-debt"
                     )
                 }
+                if (!ledgerId.isNullOrBlank()) {
+                    if (_uiState.value.personalLedgers.any { it.id == ledgerId }) {
+                        openLedger(ledgerId)
+                    } else {
+                        pendingDeepLinkLedgerId = ledgerId
+                    }
+                }
             }
             "group" -> {
                 _uiState.update { it.copy(activeTab = WorkspaceTab.GROUPS) }
-                if (action == "add-expense") {
+                if (!groupId.isNullOrBlank()) {
+                    if (_uiState.value.memberships.any { it.groupId == groupId }) {
+                        openGroup(groupId)
+                    } else {
+                        pendingDeepLinkGroupId = groupId
+                    }
+                } else if (action == "add-expense") {
                     val currentGroup = _uiState.value.selectedGroupId
                     val firstGroup = _uiState.value.memberships.firstOrNull()?.groupId
                     when {

@@ -118,7 +118,9 @@ class MainActivity : ComponentActivity() {
         if (scheme == "chianhanh" && host == "open") {
             val mode = data.getQueryParameter("mode")
             val action = data.getQueryParameter("action")
-            viewModel.handleDeepLink(mode, action)
+            val groupId = data.getQueryParameter("groupId")
+            val ledgerId = data.getQueryParameter("ledgerId")
+            viewModel.handleDeepLink(mode, action, groupId, ledgerId)
         }
     }
 

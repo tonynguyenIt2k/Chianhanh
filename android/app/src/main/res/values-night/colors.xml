@@ -5,8 +5,12 @@
     <!-- Dark Widget Palette -->
     <color name="widgetCardBg">#201A29</color>
     <color name="widgetBorder">#342942</color>
+    <color name="widgetRowBg">#292136</color>
+    <color name="widgetTabTrackBg">#171220</color>
     <color name="widgetTextPrimary">#FFF8FB</color>
     <color name="widgetTextSecondary">#B4A3C8</color>
     <color name="widgetSecondaryBtnBg">#2C243A</color>
     <color name="widgetSecondaryBtnText">#F2EBF8</color>
+    <color name="widgetPositiveText">#2DD4BF</color>
+    <color name="widgetNegativeText">#FB7185</color>
 </resources>

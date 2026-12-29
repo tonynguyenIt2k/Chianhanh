@@ -121,6 +121,7 @@
             android:label="@string/widget_name">
             <intent-filter>
                 <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+                <action android:name="app.chianhanh.android.WIDGET_SWITCH_TAB" />
             </intent-filter>
             <meta-data
                 android:name="android.appwidget.provider"

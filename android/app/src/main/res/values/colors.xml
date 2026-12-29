@@ -9,10 +9,14 @@
     <!-- Light Widget Palette -->
     <color name="widgetCardBg">#FFF9F5</color>
     <color name="widgetBorder">#FFE4E6</color>
+    <color name="widgetRowBg">#FFFFFF</color>
+    <color name="widgetTabTrackBg">#FCE7EB</color>
     <color name="widgetTextPrimary">#2D2235</color>
-    <color name="widgetTextSecondary">#847292</color>
+    <color name="widgetTextSecondary">#756484</color>
     <color name="widgetSecondaryBtnBg">#FFFFFF</color>
     <color name="widgetSecondaryBtnText">#4C3D58</color>
     <color name="widgetAccentStart">#F43F5E</color>
     <color name="widgetAccentEnd">#EC4899</color>
+    <color name="widgetPositiveText">#0F766E</color>
+    <color name="widgetNegativeText">#E11D48</color>
 </resources>
