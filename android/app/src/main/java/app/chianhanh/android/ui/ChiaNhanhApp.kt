@@ -477,7 +477,8 @@ fun ChiaNhanhApp(
                     state.personalLedgers,
                     state.profile
                 ) {
-                    val activeGroupSnap = if (state.selectedGroupId != null && state.activeGroup != null) {
+                    val activeGrp = state.activeGroup
+                    val activeGroupSnap = if (state.selectedGroupId != null && activeGrp != null) {
                         val balances = SplittingEngine.calculateMemberBalances(
                             state.members,
                             state.expenses,
@@ -488,8 +489,8 @@ fun ChiaNhanhApp(
                             .groupBy { CategoryLabels.expenseLabel(it.category) }
                             .mapValues { (_, list) -> list.sumOf { it.amount } }
                         AssistantActiveGroupSnapshot(
-                            id = state.activeGroup.id,
-                            name = state.activeGroup.name,
+                            id = activeGrp.id,
+                            name = activeGrp.name,
                             totalExpenses = state.expenses.sumOf { it.amount },
                             expenseCount = state.expenses.size,
                             memberNames = state.members.map { it.name },

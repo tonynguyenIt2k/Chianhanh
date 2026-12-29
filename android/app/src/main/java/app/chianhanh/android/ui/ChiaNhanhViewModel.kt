@@ -1397,10 +1397,10 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
 
     fun applySmartGroupInputForGroup(groupId: String?, parsed: ParsedNaturalInput) {
         val state = _uiState.value
-        val targetId = groupId?.takeIf { it.isNotBlank() }
+        val targetId = (groupId?.takeIf { it.isNotBlank() }
             ?: state.selectedGroupId
-            ?: state.memberships.firstOrNull()?.groupId
-        if (targetId.isNullOrBlank()) {
+            ?: state.memberships.firstOrNull()?.groupId).orEmpty()
+        if (targetId.isBlank()) {
             showMessage("Hãy tạo một nhóm trước khi lưu khoản chi")
             return
         }

@@ -337,9 +337,9 @@ fun UnifiedAiAssistantSheet(
                 accent = ChiaColors.RosePrimary,
                 modifier = Modifier.weight(1f),
                 onClick = {
-                    val activeId = contextSnapshot.activeGroup?.id
+                    val activeId = contextSnapshot.activeGroup?.id.orEmpty()
                     when {
-                        !activeId.isNullOrBlank() -> {
+                        activeId.isNotBlank() -> {
                             onDismiss()
                             onOpenBillScanner(activeId)
                         }
@@ -573,7 +573,7 @@ fun UnifiedAiAssistantSheet(
 
                         val resp = msg.response
                         val parsed = resp?.parsed
-                        if (!msg.isUser && parsed != null && parsed.amount > 0L) {
+                        if (!msg.isUser && resp != null && parsed != null && parsed.amount > 0L) {
                             Spacer(Modifier.height(6.dp))
                             Surface(
                                 shape = RoundedCornerShape(16.dp),
@@ -748,7 +748,7 @@ fun UnifiedAiAssistantSheet(
                             }
                         }
 
-                        if (!msg.isUser && resp?.mode == "open_reminder") {
+                        if (!msg.isUser && resp != null && resp.mode == "open_reminder") {
                             val targetLedgerId = resp.targetLedgerId.ifBlank { openDebtors.firstOrNull()?.id.orEmpty() }
                             if (targetLedgerId.isNotBlank()) {
                                 Spacer(Modifier.height(6.dp))
