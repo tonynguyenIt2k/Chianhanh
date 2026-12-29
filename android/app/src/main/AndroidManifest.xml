@@ -6,6 +6,56 @@
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
     <uses-permission android:name="android.permission.REQUEST_INSTALL_PACKAGES" />
 
+    <!-- Package visibility (Android 11+) to detect installed Vietnamese banking apps & direct QR-share receivers -->
+    <queries>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/png" />
+        </intent>
+        <intent>
+            <action android:name="android.intent.action.SEND" />
+            <data android:mimeType="image/*" />
+        </intent>
+        <package android:name="com.vietinbank.ipay" />
+        <package android:name="com.vnpay.bidv" />
+        <package android:name="vn.com.ocb.awe" />
+        <package android:name="mobile.acb.com.vn" />
+        <package android:name="com.mbmobile" />
+        <package android:name="com.VCB" />
+        <package android:name="vn.com.techcombank.bb.app" />
+        <package android:name="com.vnpay.vpbankonline" />
+        <package android:name="com.tpb.mb.gprsandroid" />
+        <package android:name="com.vnpay.Agribank3g" />
+        <package android:name="vn.cimbbank.octo" />
+        <package android:name="com.sacombank.ewallet" />
+        <package android:name="com.vib.myvib2" />
+        <package android:name="com.vnpay.hdbank" />
+        <package android:name="vn.com.msb.smartBanking" />
+        <package android:name="vn.shb.saha.mbanking" />
+        <package android:name="vn.com.seabank.mb1" />
+        <package android:name="com.vnpay.EximBankOmni" />
+        <package android:name="vn.com.lpb.lienviet24h" />
+        <package android:name="ops.namabank.com.vn" />
+        <package android:name="xyz.be.cake" />
+        <package android:name="io.lifestyle.plus" />
+        <package android:name="com.vnpay.SCB" />
+        <package android:name="com.shinhan.global.vn.bank" />
+        <package android:name="vn.abbank.retail" />
+        <package android:name="com.vnpay.coopbank" />
+        <package android:name="com.pvcombank.retail" />
+        <package android:name="vn.com.woori.smart" />
+        <package android:name="com.sunshine.ksbank" />
+        <package android:name="com.vnpay.bvbank" />
+        <package android:name="com.vn.vietbankomni" />
+        <package android:name="com.ncb.bank" />
+        <package android:name="com.acb.acbb.prod" />
+        <package android:name="com.mbv.mobilebanking" />
+        <package android:name="com.vnpay.publicbank" />
+        <package android:name="com.vnpay.sgbank" />
+        <package android:name="com.mservice.momotransfer" />
+        <package android:name="vn.com.vng.zalopay" />
+    </queries>
+
     <application
         android:allowBackup="true"
         android:icon="@mipmap/ic_launcher"
@@ -77,7 +127,12 @@
                 android:resource="@xml/chianhanh_widget_info" />
         </receiver>
 
-        <!-- FileProvider for seamless 1-tap in-app APK updates -->
+        <!-- 1-tap quick-copy receiver for transfer assistant notification -->
+        <receiver
+            android:name=".util.TransferCopyReceiver"
+            android:exported="false" />
+
+        <!-- FileProvider for seamless 1-tap in-app APK updates and QR image sharing -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.fileprovider"

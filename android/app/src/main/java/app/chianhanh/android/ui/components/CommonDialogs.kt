@@ -84,7 +84,10 @@ import app.chianhanh.android.model.UpdateDownloadState
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.ui.theme.ChiaColors
+import app.chianhanh.android.util.BankAppCapability
 import app.chianhanh.android.util.BankDeeplinkApp
+import app.chianhanh.android.util.BankLaunchMode
+import app.chianhanh.android.util.BankLaunchResult
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.UpdateChecker
 import app.chianhanh.android.util.VietQrGenerator
@@ -446,12 +449,19 @@ fun VietQrDialog(
             qrBitmap = qrBitmap,
             onDismiss = { showBankPicker = false },
             onStatusMessage = { msg -> onCopied(msg) },
-            onLaunched = { appName, savedQrToGallery ->
+            onLaunched = { appName, result ->
                 showBankPicker = false
-                val msg = if (savedQrToGallery) {
-                    "Đã lưu ảnh QR vào Thư viện & mở $appName — chọn Quét QR → Ảnh để tự điền sẵn!"
-                } else {
-                    "Đang mở $appName (đã chép sẵn STK)"
+                val msg = when (result.mode) {
+                    BankLaunchMode.DIRECT_QR_SEND ->
+                        "Đã gửi thẳng VietQR sang $appName để tự điền sẵn!"
+                    BankLaunchMode.DIRECT_APP_LAUNCH, BankLaunchMode.DEEPLINK_URL ->
+                        if (result.savedQrToGallery) {
+                            "Đã mở $appName, lưu QR đầu Thư viện & bật thanh Chép nhanh!"
+                        } else {
+                            "Đang mở $appName (đã bật thanh Chép nhanh)"
+                        }
+                    BankLaunchMode.FAILED ->
+                        "Chưa cài $appName trên máy (đã chép sẵn STK)"
                 }
                 onCopied(msg)
             }
@@ -514,7 +524,7 @@ fun BankAppPickerBottomSheet(
     qrBitmap: Bitmap? = null,
     onDismiss: () -> Unit,
     onStatusMessage: (String) -> Unit = {},
-    onLaunched: (appName: String, savedQrToGallery: Boolean) -> Unit
+    onLaunched: (appName: String, result: BankLaunchResult) -> Unit
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
@@ -522,18 +532,21 @@ fun BankAppPickerBottomSheet(
         context.getSharedPreferences("chianhanh_prefs", Context.MODE_PRIVATE)
     }
     var apps by remember { mutableStateOf(VietQrGenerator.VIETQR_BANK_APPS) }
+    var capabilities by remember { mutableStateOf<Map<String, BankAppCapability>>(emptyMap()) }
     var query by remember { mutableStateOf("") }
     var recentAppId by remember { mutableStateOf(prefs.getString("recent_bank_app", "").orEmpty()) }
     var qrSaved by remember { mutableStateOf(false) }
 
     LaunchedEffect(Unit) {
+        capabilities = VietQrGenerator.inspectBankCapabilities(context, apps)
         val loaded = VietQrGenerator.fetchAndroidBankApps()
         if (loaded.isNotEmpty()) {
             apps = loaded
+            capabilities = VietQrGenerator.inspectBankCapabilities(context, loaded)
         }
     }
 
-    val filteredApps = remember(apps, query, recentAppId) {
+    val filteredApps = remember(apps, capabilities, query, recentAppId) {
         val cleanQ = VietQrGenerator.stripVietnameseAccents(query).lowercase(Locale.US)
         val matched = if (cleanQ.isEmpty()) {
             apps
@@ -545,13 +558,11 @@ fun BankAppPickerBottomSheet(
                 hay.contains(cleanQ)
             }
         }
-        if (recentAppId.isBlank()) {
-            matched
-        } else {
-            val recent = matched.firstOrNull { it.appId.equals(recentAppId, ignoreCase = true) }
-            if (recent == null) matched
-            else listOf(recent) + matched.filterNot { it.appId.equals(recentAppId, ignoreCase = true) }
-        }
+        matched.sortedWith(
+            compareByDescending<BankDeeplinkApp> { recentAppId.isNotBlank() && it.appId.equals(recentAppId, ignoreCase = true) }
+                .thenByDescending { capabilities[it.appId]?.supportsDirectQrSend == true }
+                .thenByDescending { capabilities[it.appId]?.isInstalled == true }
+        )
     }
 
     ChiaBottomSheet(onDismissRequest = onDismiss, scrollable = false) {
@@ -576,7 +587,7 @@ fun BankAppPickerBottomSheet(
                         overflow = TextOverflow.Ellipsis
                     )
                     Text(
-                        text = "Tự lưu ảnh QR vào Thư viện để quét sẵn 100%",
+                        text = "Gửi thẳng mã VietQR sang app NH hoặc lưu sẵn đầu Thư viện",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -809,6 +820,9 @@ fun BankAppPickerBottomSheet(
                 ) {
                     items(filteredApps, key = { it.appId }) { app: BankDeeplinkApp ->
                         val isRecent = recentAppId.equals(app.appId, ignoreCase = true)
+                        val cap = capabilities[app.appId]
+                        val supportsDirectQr = cap?.supportsDirectQrSend == true
+                        val isInstalled = cap?.isInstalled == true
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
@@ -817,31 +831,23 @@ fun BankAppPickerBottomSheet(
                                     prefs.edit().putString("recent_bank_app", app.appId).apply()
                                     recentAppId = app.appId
                                     copyToClipboard(context, "STK", data.bankAccount)
-                                    val url = VietQrGenerator.buildVietQrDeeplinkUrl(
-                                        appId = app.appId,
-                                        deeplinkBase = app.deeplinkBase,
-                                        bankCode = data.bankCode,
-                                        accountNumber = data.bankAccount,
-                                        accountName = data.bankAccountName,
-                                        amount = data.amount,
-                                        description = data.description
-                                    )
                                     scope.launch {
-                                        val savedOk = if (qrBitmap != null && !qrSaved) {
-                                            VietQrGenerator.saveQrBitmapToGallery(
-                                                context = context,
-                                                qrBitmap = qrBitmap,
-                                                bankCode = data.bankCode,
-                                                accountNumber = data.bankAccount
-                                            ).also { if (it) qrSaved = true }
-                                        } else {
-                                            qrSaved
+                                        val result = VietQrGenerator.launchBankAppSmart(
+                                            context = context,
+                                            app = app,
+                                            bankCode = data.bankCode,
+                                            bankName = bankName,
+                                            accountNumber = data.bankAccount,
+                                            accountName = data.bankAccountName,
+                                            amount = data.amount,
+                                            description = data.description,
+                                            qrBitmap = qrBitmap,
+                                            alreadySavedQr = qrSaved
+                                        )
+                                        if (result.savedQrToGallery) {
+                                            qrSaved = true
                                         }
-                                        try {
-                                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                                        } catch (_: Throwable) {
-                                        }
-                                        onLaunched(app.appName, savedOk)
+                                        onLaunched(app.appName, result)
                                     }
                                 }
                                 .padding(horizontal = 6.dp, vertical = 9.dp),
@@ -852,7 +858,7 @@ fun BankAppPickerBottomSheet(
                             Column(modifier = Modifier.weight(1f)) {
                                 Row(
                                     verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(7.dp)
+                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
                                 ) {
                                     Text(
                                         text = app.appName,
@@ -878,6 +884,38 @@ fun BankAppPickerBottomSheet(
                                                 maxLines = 1,
                                                 softWrap = false,
                                                 modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    } else if (supportsDirectQr) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = Color(0xFF0D9488).copy(alpha = 0.14f)
+                                        ) {
+                                            Text(
+                                                text = "Tự điền QR",
+                                                fontSize = 10.sp,
+                                                lineHeight = 13.sp,
+                                                color = Color(0xFF0D9488),
+                                                fontWeight = FontWeight.Bold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                                            )
+                                        }
+                                    } else if (isInstalled) {
+                                        Surface(
+                                            shape = RoundedCornerShape(6.dp),
+                                            color = MaterialTheme.colorScheme.surfaceVariant
+                                        ) {
+                                            Text(
+                                                text = "Đã cài",
+                                                fontSize = 10.sp,
+                                                lineHeight = 13.sp,
+                                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                                fontWeight = FontWeight.SemiBold,
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp)
                                             )
                                         }
                                     }
