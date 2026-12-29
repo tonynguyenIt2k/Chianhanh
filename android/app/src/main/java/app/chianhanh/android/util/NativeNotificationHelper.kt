@@ -163,4 +163,72 @@ object NativeNotificationHelper {
         } catch (_: SecurityException) {
         }
     }
+
+    /**
+     * Fires an actionable native notification when an incoming bank transfer matches an open debt.
+     * Offers a 1-tap "Xác nhận đã trả" button right in the Android notification shade.
+     */
+    fun showBankMatchNotification(
+        context: Context,
+        match: app.chianhanh.android.model.PendingBankMatch
+    ) {
+        if (!hasPermission(context)) return
+        ensureChannel(context)
+
+        val openIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("chianhanh://open?mode=personal&action=bank-match&matchId=${Uri.encode(match.id)}"),
+            context,
+            MainActivity::class.java
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+        val confirmIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("chianhanh://open?mode=personal&action=confirm-bank-match&matchId=${Uri.encode(match.id)}"),
+            context,
+            MainActivity::class.java
+        ).apply {
+            flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP
+        }
+
+        val reqBase = (match.id.hashCode() and 0x7FFFF) + 2000
+        val openPi = PendingIntent.getActivity(
+            context,
+            reqBase,
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val confirmPi = PendingIntent.getActivity(
+            context,
+            reqBase + 1,
+            confirmIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val amountStr = SplittingEngine.formatVND(match.amount)
+        val title = "${match.bankName} +$amountStr · Khớp nợ ${match.matchedPersonName}"
+        val body = "Phát hiện chuyển khoản đến khớp sổ nợ ${match.matchedPersonName} (đang nợ ${SplittingEngine.formatVND(match.matchedBalance)}). Chạm \"Xác nhận đã trả\" để tự gạch nợ."
+
+        val largeIcon = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
+
+        val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_chianhanh)
+            .setLargeIcon(largeIcon)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setAutoCancel(true)
+            .setContentIntent(openPi)
+            .addAction(0, "Xác nhận đã trả", confirmPi)
+            .build()
+
+        val manager = context.getSystemService(Context.NOTIFICATION_SERVICE) as? NotificationManager
+        try {
+            manager?.notify(reqBase, notification)
+        } catch (_: SecurityException) {
+        }
+    }
 }

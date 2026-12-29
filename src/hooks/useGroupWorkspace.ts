@@ -16,9 +16,11 @@ import {
   type DebtRecord,
   type Expense,
   type Group,
+  type GroupFundEntry,
   type GroupMember,
   type MemberPermissions,
   type PendingGroupChange,
+  type RecurringExpense,
   type Settlement,
   type ShareLink,
   type UserMembership,
@@ -98,6 +100,8 @@ export function useGroupWorkspace(
   const [activities, setActivities] = useState<ActivityLog[]>([]);
   const [shareLinks, setShareLinks] = useState<ShareLink[]>([]);
   const [pendingChanges, setPendingChanges] = useState<PendingGroupChange[]>([]);
+  const [recurringExpenses, setRecurringExpenses] = useState<RecurringExpense[]>([]);
+  const [fundEntries, setFundEntries] = useState<GroupFundEntry[]>([]);
   const [loading, setLoading] = useState(false);
   const [accessDenied, setAccessDenied] = useState(false);
   const [notifications, setNotifications] = useState<LiveNotification[]>([]);
@@ -528,6 +532,64 @@ export function useGroupWorkspace(
     return unsub;
   }, [canSubscribe, groupId, isGuestMode, guestAccess?.mode]);
 
+  // 8. Subscribe to recurringExpenses subcollection
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setRecurringExpenses([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'recurringExpenses'),
+      orderBy('createdAt', 'desc'),
+      limit(40)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setRecurringExpenses(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<RecurringExpense, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/recurringExpenses`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId]);
+
+  // 9. Subscribe to fundEntries (Shared Group Fund) subcollection
+  useEffect(() => {
+    if (!canSubscribe || !groupId) {
+      setFundEntries([]);
+      return;
+    }
+    const q = query(
+      collection(db, 'groups', groupId, 'fundEntries'),
+      orderBy('createdAt', 'desc'),
+      limit(120)
+    );
+    const unsub = onSnapshot(
+      q,
+      (snap) => {
+        setFundEntries(
+          snap.docs.map((d) => ({
+            id: d.id,
+            ...(d.data() as Omit<GroupFundEntry, 'id'>),
+          }))
+        );
+      },
+      (err) => {
+        if (err.code === 'permission-denied' || isTransientNetworkError(err)) return;
+        handleFirestoreError(err, OperationType.LIST, `groups/${groupId}/fundEntries`);
+      }
+    );
+    return unsub;
+  }, [canSubscribe, groupId]);
+
   const markAllNotificationsRead = () => {
     setNotifications((prev) => prev.map((n) => ({ ...n, read: true })));
   };
@@ -640,6 +702,8 @@ export function useGroupWorkspace(
     pendingChanges,
     pendingApprovalList,
     pendingApprovalCount: pendingApprovalList.length,
+    recurringExpenses,
+    fundEntries,
     myMember,
     myPermissions,
     isGuestMode,

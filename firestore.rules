@@ -566,7 +566,13 @@ service cloud.firestore {
           'debt_paid',
           'debt_deleted',
           'pending_change_approved',
-          'pending_change_rejected'
+          'pending_change_rejected',
+          'recurring_created',
+          'recurring_generated',
+          'recurring_deleted',
+          'fund_contributed',
+          'fund_spent',
+          'fund_deleted'
         ] &&
         isValidId(data.actorUid) &&
         data.actorUid == request.auth.uid &&
@@ -791,6 +797,8 @@ service cloud.firestore {
           'shareToken',
           'allowDebtorAdd',
           'pendingRequestCount',
+          'dueDate',
+          'reminderNote',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -807,6 +815,8 @@ service cloud.firestore {
         (data.shareToken == '' || isValidId(data.shareToken)) &&
         (!('allowDebtorAdd' in data) || data.allowDebtorAdd is bool) &&
         (!('pendingRequestCount' in data) || (data.pendingRequestCount is number && data.pendingRequestCount >= 0 && data.pendingRequestCount <= 500)) &&
+        (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 30)) &&
+        (!('reminderNote' in data) || (data.reminderNote is string && data.reminderNote.size() <= 160)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
     }
@@ -930,6 +940,7 @@ service cloud.firestore {
           'bankAccount',
           'bankAccountName',
           'recentEntries',
+          'dueDate',
           'createdAt',
           'updatedAt'
         ]) &&
@@ -952,8 +963,124 @@ service cloud.firestore {
         data.recentEntries is list &&
         data.recentEntries.size() <= 50 &&
         (data.recentEntries.size() == 0 || isValidSlipEntry(data.recentEntries[0])) &&
+        (!('dueDate' in data) || (data.dueDate is string && data.dueDate.size() <= 30)) &&
         data.createdAt is timestamp &&
         data.updatedAt is timestamp;
+    }
+
+    function isValidRecurringExpense(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'title',
+          'amount',
+          'category',
+          'paidByMemberId',
+          'paidByName',
+          'splitType',
+          'splits',
+          'cadence',
+          'dayOfPeriod',
+          'nextDueDate',
+          'lastGeneratedDate',
+          'active',
+          'note',
+          'createdByUid',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'title',
+          'amount',
+          'category',
+          'paidByMemberId',
+          'paidByName',
+          'splitType',
+          'splits',
+          'cadence',
+          'dayOfPeriod',
+          'nextDueDate',
+          'lastGeneratedDate',
+          'active',
+          'note',
+          'createdByUid',
+          'createdByName',
+          'createdAt',
+          'updatedAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        data.category in ['an_uong', 'di_chuyen', 'luu_tru', 'vui_choi', 'mua_sam', 'khac'] &&
+        isValidId(data.paidByMemberId) &&
+        data.paidByName is string && data.paidByName.size() >= 1 && data.paidByName.size() <= 80 &&
+        data.splitType in ['equal', 'percentage'] &&
+        data.splits is list && data.splits.size() >= 1 && data.splits.size() <= 50 &&
+        data.splits[0] is map &&
+        data.splits[0].keys().hasAll(['memberId', 'memberName', 'amount', 'percentage']) &&
+        data.splits[0].keys().hasOnly(['memberId', 'memberName', 'amount', 'percentage']) &&
+        isValidId(data.splits[0].memberId) &&
+        data.splits[0].memberName is string && data.splits[0].memberName.size() <= 80 &&
+        data.splits[0].amount is number && data.splits[0].amount >= 0 &&
+        data.splits[0].percentage is number && data.splits[0].percentage >= 0 && data.splits[0].percentage <= 100 &&
+        data.cadence in ['monthly', 'weekly'] &&
+        data.dayOfPeriod is int && data.dayOfPeriod >= 1 && data.dayOfPeriod <= 31 &&
+        data.nextDueDate is string && data.nextDueDate.size() >= 8 && data.nextDueDate.size() <= 30 &&
+        data.lastGeneratedDate is string && data.lastGeneratedDate.size() <= 30 &&
+        data.active is bool &&
+        data.note is string && data.note.size() <= 300 &&
+        isValidId(data.createdByUid) &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        data.createdAt is timestamp &&
+        data.updatedAt is timestamp;
+    }
+
+    function isValidGroupFundEntry(data, groupId) {
+      return data.keys().hasAll([
+          'groupId',
+          'type',
+          'title',
+          'amount',
+          'memberId',
+          'memberName',
+          'category',
+          'entryDate',
+          'note',
+          'createdByUid',
+          'createdByName',
+          'createdAt'
+        ]) &&
+        data.keys().hasOnly([
+          'groupId',
+          'type',
+          'title',
+          'amount',
+          'memberId',
+          'memberName',
+          'category',
+          'entryDate',
+          'note',
+          'createdByUid',
+          'createdByName',
+          'createdAt'
+        ]) &&
+        isValidId(data.groupId) &&
+        data.groupId == groupId &&
+        data.type in ['contribute', 'spend', 'refund'] &&
+        data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+        data.amount is number && data.amount > 0 && data.amount <= 10000000000 &&
+        data.memberId is string && data.memberId.size() <= 128 &&
+        (data.memberId == '' || isValidId(data.memberId)) &&
+        data.memberName is string && data.memberName.size() <= 80 &&
+        data.category in ['an_uong', 'di_chuyen', 'luu_tru', 'vui_choi', 'mua_sam', 'khac'] &&
+        data.entryDate is string && data.entryDate.size() >= 8 && data.entryDate.size() <= 30 &&
+        data.note is string && data.note.size() <= 300 &&
+        isValidId(data.createdByUid) &&
+        data.createdByUid == request.auth.uid &&
+        data.createdByName is string && data.createdByName.size() >= 1 && data.createdByName.size() <= 80 &&
+        data.createdAt is timestamp;
     }
 
     // =========================================================================
@@ -1048,6 +1175,8 @@ service cloud.firestore {
                 'shareToken',
                 'allowDebtorAdd',
                 'pendingRequestCount',
+                'dueDate',
+                'reminderNote',
                 'updatedAt'
               ])
             ) ||
@@ -1623,6 +1752,101 @@ service cloud.firestore {
           isValidId(changeId) &&
           isGroupOwner(groupId);
       }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/recurringExpenses/{recurringId}
+      // -----------------------------------------------------------------------
+      match /recurringExpenses/{recurringId} {
+        allow get: if isValidId(groupId) && isValidId(recurringId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(recurringId) &&
+          isValidRecurringExpense(incoming(), groupId) &&
+          incoming().createdByUid == request.auth.uid &&
+          incoming().createdAt == request.time &&
+          incoming().updatedAt == request.time &&
+          hasGroupPerm(groupId, 'canAddExpense');
+
+        allow update: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(recurringId) &&
+          isValidRecurringExpense(incoming(), groupId) &&
+          incoming().groupId == existing().groupId &&
+          incoming().createdByUid == existing().createdByUid &&
+          incoming().createdByName == existing().createdByName &&
+          incoming().createdAt == existing().createdAt &&
+          incoming().updatedAt == request.time && (
+            // Action 1: Record generated cycle (advance nextDueDate & lastGeneratedDate)
+            (
+              hasGroupPerm(groupId, 'canAddExpense') &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'nextDueDate',
+                'lastGeneratedDate',
+                'updatedAt'
+              ])
+            ) ||
+            // Action 2: Edit template or toggle active state
+            (
+              (hasGroupPerm(groupId, 'canEditExpense') || isGroupOwner(groupId)) &&
+              incoming().diff(existing()).affectedKeys().hasOnly([
+                'title',
+                'amount',
+                'category',
+                'paidByMemberId',
+                'paidByName',
+                'splitType',
+                'splits',
+                'cadence',
+                'dayOfPeriod',
+                'nextDueDate',
+                'active',
+                'note',
+                'updatedAt'
+              ])
+            )
+          );
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(recurringId) &&
+          (isGroupOwner(groupId) || hasGroupPerm(groupId, 'canDeleteExpense'));
+      }
+
+      // -----------------------------------------------------------------------
+      // Subcollection: /groups/{groupId}/fundEntries/{entryId} (Shared Group Fund)
+      // -----------------------------------------------------------------------
+      match /fundEntries/{entryId} {
+        allow get: if isValidId(groupId) && isValidId(entryId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+        allow list: if isValidId(groupId) && (
+          isGroupMember(groupId) ||
+          hasGuestViewAccess(groupId)
+        );
+
+        allow create: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(entryId) &&
+          isValidGroupFundEntry(incoming(), groupId) &&
+          incoming().createdAt == request.time &&
+          (hasGroupPerm(groupId, 'canAddExpense') || hasGroupPerm(groupId, 'canSettleDebt'));
+
+        allow update: if false;
+
+        allow delete: if isVerified() &&
+          isValidId(groupId) &&
+          isValidId(entryId) &&
+          (isGroupOwner(groupId) || hasGroupPerm(groupId, 'canDeleteExpense'));
+      }
     }
 
     // =========================================================================
@@ -1713,6 +1937,7 @@ service cloud.firestore {
               'bankAccount',
               'bankAccountName',
               'recentEntries',
+              'dueDate',
               'updatedAt'
             ])
           ) ||

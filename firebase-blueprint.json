@@ -170,7 +170,13 @@
             "debt_paid",
             "debt_deleted",
             "pending_change_approved",
-            "pending_change_rejected"
+            "pending_change_rejected",
+            "recurring_created",
+            "recurring_generated",
+            "recurring_deleted",
+            "fund_contributed",
+            "fund_spent",
+            "fund_deleted"
           ]
         },
         "actorUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -216,6 +222,9 @@
         "lastEntrySummary": { "type": "string", "maxLength": 180 },
         "shareToken": { "type": "string", "maxLength": 64 },
         "allowDebtorAdd": { "type": "boolean" },
+        "pendingRequestCount": { "type": "number" },
+        "dueDate": { "type": "string", "maxLength": 30 },
+        "reminderNote": { "type": "string", "maxLength": 160 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -257,6 +266,7 @@
         "bankAccount": { "type": "string", "maxLength": 40 },
         "bankAccountName": { "type": "string", "maxLength": 80 },
         "recentEntries": { "type": "array" },
+        "dueDate": { "type": "string", "maxLength": 30 },
         "createdAt": { "type": "string", "format": "date-time" },
         "updatedAt": { "type": "string", "format": "date-time" }
       },
@@ -283,6 +293,52 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["id", "groupId", "changeType", "status", "shareToken", "proposerUid", "proposerName", "targetExpenseId", "summary", "payload", "reviewedByUid", "reviewedByName", "createdAt", "updatedAt"]
+    },
+    "RecurringExpense": {
+      "title": "RecurringExpense",
+      "description": "A recurring group bill template (rent, utilities, streaming) generating periodic split expenses.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "category": { "type": "string", "enum": ["an_uong", "di_chuyen", "luu_tru", "vui_choi", "mua_sam", "khac"] },
+        "paidByMemberId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "paidByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "splitType": { "type": "string", "enum": ["equal", "percentage"] },
+        "splits": { "type": "array" },
+        "cadence": { "type": "string", "enum": ["monthly", "weekly"] },
+        "dayOfPeriod": { "type": "number" },
+        "nextDueDate": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "lastGeneratedDate": { "type": "string", "maxLength": 30 },
+        "active": { "type": "boolean" },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "title", "amount", "category", "paidByMemberId", "paidByName", "splitType", "splits", "cadence", "dayOfPeriod", "nextDueDate", "lastGeneratedDate", "active", "note", "createdByUid", "createdByName", "createdAt", "updatedAt"]
+    },
+    "GroupFundEntry": {
+      "title": "GroupFundEntry",
+      "description": "A shared group fund contribution, pool spend, or refund entry.",
+      "type": "object",
+      "properties": {
+        "groupId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "type": { "type": "string", "enum": ["contribute", "spend", "refund"] },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "amount": { "type": "number" },
+        "memberId": { "type": "string", "maxLength": 128 },
+        "memberName": { "type": "string", "maxLength": 80 },
+        "category": { "type": "string", "enum": ["an_uong", "di_chuyen", "luu_tru", "vui_choi", "mua_sam", "khac"] },
+        "entryDate": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "note": { "type": "string", "maxLength": 300 },
+        "createdByUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "createdByName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["groupId", "type", "title", "amount", "memberId", "memberName", "category", "entryDate", "note", "createdByUid", "createdByName", "createdAt"]
     }
   },
   "firestore": {
@@ -329,6 +385,14 @@
     "/groups/{groupId}/pendingChanges/{changeId}": {
       "schema": { "$ref": "#/entities/PendingGroupChange" },
       "description": "Pending group changes proposed by no-login guest editors or members awaiting owner approval."
+    },
+    "/groups/{groupId}/recurringExpenses/{recurringId}": {
+      "schema": { "$ref": "#/entities/RecurringExpense" },
+      "description": "Recurring expense templates for roommates and subscriptions."
+    },
+    "/groups/{groupId}/fundEntries/{entryId}": {
+      "schema": { "$ref": "#/entities/GroupFundEntry" },
+      "description": "Shared group fund pool contributions, spends, and refunds."
     },
     "/shareLinks/{tokenId}": {
       "schema": { "$ref": "#/entities/ShareLink" },

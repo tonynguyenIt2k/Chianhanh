@@ -45,6 +45,7 @@ import androidx.compose.ui.unit.dp
 import app.chianhanh.android.model.ConfirmDialogData
 import app.chianhanh.android.ui.components.AppUpdateDialog
 import app.chianhanh.android.ui.components.BankSettingsDialog
+import app.chianhanh.android.ui.components.BillScannerBottomSheet
 import app.chianhanh.android.ui.components.BrandMark
 import app.chianhanh.android.ui.components.ConfirmActionDialog
 import app.chianhanh.android.ui.components.DockTone
@@ -53,6 +54,7 @@ import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
 import app.chianhanh.android.ui.components.PersonalSlipShareBottomSheet
 import app.chianhanh.android.ui.components.ShareLinksBottomSheet
+import app.chianhanh.android.ui.components.SmartReminderBottomSheet
 import app.chianhanh.android.ui.components.UpdateAvailableBanner
 import app.chianhanh.android.ui.components.VietQrDialog
 import app.chianhanh.android.ui.screens.AddExpenseDialog
@@ -129,6 +131,8 @@ fun ChiaNhanhApp(
                         settlements = state.settlements,
                         activities = state.activities,
                         pendingApprovals = state.pendingApprovals,
+                        recurringExpenses = state.recurringExpenses,
+                        fundEntries = state.fundEntries,
                         isOwner = state.isActiveGroupOwner,
                         isDarkTheme = isDark,
                         busy = state.busy,
@@ -148,6 +152,8 @@ fun ChiaNhanhApp(
                         onToggleTheme = { viewModel.toggleTheme(isDark) },
                         onOpenBankSettings = { viewModel.setBankSettingsModal(true) },
                         onShareGroup = { viewModel.setShareLinksModal(true) },
+                        onOpenBillScanner = { viewModel.setBillScannerModal(true) },
+                        onApplySmartGroupInput = { viewModel.applySmartGroupInput(it) },
                         onOpenAddExpense = { viewModel.setAddExpenseModal(true) },
                         onDeleteExpense = { viewModel.requestDeleteExpense(it) },
                         onOpenAddMember = { viewModel.setAddMemberModal(true) },
@@ -170,6 +176,17 @@ fun ChiaNhanhApp(
                         onToggleGuestEdit = { enabled ->
                             viewModel.updateGroupSettings(guestEditEnabled = enabled)
                         },
+                        onAddRecurring = { title, amt, cat, payer, cadence, due, note ->
+                            viewModel.addRecurringExpense(title, amt, cat, payer, cadence, due, note)
+                        },
+                        onGenerateRecurring = { viewModel.generateRecurringExpense(it) },
+                        onToggleRecurring = { viewModel.toggleRecurringActive(it) },
+                        onDeleteRecurring = { viewModel.requestDeleteRecurringExpense(it) },
+                        onAddFundEntry = { type, title, amt, member, note ->
+                            viewModel.addGroupFundEntry(type, title, amt, member, note)
+                        },
+                        onDeleteFundEntry = { viewModel.requestDeleteGroupFundEntry(it) },
+                        onMessage = { viewModel.showMessage(it) },
                         onDeleteGroup = {
                             state.memberships.firstOrNull { it.groupId == state.selectedGroupId }?.let {
                                 viewModel.requestDeleteGroup(it)
@@ -196,6 +213,7 @@ fun ChiaNhanhApp(
                         onAddEntry = { type, amount, note -> viewModel.addPersonalEntry(type, amount, note) },
                         onToggleAllowDebtorAdd = { allow -> viewModel.updatePersonalSlipPermission(allow) },
                         onOpenShareSlip = { viewModel.setPersonalSlipModal(true) },
+                        onOpenReminder = { viewModel.setReminderLedgerId(ledger.id) },
                         onOpenQr = { viewModel.showQrModal(it) },
                         onApproveRequest = { viewModel.approvePaymentRequest(it) },
                         onRejectRequest = { viewModel.rejectPaymentRequest(it) },
@@ -291,6 +309,12 @@ fun ChiaNhanhApp(
                                         PersonalDebtsListScreen(
                                             ledgers = state.personalLedgers,
                                             profile = state.profile,
+                                            pendingBankMatches = state.pendingBankMatches,
+                                            bankListenerEnabled = state.bankListenerEnabled,
+                                            onConfirmBankMatch = { viewModel.confirmBankMatch(it) },
+                                            onDismissBankMatch = { viewModel.dismissBankMatch(it) },
+                                            onApplySmartPersonalInput = { viewModel.applySmartPersonalInput(it) },
+                                            onMessage = { viewModel.showMessage(it) },
                                             onOpenLedger = { viewModel.openLedger(it) },
                                             onDeleteLedger = { viewModel.requestDeletePersonalLedger(it) },
                                             onOpenQr = { viewModel.showQrModal(it) },
@@ -408,11 +432,36 @@ fun ChiaNhanhApp(
                 )
             }
 
+            if (state.openBillScannerModal && state.members.isNotEmpty()) {
+                BillScannerBottomSheet(
+                    members = state.members,
+                    defaultPayer = state.currentMember ?: state.members.firstOrNull(),
+                    onDismiss = { viewModel.setBillScannerModal(false) },
+                    onConfirmExpense = { title, amount, cat, payer, splitType, splits, note, date ->
+                        viewModel.addExpense(title, amount, cat, payer, splitType, splits, note, date)
+                    },
+                    onMessage = { viewModel.showMessage(it) }
+                )
+            }
+
+            state.openReminderLedgerId?.let { remId ->
+                val remLedger = state.personalLedgers.firstOrNull { it.id == remId }
+                if (remLedger != null) {
+                    SmartReminderBottomSheet(
+                        ledger = remLedger,
+                        profile = state.profile,
+                        onSaveDueDate = { due -> viewModel.updatePersonalDueDate(remLedger, due) },
+                        onDismiss = { viewModel.setReminderLedgerId(null) },
+                        onMessage = { viewModel.showMessage(it) }
+                    )
+                }
+            }
+
             if (state.openCreateLedgerModal) {
                 CreatePersonalLedgerDialog(
                     onDismiss = { viewModel.setCreateLedgerModal(false) },
-                    onCreate = { personName, dir, amt, note ->
-                        viewModel.createPersonalLedger(personName, dir, amt, note)
+                    onCreate = { personName, dir, amt, note, dueDate ->
+                        viewModel.createPersonalLedger(personName, dir, amt, note, dueDate)
                     }
                 )
             }

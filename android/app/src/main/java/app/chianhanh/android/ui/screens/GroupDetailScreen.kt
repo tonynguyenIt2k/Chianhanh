@@ -85,27 +85,34 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.material.icons.rounded.CameraAlt
 import app.chianhanh.android.model.ActivityLog
 import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.DebtTransfer
 import app.chianhanh.android.model.Expense
 import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
+import app.chianhanh.android.model.GroupFundEntry
 import app.chianhanh.android.model.GroupMember
 import app.chianhanh.android.model.MemberBalance
 import app.chianhanh.android.model.PendingGroupChange
+import app.chianhanh.android.model.RecurringExpense
 import app.chianhanh.android.model.Settlement
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
+import app.chianhanh.android.ui.components.AnalyticsWrapUpTab
 import app.chianhanh.android.ui.components.ChiaBottomSheet
 import app.chianhanh.android.ui.components.DockTone
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
+import app.chianhanh.android.ui.components.RecurringAndFundTab
+import app.chianhanh.android.ui.components.SmartQuickAddCard
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
 import app.chianhanh.android.ui.theme.ChiaColors
+import app.chianhanh.android.util.ParsedNaturalInput
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.VietQrGenerator
 import kotlin.math.abs
@@ -129,6 +136,8 @@ fun GroupDetailScreen(
     settlements: List<Settlement>,
     activities: List<ActivityLog>,
     pendingApprovals: List<PendingGroupChange>,
+    recurringExpenses: List<RecurringExpense>,
+    fundEntries: List<GroupFundEntry>,
     isOwner: Boolean,
     isDarkTheme: Boolean,
     busy: Boolean,
@@ -141,6 +150,8 @@ fun GroupDetailScreen(
     onToggleTheme: () -> Unit,
     onOpenBankSettings: () -> Unit,
     onShareGroup: () -> Unit,
+    onOpenBillScanner: () -> Unit,
+    onApplySmartGroupInput: (ParsedNaturalInput) -> Unit,
     onOpenAddExpense: () -> Unit,
     onDeleteExpense: (Expense) -> Unit,
     onOpenAddMember: () -> Unit,
@@ -151,10 +162,17 @@ fun GroupDetailScreen(
     onRejectPendingChange: (PendingGroupChange) -> Unit,
     onToggleRequireApproval: (Boolean) -> Unit,
     onToggleGuestEdit: (Boolean) -> Unit,
+    onAddRecurring: (String, Long, String, GroupMember, String, String, String) -> Unit,
+    onGenerateRecurring: (RecurringExpense) -> Unit,
+    onToggleRecurring: (RecurringExpense) -> Unit,
+    onDeleteRecurring: (RecurringExpense) -> Unit,
+    onAddFundEntry: (String, String, Long, GroupMember?, String) -> Unit,
+    onDeleteFundEntry: (GroupFundEntry) -> Unit,
+    onMessage: (String) -> Unit,
     onDeleteGroup: () -> Unit
 ) {
     var selectedTab by remember { mutableIntStateOf(0) }
-    val tabs = listOf("Tổng quan", "Chi tiêu", "Thành viên", "Lịch sử", "Cài đặt")
+    val tabs = listOf("Tổng quan", "Chi tiêu", "Quỹ & Định kỳ", "Thống kê", "Thành viên", "Lịch sử", "Cài đặt")
 
     val balances = remember(members, expenses, settlements) {
         SplittingEngine.calculateMemberBalances(members, expenses, settlements)
@@ -225,6 +243,26 @@ fun GroupDetailScreen(
                             )
                         }
                     }
+
+                    Surface(
+                        shape = CircleShape,
+                        color = ChiaColors.RosePrimary.copy(alpha = 0.14f),
+                        contentColor = ChiaColors.RosePrimary,
+                        modifier = Modifier
+                            .size(40.dp)
+                            .border(1.dp, ChiaColors.RosePrimary.copy(alpha = 0.35f), CircleShape)
+                    ) {
+                        IconButton(onClick = onOpenBillScanner) {
+                            Icon(
+                                Icons.Rounded.CameraAlt,
+                                contentDescription = "Quét hóa đơn AI",
+                                tint = ChiaColors.RosePrimary,
+                                modifier = Modifier.size(19.dp)
+                            )
+                        }
+                    }
+
+                    Spacer(Modifier.width(6.dp))
 
                     Surface(
                         shape = CircleShape,
@@ -345,19 +383,37 @@ fun GroupDetailScreen(
                             onMarkSettled = onMarkSettled,
                             onOpenQr = onOpenQr,
                             onApprovePendingChange = onApprovePendingChange,
-                            onRejectPendingChange = onRejectPendingChange
+                            onRejectPendingChange = onRejectPendingChange,
+                            onApplySmartGroupInput = onApplySmartGroupInput,
+                            onMessage = onMessage
                         )
                         1 -> ExpensesTab(
                             expenses = expenses,
                             onDeleteExpense = onDeleteExpense,
                             onOpenAddExpense = onOpenAddExpense
                         )
-                        2 -> MembersTab(
+                        2 -> RecurringAndFundTab(
+                            members = members,
+                            recurringExpenses = recurringExpenses,
+                            fundEntries = fundEntries,
+                            onAddRecurring = onAddRecurring,
+                            onGenerateRecurring = onGenerateRecurring,
+                            onToggleRecurring = onToggleRecurring,
+                            onDeleteRecurring = onDeleteRecurring,
+                            onAddFundEntry = onAddFundEntry,
+                            onDeleteFundEntry = onDeleteFundEntry
+                        )
+                        3 -> AnalyticsWrapUpTab(
+                            group = group,
+                            members = members,
+                            expenses = expenses
+                        )
+                        4 -> MembersTab(
                             members = members,
                             onRemoveMember = onRemoveMember,
                             onOpenAddMember = onOpenAddMember
                         )
-                        3 -> ActivitiesTab(activities = activities)
+                        5 -> ActivitiesTab(activities = activities)
                         else -> GroupSettingsTab(
                             group = group,
                             isOwner = isOwner,
@@ -400,12 +456,12 @@ fun GroupDetailScreen(
                     ),
                     LiquidDockItem(
                         id = "add_action",
-                        label = if (selectedTab == 2) "Thêm người" else "Thêm chi",
-                        icon = if (selectedTab == 2) Icons.Rounded.PersonAdd else Icons.Rounded.Add,
+                        label = if (selectedTab == 4) "Thêm người" else "Thêm chi",
+                        icon = if (selectedTab == 4) Icons.Rounded.PersonAdd else Icons.Rounded.Add,
                         active = false,
                         tone = DockTone.AMBER,
                         onClick = {
-                            if (selectedTab == 2) onOpenAddMember() else onOpenAddExpense()
+                            if (selectedTab == 4) onOpenAddMember() else onOpenAddExpense()
                         }
                     )
                 ),
@@ -434,7 +490,9 @@ private fun OverviewTab(
     onMarkSettled: (DebtTransfer) -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
     onApprovePendingChange: (PendingGroupChange) -> Unit,
-    onRejectPendingChange: (PendingGroupChange) -> Unit
+    onRejectPendingChange: (PendingGroupChange) -> Unit,
+    onApplySmartGroupInput: (ParsedNaturalInput) -> Unit,
+    onMessage: (String) -> Unit
 ) {
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
@@ -456,6 +514,18 @@ private fun OverviewTab(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
+        if (members.isNotEmpty()) {
+            item(key = "smart_quick_add_group") {
+                SmartQuickAddCard(
+                    mode = "group",
+                    memberNames = members.map { it.name },
+                    currentUserName = profile?.displayName.orEmpty(),
+                    onApplyParsed = onApplySmartGroupInput,
+                    onMessage = onMessage
+                )
+            }
+        }
+
         if (pendingApprovals.isNotEmpty()) {
             item(key = "pending_approvals_banner") {
                 PendingApprovalsCard(

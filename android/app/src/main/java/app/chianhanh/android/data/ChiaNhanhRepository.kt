@@ -6,17 +6,22 @@ import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.Expense
 import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
+import app.chianhanh.android.model.GroupFundEntry
 import app.chianhanh.android.model.GroupMember
 import app.chianhanh.android.model.MemberPermissions
 import app.chianhanh.android.model.PendingGroupChange
 import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
+import app.chianhanh.android.model.RecurringExpense
 import app.chianhanh.android.model.Settlement
 import app.chianhanh.android.model.ShareLink
 import app.chianhanh.android.model.UserMembership
 import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.util.SplittingEngine
+import java.text.SimpleDateFormat
+import java.util.Calendar
+import java.util.Locale
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.FirebaseUser
 import com.google.firebase.auth.GoogleAuthProvider
@@ -1100,6 +1105,8 @@ class ChiaNhanhRepository {
                         shareToken = doc.getString("shareToken") ?: "",
                         allowDebtorAdd = doc.getBoolean("allowDebtorAdd") ?: false,
                         pendingRequestCount = doc.getLong("pendingRequestCount")?.toInt() ?: 0,
+                        dueDate = doc.getString("dueDate") ?: "",
+                        reminderNote = doc.getString("reminderNote") ?: "",
                         updatedAtMillis = doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
                     )
                 } ?: emptyList()
@@ -1161,15 +1168,41 @@ class ChiaNhanhRepository {
         awaitClose { reg.remove() }
     }
 
+    suspend fun fetchPersonalEntries(uid: String, ledgerId: String): List<PersonalDebtEntry> {
+        val snap = db.collection("users").document(uid)
+            .collection("personalDebts").document(ledgerId)
+            .collection("entries")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(60)
+            .get()
+            .await()
+        return snap.documents.map { doc ->
+            PersonalDebtEntry(
+                id = doc.id,
+                ledgerId = doc.getString("ledgerId") ?: ledgerId,
+                ownerUid = doc.getString("ownerUid") ?: uid,
+                type = doc.getString("type") ?: "add",
+                amount = (doc.getLong("amount") ?: doc.getDouble("amount")?.toLong() ?: 0L),
+                entryDate = doc.getString("entryDate") ?: "",
+                note = doc.getString("note") ?: "",
+                balanceAfter = (doc.getLong("balanceAfter") ?: doc.getDouble("balanceAfter")?.toLong() ?: 0L),
+                addedBy = doc.getString("addedBy") ?: "owner",
+                createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+            )
+        }
+    }
+
     suspend fun createPersonalLedger(
         uid: String,
         personName: String,
         direction: String,
         initialAmount: Long,
-        note: String
+        note: String,
+        dueDate: String = ""
     ): String {
         val cleanName = personName.trim().take(80)
         val cleanNote = note.trim().take(300)
+        val cleanDueDate = dueDate.trim().take(30)
         val ledgerRef = db.collection("users").document(uid).collection("personalDebts").document()
         val ledgerId = ledgerRef.id
         val hasInitial = initialAmount > 0L
@@ -1189,6 +1222,8 @@ class ChiaNhanhRepository {
                 "shareToken" to "",
                 "allowDebtorAdd" to false,
                 "pendingRequestCount" to 0,
+                "dueDate" to cleanDueDate,
+                "reminderNote" to "",
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
             )
@@ -1328,6 +1363,7 @@ class ChiaNhanhRepository {
                     "bankCode" to profile.bankCode.take(30),
                     "bankAccount" to profile.bankAccount.take(40),
                     "bankAccountName" to profile.bankAccountName.take(80),
+                    "dueDate" to ledger.dueDate.take(30),
                     "recentEntries" to slipEntries,
                     "updatedAt" to FieldValue.serverTimestamp()
                 )
@@ -1365,6 +1401,7 @@ class ChiaNhanhRepository {
                 "bankCode" to profile.bankCode.take(30),
                 "bankAccount" to profile.bankAccount.take(40),
                 "bankAccountName" to profile.bankAccountName.take(80),
+                "dueDate" to ledger.dueDate.take(30),
                 "recentEntries" to slipEntries,
                 "createdAt" to FieldValue.serverTimestamp(),
                 "updatedAt" to FieldValue.serverTimestamp()
@@ -1380,6 +1417,35 @@ class ChiaNhanhRepository {
         )
         batch.commit().await()
         return "${BuildConfig.APP_URL}/?pdebt=$tokenId"
+    }
+
+    suspend fun updatePersonalDebtDueDate(
+        uid: String,
+        ledger: PersonalDebtLedger,
+        dueDate: String
+    ) {
+        val cleanDue = dueDate.trim().take(30)
+        val ledgerRef = db.collection("users").document(uid)
+            .collection("personalDebts").document(ledger.id)
+        val batch = db.batch()
+        batch.update(
+            ledgerRef,
+            mapOf(
+                "dueDate" to cleanDue,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        if (ledger.shareToken.length >= 16) {
+            val slipRef = db.collection("personalDebtSlips").document(ledger.shareToken)
+            batch.update(
+                slipRef,
+                mapOf(
+                    "dueDate" to cleanDue,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        batch.commit().await()
     }
 
     suspend fun updatePersonalDebtAllowDebtorAdd(
@@ -1533,6 +1599,363 @@ class ChiaNhanhRepository {
             mapOf(
                 "pendingRequestCount" to maxOf(0, ledger.pendingRequestCount - 1),
                 "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.commit().await()
+    }
+
+    // -------------------------------------------------------------------------
+    // Recurring Expenses & Shared Group Fund
+    // -------------------------------------------------------------------------
+
+    fun observeRecurringExpenses(groupId: String): Flow<List<RecurringExpense>> = callbackFlow {
+        val reg = db.collection("groups").document(groupId)
+            .collection("recurringExpenses")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.map { doc ->
+                    val rawSplits = (doc.get("splits") as? List<*>)?.mapNotNull { item ->
+                        val map = item as? Map<*, *> ?: return@mapNotNull null
+                        ExpenseSplit(
+                            memberId = map["memberId"] as? String ?: "",
+                            memberName = map["memberName"] as? String ?: "",
+                            amount = (map["amount"] as? Number)?.toLong() ?: 0L,
+                            percentage = (map["percentage"] as? Number)?.toDouble() ?: 0.0
+                        )
+                    } ?: emptyList()
+                    RecurringExpense(
+                        id = doc.id,
+                        groupId = doc.getString("groupId") ?: groupId,
+                        title = doc.getString("title") ?: "",
+                        amount = (doc.getLong("amount") ?: doc.getDouble("amount")?.toLong() ?: 0L),
+                        category = doc.getString("category") ?: "luu_tru",
+                        paidByMemberId = doc.getString("paidByMemberId") ?: "",
+                        paidByName = doc.getString("paidByName") ?: "",
+                        splitType = doc.getString("splitType") ?: "equal",
+                        splits = rawSplits,
+                        cadence = doc.getString("cadence") ?: "monthly",
+                        dayOfPeriod = doc.getLong("dayOfPeriod")?.toInt() ?: 1,
+                        nextDueDate = doc.getString("nextDueDate") ?: "",
+                        lastGeneratedDate = doc.getString("lastGeneratedDate") ?: "",
+                        active = doc.getBoolean("active") ?: true,
+                        note = doc.getString("note") ?: "",
+                        lastGeneratedAtMillis = doc.getTimestamp("updatedAt")?.toDate()?.time ?: 0L
+                    )
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    private fun computeNextDueDate(currentDue: String, cadence: String, dayOfPeriod: Int): String {
+        val fmt = SimpleDateFormat("yyyy-MM-dd", Locale.US)
+        val cal = Calendar.getInstance()
+        try {
+            if (currentDue.matches(Regex("\\d{4}-\\d{2}-\\d{2}"))) {
+                cal.time = fmt.parse(currentDue) ?: cal.time
+            }
+        } catch (_: Throwable) {
+        }
+        if (cadence == "weekly") {
+            cal.add(Calendar.DAY_OF_YEAR, 7)
+        } else {
+            cal.add(Calendar.MONTH, 1)
+            val maxDay = cal.getActualMaximum(Calendar.DAY_OF_MONTH)
+            cal.set(Calendar.DAY_OF_MONTH, dayOfPeriod.coerceIn(1, maxDay))
+        }
+        return fmt.format(cal.time)
+    }
+
+    suspend fun addRecurringExpense(
+        groupId: String,
+        actorUid: String,
+        actorName: String,
+        title: String,
+        amount: Long,
+        category: String,
+        payer: GroupMember,
+        splits: List<ExpenseSplit>,
+        cadence: String,
+        nextDueDate: String,
+        note: String
+    ) {
+        val cleanTitle = title.trim().take(120)
+        val cleanNote = note.trim().take(300)
+        val safeDue = nextDueDate.trim().ifBlank { SplittingEngine.todayIso() }.take(30)
+        val dayOfPeriod = safeDue.substringAfterLast("-", "1").toIntOrNull()?.coerceIn(1, 31) ?: 1
+        val safeCadence = if (cadence == "weekly") "weekly" else "monthly"
+
+        val groupRef = db.collection("groups").document(groupId)
+        val recId = "rec_${randomToken(14)}"
+        val recRef = groupRef.collection("recurringExpenses").document(recId)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.set(
+            recRef,
+            mapOf(
+                "groupId" to groupId,
+                "title" to cleanTitle,
+                "amount" to amount,
+                "category" to category,
+                "paidByMemberId" to payer.id,
+                "paidByName" to payer.name.take(80),
+                "splitType" to "equal",
+                "splits" to splits.map { it.toFirestoreMap() },
+                "cadence" to safeCadence,
+                "dayOfPeriod" to dayOfPeriod,
+                "nextDueDate" to safeDue,
+                "lastGeneratedDate" to "",
+                "active" to true,
+                "note" to cleanNote,
+                "createdByUid" to actorUid,
+                "createdByName" to actorName.ifBlank { "Thành viên" }.take(80),
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        val cadenceLabel = if (safeCadence == "monthly") "hàng tháng" else "hàng tuần"
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "recurring_created",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = recId,
+                targetLabel = cleanTitle,
+                summary = "$actorName đã tạo lịch chi định kỳ \"$cleanTitle\" (${SplittingEngine.formatVND(amount)} · $cadenceLabel)"
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun generateExpenseFromRecurring(
+        groupId: String,
+        currentGroupTotal: Long,
+        recurring: RecurringExpense,
+        actorUid: String,
+        actorName: String
+    ) {
+        val today = SplittingEngine.todayIso()
+        val nextDue = computeNextDueDate(recurring.nextDueDate.ifBlank { today }, recurring.cadence, recurring.dayOfPeriod)
+        val cycleTag = if (recurring.cadence == "monthly") {
+            "T${today.substring(5, 7).toIntOrNull() ?: 1}/${today.substring(0, 4)}"
+        } else {
+            "Tuần ${today.substring(8, 10)}/${today.substring(5, 7)}"
+        }
+        val expTitle = "${recurring.title} ($cycleTag)".take(120)
+        val safeActor = actorName.ifBlank { "Thành viên" }.take(80)
+
+        val groupRef = db.collection("groups").document(groupId)
+        val expRef = groupRef.collection("expenses").document()
+        val recRef = groupRef.collection("recurringExpenses").document(recurring.id)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.set(
+            expRef,
+            mapOf(
+                "groupId" to groupId,
+                "title" to expTitle,
+                "amount" to recurring.amount,
+                "category" to recurring.category,
+                "paidByMemberId" to recurring.paidByMemberId,
+                "paidByName" to recurring.paidByName.take(80),
+                "splitType" to recurring.splitType,
+                "splits" to recurring.splits.map { it.toFirestoreMap() },
+                "note" to recurring.note.ifBlank { "Tạo tự động từ khoản chi định kỳ" }.take(300),
+                "expenseDate" to today,
+                "createdByUid" to actorUid,
+                "createdByName" to safeActor,
+                "lastEditedByUid" to actorUid,
+                "lastEditedByName" to safeActor,
+                "editCount" to 0,
+                "createdAt" to FieldValue.serverTimestamp(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.update(
+            groupRef,
+            mapOf(
+                "totalExpense" to (currentGroupTotal + recurring.amount),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.update(
+            recRef,
+            mapOf(
+                "nextDueDate" to nextDue,
+                "lastGeneratedDate" to today,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "recurring_generated",
+                actorUid = actorUid,
+                actorName = safeActor,
+                targetId = expRef.id,
+                targetLabel = expTitle,
+                summary = "$safeActor đã chốt kỳ khoản định kỳ \"$expTitle\" (${SplittingEngine.formatVND(recurring.amount)})"
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun toggleRecurringActive(groupId: String, recurringId: String, nextActive: Boolean) {
+        db.collection("groups").document(groupId)
+            .collection("recurringExpenses").document(recurringId)
+            .update(
+                mapOf(
+                    "active" to nextActive,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+            .await()
+    }
+
+    suspend fun deleteRecurringExpense(
+        groupId: String,
+        recurring: RecurringExpense,
+        actorUid: String,
+        actorName: String
+    ) {
+        val groupRef = db.collection("groups").document(groupId)
+        val batch = db.batch()
+        batch.delete(groupRef.collection("recurringExpenses").document(recurring.id))
+        batch.set(
+            groupRef.collection("activities").document(),
+            buildActivityMap(
+                groupId = groupId,
+                action = "recurring_deleted",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = recurring.id,
+                targetLabel = recurring.title,
+                summary = "$actorName đã xóa khoản chi định kỳ \"${recurring.title}\""
+            )
+        )
+        batch.commit().await()
+    }
+
+    fun observeGroupFundEntries(groupId: String): Flow<List<GroupFundEntry>> = callbackFlow {
+        val reg = db.collection("groups").document(groupId)
+            .collection("fundEntries")
+            .orderBy("createdAt", Query.Direction.DESCENDING)
+            .limit(100)
+            .addSnapshotListener { snap, _ ->
+                val list = snap?.documents?.map { doc ->
+                    GroupFundEntry(
+                        id = doc.id,
+                        groupId = doc.getString("groupId") ?: groupId,
+                        type = doc.getString("type") ?: "contribute",
+                        memberId = doc.getString("memberId") ?: "",
+                        memberName = doc.getString("memberName") ?: "",
+                        amount = (doc.getLong("amount") ?: doc.getDouble("amount")?.toLong() ?: 0L),
+                        title = doc.getString("title") ?: "",
+                        category = doc.getString("category") ?: "khac",
+                        entryDate = doc.getString("entryDate") ?: "",
+                        note = doc.getString("note") ?: "",
+                        createdByUid = doc.getString("createdByUid") ?: "",
+                        createdByName = doc.getString("createdByName") ?: "",
+                        createdAtMillis = doc.getTimestamp("createdAt")?.toDate()?.time ?: 0L
+                    )
+                } ?: emptyList()
+                trySend(list)
+            }
+        awaitClose { reg.remove() }
+    }
+
+    suspend fun addGroupFundEntry(
+        groupId: String,
+        actorUid: String,
+        actorName: String,
+        type: String,
+        title: String,
+        amount: Long,
+        memberId: String,
+        memberName: String,
+        category: String = "khac",
+        note: String = ""
+    ) {
+        val safeType = when (type) {
+            "contribute", "spend", "refund" -> type
+            else -> "contribute"
+        }
+        val cleanTitle = title.trim().ifBlank {
+            when (safeType) {
+                "contribute" -> "Đóng quỹ nhóm"
+                "refund" -> "Hoàn quỹ nhóm"
+                else -> "Chi từ quỹ chung"
+            }
+        }.take(120)
+        val safeActor = actorName.ifBlank { "Thành viên" }.take(80)
+        val entryId = "fnd_${randomToken(14)}"
+        val groupRef = db.collection("groups").document(groupId)
+        val entryRef = groupRef.collection("fundEntries").document(entryId)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.set(
+            entryRef,
+            mapOf(
+                "groupId" to groupId,
+                "type" to safeType,
+                "title" to cleanTitle,
+                "amount" to amount,
+                "memberId" to memberId.take(128),
+                "memberName" to memberName.take(80),
+                "category" to category,
+                "entryDate" to SplittingEngine.todayIso(),
+                "note" to note.trim().take(300),
+                "createdByUid" to actorUid,
+                "createdByName" to safeActor,
+                "createdAt" to FieldValue.serverTimestamp()
+            )
+        )
+        val action = if (safeType == "contribute") "fund_contributed" else "fund_spent"
+        val summary = when (safeType) {
+            "contribute" -> "$safeActor ghi nhận ${memberName.ifBlank { "thành viên" }} đóng quỹ chung ${SplittingEngine.formatVND(amount)} ($cleanTitle)"
+            "refund" -> "$safeActor hoàn quỹ ${SplittingEngine.formatVND(amount)} cho ${memberName.ifBlank { "thành viên" }} ($cleanTitle)"
+            else -> "$safeActor chi từ quỹ chung ${SplittingEngine.formatVND(amount)} cho \"$cleanTitle\""
+        }
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = action,
+                actorUid = actorUid,
+                actorName = safeActor,
+                targetId = entryId,
+                targetLabel = cleanTitle,
+                summary = summary
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun deleteGroupFundEntry(
+        groupId: String,
+        entry: GroupFundEntry,
+        actorUid: String,
+        actorName: String
+    ) {
+        val groupRef = db.collection("groups").document(groupId)
+        val batch = db.batch()
+        batch.delete(groupRef.collection("fundEntries").document(entry.id))
+        batch.set(
+            groupRef.collection("activities").document(),
+            buildActivityMap(
+                groupId = groupId,
+                action = "fund_deleted",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = entry.id,
+                targetLabel = entry.title,
+                summary = "$actorName đã xóa giao dịch quỹ \"${entry.title}\" (${SplittingEngine.formatVND(entry.amount)})"
             )
         )
         batch.commit().await()

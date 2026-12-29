@@ -60,6 +60,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
+import android.content.Intent
+import android.provider.Settings
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.AccountBalance
+import app.chianhanh.android.model.PendingBankMatch
 import app.chianhanh.android.model.PersonalDebtEntry
 import app.chianhanh.android.model.PersonalDebtLedger
 import app.chianhanh.android.model.PersonalDebtPaymentRequest
@@ -70,21 +76,31 @@ import app.chianhanh.android.ui.components.DockTone
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
+import app.chianhanh.android.ui.components.SmartQuickAddCard
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
 import app.chianhanh.android.ui.theme.ChiaColors
+import app.chianhanh.android.util.ParsedNaturalInput
 import app.chianhanh.android.util.SplittingEngine
 
 @Composable
 fun PersonalDebtsListScreen(
     ledgers: List<PersonalDebtLedger>,
     profile: UserProfile?,
+    pendingBankMatches: List<PendingBankMatch>,
+    bankListenerEnabled: Boolean,
+    onConfirmBankMatch: (PendingBankMatch) -> Unit,
+    onDismissBankMatch: (String) -> Unit,
+    onApplySmartPersonalInput: (ParsedNaturalInput) -> Unit,
+    onMessage: (String) -> Unit,
     onOpenLedger: (String) -> Unit,
     onDeleteLedger: (PersonalDebtLedger) -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
     onOpenCreateLedger: () -> Unit
 ) {
+    val context = LocalContext.current
+    val today = remember { SplittingEngine.todayIso() }
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
 
@@ -178,6 +194,152 @@ fun PersonalDebtsListScreen(
                     }
                 }
             }
+        }
+
+        // Auto Bank Notification Matcher (Detected incoming transfers)
+        if (pendingBankMatches.isNotEmpty()) {
+            items(pendingBankMatches, key = { "bm_${it.id}" }) { match ->
+                val shape = RoundedCornerShape(22.dp)
+                val bg = if (isDark) Color(0xFF14302B) else Color(0xFFECFDF5)
+                val borderCol = if (isDark) Color(0xFF1F6E5F) else Color(0xFF99F6E4)
+                Surface(
+                    shape = shape,
+                    color = bg,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, borderCol, shape)
+                ) {
+                    Column(modifier = Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Tự khớp ${match.bankName} · ${match.matchedPersonName}",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.ExtraBold,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis,
+                                modifier = Modifier.weight(1f)
+                            )
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                text = "+${SplittingEngine.formatVND(match.amount)}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = tealColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                        if (match.rawText.isNotBlank()) {
+                            Text(
+                                text = match.rawText,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 2,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            Button(
+                                onClick = { onConfirmBankMatch(match) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1.2f),
+                                colors = ButtonDefaults.buttonColors(containerColor = ChiaColors.TealPositive, contentColor = Color.White),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Icon(Icons.Rounded.Check, contentDescription = null, modifier = Modifier.size(16.dp))
+                                Spacer(Modifier.width(4.dp))
+                                Text("Xác nhận đã trả", maxLines = 1, softWrap = false)
+                            }
+                            OutlinedButton(
+                                onClick = { onDismissBankMatch(match.id) },
+                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(0.8f),
+                                contentPadding = PaddingValues(horizontal = 10.dp, vertical = 8.dp)
+                            ) {
+                                Text("Bỏ qua", maxLines = 1, softWrap = false)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Enable Auto Bank Notification Matcher banner (Android native)
+        item {
+            val shape = RoundedCornerShape(20.dp)
+            Surface(
+                shape = shape,
+                color = MaterialTheme.colorScheme.surface,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .border(
+                        1.dp,
+                        if (bankListenerEnabled) tealColor.copy(alpha = 0.45f)
+                        else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                        shape
+                    )
+            ) {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Icon(
+                        Icons.Rounded.AccountBalance,
+                        contentDescription = null,
+                        tint = if (bankListenerEnabled) tealColor else ChiaColors.RosePrimary,
+                        modifier = Modifier.size(20.dp)
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = if (bankListenerEnabled) "Đang bật tự động gạch nợ ngân hàng"
+                            else "Tự động gạch nợ từ thông báo ngân hàng",
+                            style = MaterialTheme.typography.labelLarge,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            text = if (bankListenerEnabled) "Tự khớp tiền vào từ VCB, TCB, MB, TPB, MoMo..."
+                            else "Tự nhận tiền chuyển vào & hiện nút Xác nhận 1 chạm",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                    }
+                    if (!bankListenerEnabled) {
+                        Spacer(Modifier.width(8.dp))
+                        TextButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+                                } catch (_: Throwable) {
+                                    onMessage("Mở Cài đặt → Quyền đọc thông báo → bật ChiaNhanh")
+                                }
+                            }
+                        ) {
+                            Text("Bật ngay", fontWeight = FontWeight.ExtraBold, maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        // AI Natural Language / Voice Quick Add Bar
+        item {
+            SmartQuickAddCard(
+                mode = "personal",
+                memberNames = ledgers.map { it.personName },
+                currentUserName = profile?.displayName.orEmpty(),
+                onApplyParsed = onApplySmartPersonalInput,
+                onMessage = onMessage
+            )
         }
 
         if (ledgers.isNotEmpty()) {
@@ -366,7 +528,24 @@ fun PersonalDebtsListScreen(
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
-                            if (ledger.lastEntrySummary.isNotBlank()) {
+                            if (ledger.dueDate.isNotBlank() && ledger.currentBalance > 0L) {
+                                val isOverdue = ledger.dueDate < today
+                                val isDueToday = ledger.dueDate == today
+                                Text(
+                                    text = when {
+                                        isOverdue -> "Quá hẹn: ${ledger.dueDate}"
+                                        isDueToday -> "Đến hẹn hôm nay (${ledger.dueDate})"
+                                        else -> "Hẹn trả: ${ledger.dueDate}"
+                                    },
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = if (isOverdue) MaterialTheme.colorScheme.error
+                                    else if (isDueToday) ChiaColors.AmberAccent
+                                    else MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = if (isOverdue || isDueToday) FontWeight.Bold else FontWeight.Medium,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            } else if (ledger.lastEntrySummary.isNotBlank()) {
                                 Text(
                                     text = ledger.lastEntrySummary,
                                     style = MaterialTheme.typography.labelMedium,
@@ -417,6 +596,7 @@ fun PersonalLedgerDetailScreen(
     onAddEntry: (type: String, amount: Long, note: String) -> Unit,
     onToggleAllowDebtorAdd: (Boolean) -> Unit,
     onOpenShareSlip: () -> Unit,
+    onOpenReminder: () -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
     onApproveRequest: (PersonalDebtPaymentRequest) -> Unit,
     onRejectRequest: (PersonalDebtPaymentRequest) -> Unit,
@@ -531,6 +711,20 @@ fun PersonalLedgerDetailScreen(
                                     softWrap = false,
                                     overflow = TextOverflow.Ellipsis
                                 )
+                                if (ledger.dueDate.isNotBlank()) {
+                                    Spacer(Modifier.height(4.dp))
+                                    val todayIso = SplittingEngine.todayIso()
+                                    val overdue = ledger.currentBalance > 0L && ledger.dueDate < todayIso
+                                    Text(
+                                        text = if (overdue) "Quá hẹn thanh toán: ${ledger.dueDate}"
+                                        else "Hẹn thanh toán: ${ledger.dueDate}",
+                                        style = MaterialTheme.typography.labelLarge,
+                                        color = if (overdue) MaterialTheme.colorScheme.error else ChiaColors.AmberAccent,
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        softWrap = false
+                                    )
+                                }
                                 Spacer(Modifier.height(14.dp))
                                 Row(
                                     modifier = Modifier.fillMaxWidth(),
@@ -641,6 +835,29 @@ fun PersonalLedgerDetailScreen(
                                                 overflow = TextOverflow.Ellipsis
                                             )
                                         }
+                                    }
+                                }
+                                if (ledger.direction == "they_owe_me" && ledger.currentBalance > 0L) {
+                                    Spacer(Modifier.height(8.dp))
+                                    Button(
+                                        onClick = onOpenReminder,
+                                        modifier = Modifier.fillMaxWidth(),
+                                        shape = RoundedCornerShape(16.dp),
+                                        colors = ButtonDefaults.buttonColors(
+                                            containerColor = ChiaColors.AmberAccent,
+                                            contentColor = Color.White
+                                        ),
+                                        contentPadding = PaddingValues(horizontal = 12.dp, vertical = 11.dp)
+                                    ) {
+                                        Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                        Spacer(Modifier.width(6.dp))
+                                        Text(
+                                            text = "Nhắc nợ khéo & Đặt lịch hẹn",
+                                            style = MaterialTheme.typography.labelLarge,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false
+                                        )
                                     }
                                 }
                             }
@@ -865,12 +1082,13 @@ fun PersonalLedgerDetailScreen(
 @Composable
 fun CreatePersonalLedgerDialog(
     onDismiss: () -> Unit,
-    onCreate: (personName: String, direction: String, initialAmount: Long, note: String) -> Unit
+    onCreate: (personName: String, direction: String, initialAmount: Long, note: String, dueDate: String) -> Unit
 ) {
     var personName by remember { mutableStateOf("") }
     var direction by remember { mutableStateOf("they_owe_me") }
     var amountText by remember { mutableStateOf("") }
     var note by remember { mutableStateOf("") }
+    var dueDate by remember { mutableStateOf("") }
 
     ChiaBottomSheet(onDismissRequest = onDismiss) {
         Column(
@@ -928,6 +1146,16 @@ fun CreatePersonalLedgerDialog(
                 modifier = Modifier.fillMaxWidth()
             )
 
+            OutlinedTextField(
+                value = dueDate,
+                onValueChange = { dueDate = it.take(10) },
+                label = { Text("Hẹn thanh toán (YYYY-MM-DD, tùy chọn)") },
+                placeholder = { Text("VD: ${SplittingEngine.todayIso()}") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
@@ -947,7 +1175,7 @@ fun CreatePersonalLedgerDialog(
                     modifier = Modifier.weight(1.3f),
                     onClick = {
                         val amt = amountText.filter(Char::isDigit).toLongOrNull() ?: 0L
-                        onCreate(personName, direction, amt, note)
+                        onCreate(personName, direction, amt, note, dueDate)
                     }
                 ) {
                     Text("Tạo sổ", maxLines = 1, softWrap = false)

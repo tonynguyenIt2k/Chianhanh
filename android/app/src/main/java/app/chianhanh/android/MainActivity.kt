@@ -120,7 +120,8 @@ class MainActivity : ComponentActivity() {
             val action = data.getQueryParameter("action")
             val groupId = data.getQueryParameter("groupId")
             val ledgerId = data.getQueryParameter("ledgerId")
-            viewModel.handleDeepLink(mode, action, groupId, ledgerId)
+            val matchId = data.getQueryParameter("matchId")
+            viewModel.handleDeepLink(mode, action, groupId, ledgerId, matchId)
         }
     }
 

@@ -28,7 +28,13 @@ export type ActivityAction =
   | 'debt_paid'
   | 'debt_deleted'
   | 'pending_change_approved'
-  | 'pending_change_rejected';
+  | 'pending_change_rejected'
+  | 'recurring_created'
+  | 'recurring_generated'
+  | 'recurring_deleted'
+  | 'fund_contributed'
+  | 'fund_spent'
+  | 'fund_deleted';
 
 export type DebtStatus = 'unpaid' | 'paid';
 
@@ -197,6 +203,8 @@ export interface PersonalDebtLedger {
   shareToken: string;
   allowDebtorAdd?: boolean;
   pendingRequestCount?: number;
+  dueDate?: string;
+  reminderNote?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -254,6 +262,7 @@ export interface PersonalDebtSlip {
   bankAccount: string;
   bankAccountName: string;
   recentEntries: PersonalDebtSlipEntry[];
+  dueDate?: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
 }
@@ -345,6 +354,48 @@ export interface PendingGroupChange {
   reviewedByName: string;
   createdAt?: Timestamp;
   updatedAt?: Timestamp;
+}
+
+export type RecurringCadence = 'monthly' | 'weekly';
+
+export interface RecurringExpense {
+  id: string;
+  groupId: string;
+  title: string;
+  amount: number;
+  category: ExpenseCategory;
+  paidByMemberId: string;
+  paidByName: string;
+  splitType: SplitType;
+  splits: ExpenseSplit[];
+  cadence: RecurringCadence;
+  dayOfPeriod: number;
+  nextDueDate: string;
+  lastGeneratedDate: string;
+  active: boolean;
+  note: string;
+  createdByUid: string;
+  createdByName: string;
+  createdAt?: Timestamp;
+  updatedAt?: Timestamp;
+}
+
+export type GroupFundEntryType = 'contribute' | 'spend' | 'refund';
+
+export interface GroupFundEntry {
+  id: string;
+  groupId: string;
+  type: GroupFundEntryType;
+  title: string;
+  amount: number;
+  memberId: string;
+  memberName: string;
+  category: ExpenseCategory;
+  entryDate: string;
+  note: string;
+  createdByUid: string;
+  createdByName: string;
+  createdAt?: Timestamp;
 }
 
 // =========================================================================

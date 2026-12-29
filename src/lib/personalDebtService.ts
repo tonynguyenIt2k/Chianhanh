@@ -263,11 +263,15 @@ export async function createPersonalDebtLedger(
     initialAmount: number;
     entryDate: string;
     note: string;
+    dueDate?: string;
+    reminderNote?: string;
   }
 ): Promise<string> {
   const ledgerId = generateSafeId('pld', 14);
   const cleanName = sanitizeStr(input.personName, SCHEMA_LIMITS.MEMBER_NAME_MAX);
   const cleanNote = sanitizeStr(input.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX);
+  const cleanDueDate = sanitizeStr(input.dueDate || '', 30);
+  const cleanReminderNote = sanitizeStr(input.reminderNote || '', 160);
   const initialAmount = Math.max(0, Math.min(SCHEMA_LIMITS.EXPENSE_AMOUNT_MAX, Math.round(input.initialAmount)));
   const rawDate = sanitizeStr(input.entryDate || '', 30);
   const entryDate = rawDate.length >= 8 ? rawDate : new Date().toISOString().slice(0, 10);
@@ -296,6 +300,8 @@ export async function createPersonalDebtLedger(
     entryCount: hasInitial ? 1 : 0,
     lastEntrySummary: lastSummary,
     shareToken: '',
+    ...(cleanDueDate ? { dueDate: cleanDueDate } : {}),
+    ...(cleanReminderNote ? { reminderNote: cleanReminderNote } : {}),
     createdAt: serverTimestamp(),
     updatedAt: serverTimestamp(),
   });
@@ -319,6 +325,19 @@ export async function createPersonalDebtLedger(
     return ledgerId;
   } catch (error) {
     handleFirestoreError(error, OperationType.CREATE, `users/${uid}/personalDebts/${ledgerId}`);
+  }
+}
+
+export async function fetchPersonalDebtEntries(
+  uid: string,
+  ledgerId: string
+): Promise<PersonalDebtEntry[]> {
+  try {
+    const snap = await getDocs(collection(db, 'users', uid, 'personalDebts', ledgerId, 'entries'));
+    const raw = snap.docs.map((d) => ({ id: d.id, ...(d.data() as Omit<PersonalDebtEntry, 'id'>) }));
+    return computeRunningEntries(raw).ordered;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.LIST, `users/${uid}/personalDebts/${ledgerId}/entries`);
   }
 }
 
@@ -491,16 +510,24 @@ export async function updatePersonalDebtMeta(
     personName: string;
     direction: PersonalDebtDirection;
     note: string;
+    dueDate?: string;
+    reminderNote?: string;
   }
 ): Promise<void> {
   const cleanName = sanitizeStr(updates.personName, SCHEMA_LIMITS.MEMBER_NAME_MAX);
   const cleanNote = sanitizeStr(updates.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX);
+  const hasDueDate = updates.dueDate !== undefined;
+  const cleanDueDate = hasDueDate ? sanitizeStr(updates.dueDate || '', 30) : undefined;
+  const hasRemNote = updates.reminderNote !== undefined;
+  const cleanRemNote = hasRemNote ? sanitizeStr(updates.reminderNote || '', 160) : undefined;
   const batch = writeBatch(db);
 
   batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id), {
     personName: cleanName,
     direction: updates.direction,
     note: cleanNote,
+    ...(hasDueDate ? { dueDate: cleanDueDate } : {}),
+    ...(hasRemNote ? { reminderNote: cleanRemNote } : {}),
     updatedAt: serverTimestamp(),
   });
 
@@ -508,10 +535,37 @@ export async function updatePersonalDebtMeta(
     batch.update(doc(db, 'personalDebtSlips', ledger.shareToken), {
       personName: cleanName,
       direction: updates.direction,
+      ...(hasDueDate ? { dueDate: cleanDueDate } : {}),
       updatedAt: serverTimestamp(),
     });
   }
 
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `users/${uid}/personalDebts/${ledger.id}`);
+  }
+}
+
+export async function updatePersonalDebtDueDate(
+  uid: string,
+  ledger: PersonalDebtLedger,
+  dueDate: string,
+  reminderNote?: string
+): Promise<void> {
+  const cleanDueDate = sanitizeStr(dueDate || '', 30);
+  const batch = writeBatch(db);
+  batch.update(doc(db, 'users', uid, 'personalDebts', ledger.id), {
+    dueDate: cleanDueDate,
+    ...(reminderNote !== undefined ? { reminderNote: sanitizeStr(reminderNote, 160) } : {}),
+    updatedAt: serverTimestamp(),
+  });
+  if (ledger.shareToken && ledger.shareToken.length >= 16) {
+    batch.update(doc(db, 'personalDebtSlips', ledger.shareToken), {
+      dueDate: cleanDueDate,
+      updatedAt: serverTimestamp(),
+    });
+  }
   try {
     await batch.commit();
   } catch (error) {
@@ -574,6 +628,7 @@ export async function publishOrSyncPersonalDebtSlip(
       bankAccount: sanitizeStr(profile?.bankAccount || '', SCHEMA_LIMITS.BANK_ACCOUNT_MAX),
       bankAccountName: sanitizeStr(profile?.bankAccountName || '', SCHEMA_LIMITS.BANK_ACCOUNT_NAME_MAX),
       recentEntries: toSlipEntries(ordered),
+      dueDate: sanitizeStr(ledger.dueDate || '', 30),
       updatedAt: serverTimestamp(),
     });
     if (Boolean(ledger.allowDebtorAdd) !== allowDebtorAdd) {
@@ -598,6 +653,7 @@ export async function publishOrSyncPersonalDebtSlip(
       bankAccount: sanitizeStr(profile?.bankAccount || '', SCHEMA_LIMITS.BANK_ACCOUNT_MAX),
       bankAccountName: sanitizeStr(profile?.bankAccountName || '', SCHEMA_LIMITS.BANK_ACCOUNT_NAME_MAX),
       recentEntries: toSlipEntries(ordered),
+      dueDate: sanitizeStr(ledger.dueDate || '', 30),
       createdAt: serverTimestamp(),
       updatedAt: serverTimestamp(),
     });

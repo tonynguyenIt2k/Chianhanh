@@ -207,7 +207,55 @@ data class PersonalDebtLedger(
     val shareToken: String = "",
     val allowDebtorAdd: Boolean = false,
     val pendingRequestCount: Int = 0,
+    val dueDate: String = "",
+    val reminderNote: String = "",
     val updatedAtMillis: Long = 0L
+)
+
+data class RecurringExpense(
+    val id: String = "",
+    val groupId: String = "",
+    val title: String = "",
+    val amount: Long = 0L,
+    val category: String = "luu_tru",
+    val paidByMemberId: String = "",
+    val paidByName: String = "",
+    val splitType: String = "equal",
+    val splits: List<ExpenseSplit> = emptyList(),
+    val cadence: String = "monthly",
+    val dayOfPeriod: Int = 1,
+    val nextDueDate: String = "",
+    val lastGeneratedDate: String = "",
+    val active: Boolean = true,
+    val note: String = "",
+    val lastGeneratedAtMillis: Long = 0L
+)
+
+data class GroupFundEntry(
+    val id: String = "",
+    val groupId: String = "",
+    val type: String = "contribute",
+    val memberId: String = "",
+    val memberName: String = "",
+    val amount: Long = 0L,
+    val title: String = "",
+    val category: String = "khac",
+    val entryDate: String = "",
+    val note: String = "",
+    val createdByUid: String = "",
+    val createdByName: String = "",
+    val createdAtMillis: Long = 0L
+)
+
+data class PendingBankMatch(
+    val id: String = "",
+    val bankName: String = "",
+    val amount: Long = 0L,
+    val rawText: String = "",
+    val matchedLedgerId: String = "",
+    val matchedPersonName: String = "",
+    val matchedBalance: Long = 0L,
+    val detectedAtMillis: Long = 0L
 )
 
 data class PersonalDebtEntry(

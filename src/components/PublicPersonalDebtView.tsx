@@ -296,6 +296,11 @@ export function PublicPersonalDebtView({ tokenId, onExit }: Props) {
                     >
                       {slip.currentBalance <= 0 ? 'Đã tất toán' : formatVND(slip.currentBalance)}
                     </div>
+                    {slip.dueDate && slip.currentBalance > 0 && (
+                      <div className="text-[11px] font-medium text-[#7C6B8B] dark:text-[#A495B5] mt-1">
+                        Hẹn thanh toán: {formatFullDate(slip.dueDate)}
+                      </div>
+                    )}
                   </div>
                   {slip.currentBalance <= 0 && (
                     <CheckCircle2 className="w-8 h-8 text-teal-600 dark:text-teal-400 shrink-0" />

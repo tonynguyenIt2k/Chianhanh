@@ -1,6 +1,7 @@
 import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
+  Bell,
   BookOpen,
   Calendar,
   Check,
@@ -8,6 +9,7 @@ import {
   Clock,
   Copy,
   Filter,
+  MessageSquareHeart,
   Minus,
   Pencil,
   Plus,
@@ -34,11 +36,13 @@ import {
   createPersonalDebtLedger,
   deletePersonalDebtEntry,
   deletePersonalDebtLedger,
+  fetchPersonalDebtEntries,
   formatFullDate,
   formatShortDate,
   formatShortK,
   parseQuickAmounts,
   rejectPersonalDebtPaymentRequest,
+  updatePersonalDebtDueDate,
   updatePersonalDebtMeta,
 } from '../lib/personalDebtService';
 import { formatVND } from '../lib/splitting';
@@ -50,6 +54,9 @@ import type {
   PersonalDebtPaymentRequest,
 } from '../types/models';
 import { PersonalDebtSlipModal } from './PersonalDebtSlipModal';
+import { SmartQuickAddBar } from './SmartQuickAddBar';
+import { SmartReminderModal } from './SmartReminderModal';
+import type { ParsedNaturalInput } from '../lib/aiSmartApi';
 import { ConfirmDialog } from './ConfirmDialog';
 import { getAvatarInitials, getPastelAvatarClass } from './CuteBrandMark';
 import { FloatingDock, type DockItem } from './FloatingDock';
@@ -97,6 +104,7 @@ export function PersonalDebtsWorkspace({
   const [newDirection, setNewDirection] = useState<PersonalDebtDirection>('they_owe_me');
   const [newInitialRaw, setNewInitialRaw] = useState('');
   const [newEntryDate, setNewEntryDate] = useState(() => new Date().toISOString().slice(0, 10));
+  const [newDueDate, setNewDueDate] = useState('');
   const [newNote, setNewNote] = useState('');
   const [creating, setCreating] = useState(false);
 
@@ -105,6 +113,7 @@ export function PersonalDebtsWorkspace({
   const [editName, setEditName] = useState('');
   const [editDirection, setEditDirection] = useState<PersonalDebtDirection>('they_owe_me');
   const [editNote, setEditNote] = useState('');
+  const [editDueDate, setEditDueDate] = useState('');
 
   // Quick +/- entry composer
   const [entryType, setEntryType] = useState<PersonalDebtEntryType>('add');
@@ -116,8 +125,10 @@ export function PersonalDebtsWorkspace({
   const [copiedNote, setCopiedNote] = useState(false);
   const amountInputRef = useRef<HTMLInputElement>(null);
 
-  // VietQR & Share slip modal
+  // VietQR & Share slip modal + Smart Reminder modal
   const [showSlipModal, setShowSlipModal] = useState(false);
+  const [showReminderModal, setShowReminderModal] = useState(false);
+  const dueAlertNotifiedRef = useRef(false);
   const [processingReqId, setProcessingReqId] = useState<string | null>(null);
   const [confirmState, setConfirmState] = useState<{
     title: string;
@@ -142,6 +153,30 @@ export function PersonalDebtsWorkspace({
       setMobileDetailOpen(false);
     }
   }, [ledgers, selectedId]);
+
+  const todayIso = useMemo(() => new Date().toISOString().slice(0, 10), []);
+
+  // One-time due-date reminder alert when overdue/due-today debts exist
+  useEffect(() => {
+    if (dueAlertNotifiedRef.current || ledgers.length === 0) return;
+    const dueList = ledgers.filter(
+      (l) => l.currentBalance > 0 && l.dueDate && l.dueDate <= todayIso
+    );
+    if (dueList.length > 0) {
+      dueAlertNotifiedRef.current = true;
+      const first = dueList[0];
+      pushToast({
+        title:
+          dueList.length === 1
+            ? `Khoản nợ ${first.personName} đã đến hạn`
+            : `${dueList.length} khoản nợ đã đến hạn trả`,
+        description: `${first.personName}: ${formatVND(first.currentBalance)} · Hẹn ${formatFullDate(
+          first.dueDate!
+        )}`,
+        tone: 'info',
+      });
+    }
+  }, [ledgers, todayIso, pushToast]);
 
   const activeLedger: PersonalDebtLedger | null = useMemo(
     () => ledgers.find((l) => l.id === selectedId) || null,
@@ -255,6 +290,7 @@ export function PersonalDebtsWorkspace({
         initialAmount: parsedNewInitial.total,
         entryDate: newEntryDate,
         note: newNote.trim(),
+        dueDate: newDueDate || undefined,
       });
       setSelectedId(id);
       setMobileDetailOpen(true);
@@ -262,6 +298,7 @@ export function PersonalDebtsWorkspace({
       setNewPersonName('');
       setNewInitialRaw('');
       setNewNote('');
+      setNewDueDate('');
       setNewDirection('they_owe_me');
       setNewEntryDate(new Date().toISOString().slice(0, 10));
       pushToast({
@@ -277,6 +314,76 @@ export function PersonalDebtsWorkspace({
     } finally {
       setCreating(false);
     }
+  };
+
+  const handleApplySmartPersonalInput = async (parsed: ParsedNaturalInput) => {
+    if (!user || !parsed.personName || parsed.amount <= 0) return;
+
+    const norm = (s: string) =>
+      s
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/đ/g, 'd')
+        .replace(/Đ/g, 'D')
+        .trim()
+        .toLowerCase();
+
+    const targetNeedle = norm(parsed.personName);
+    const existing =
+      ledgers.find((l) => norm(l.personName) === targetNeedle) ||
+      ledgers.find((l) => norm(l.personName).includes(targetNeedle) || targetNeedle.includes(norm(l.personName)));
+
+    const dateStr = parsed.entryDate || todayIso;
+
+    if (existing) {
+      const existingEntries =
+        activeLedger?.id === existing.id
+          ? entries
+          : await fetchPersonalDebtEntries(user.uid, existing.id);
+      const res = await addPersonalDebtEntries(
+        user.uid,
+        existing,
+        existingEntries,
+        {
+          type: parsed.debtEntryType || 'add',
+          amounts: [parsed.amount],
+          entryDate: dateStr,
+          note: parsed.note || parsed.title || '',
+        },
+        profile,
+        user.displayName || 'Chủ sổ'
+      );
+      if (parsed.dueDate) {
+        await updatePersonalDebtDueDate(user.uid, existing, parsed.dueDate);
+      }
+      setSelectedId(existing.id);
+      setMobileDetailOpen(true);
+      pushToast({
+        title:
+          parsed.debtEntryType === 'subtract'
+            ? `Đã trừ -${formatShortK(parsed.amount)} sổ ${existing.personName}`
+            : `Đã ghi +${formatShortK(parsed.amount)} vào sổ ${existing.personName}`,
+        description: `Số dư mới: ${formatVND(res.nextBalance)}`,
+        tone: 'success',
+      });
+      return;
+    }
+
+    const id = await createPersonalDebtLedger(user.uid, {
+      personName: parsed.personName,
+      direction: parsed.debtDirection || 'they_owe_me',
+      initialAmount: parsed.amount,
+      entryDate: dateStr,
+      note: parsed.note || parsed.title || '',
+      dueDate: parsed.dueDate || undefined,
+    });
+    setSelectedId(id);
+    setMobileDetailOpen(true);
+    pushToast({
+      title: `Đã tạo sổ ${parsed.personName} (${formatShortK(parsed.amount)})`,
+      description: parsed.dueDate ? `Hẹn trả ngày ${formatFullDate(parsed.dueDate)}` : undefined,
+      tone: 'success',
+    });
   };
 
   const handleAddEntry = async (e: React.FormEvent) => {
@@ -418,6 +525,7 @@ export function PersonalDebtsWorkspace({
         personName: editName.trim(),
         direction: editDirection,
         note: editNote.trim(),
+        dueDate: editDueDate,
       });
       setEditingMeta(false);
       pushToast({ title: 'Đã cập nhật thông tin sổ nợ', tone: 'success' });
@@ -432,6 +540,7 @@ export function PersonalDebtsWorkspace({
     setEditName(ledger.personName);
     setEditDirection(ledger.direction);
     setEditNote(ledger.note || '');
+    setEditDueDate(ledger.dueDate || '');
     setEditingMeta(true);
   };
 
@@ -495,8 +604,15 @@ export function PersonalDebtsWorkspace({
 
   return (
     <div className="space-y-4">
-      {/* Top Search + Filter Funnel & Compact 2x2 Stats Grid */}
+      {/* Top Smart Quick Add + Search + Filter Funnel & Compact 2x2 Stats Grid */}
       <div className={`${mobileDetailOpen ? 'hidden lg:block' : 'block'} space-y-3`}>
+        <SmartQuickAddBar
+          mode="personal"
+          memberNames={ledgers.map((l) => l.personName)}
+          currentUserName={profile?.displayName || user?.displayName || ''}
+          onApplyParsed={handleApplySmartPersonalInput}
+        />
+
         {/* Search Bar + Filter Funnel Button */}
         <div className="flex items-center gap-2">
           <div className="relative flex-1 min-w-0">
@@ -807,7 +923,25 @@ export function PersonalDebtsWorkspace({
                           </div>
                           {!isSettled && (
                             <div className="text-[11px] font-mono text-[#8C7B9B] whitespace-nowrap">
-                              {item.entryCount} dòng
+                              {item.dueDate ? (
+                                <span
+                                  className={
+                                    item.dueDate < todayIso
+                                      ? 'text-rose-500 dark:text-rose-400 font-semibold'
+                                      : item.dueDate === todayIso
+                                      ? 'text-amber-600 dark:text-amber-400 font-semibold'
+                                      : 'text-[#8C7B9B]'
+                                  }
+                                >
+                                  {item.dueDate < todayIso
+                                    ? `Quá hạn ${formatShortDate(item.dueDate)}`
+                                    : item.dueDate === todayIso
+                                    ? 'Hạn hôm nay'
+                                    : `Hẹn ${formatShortDate(item.dueDate)}`}
+                                </span>
+                              ) : (
+                                `${item.entryCount} dòng`
+                              )}
                             </div>
                           )}
                         </div>
@@ -861,6 +995,26 @@ export function PersonalDebtsWorkspace({
                             {activeLedger.note}
                           </p>
                         )}
+                        {activeLedger.dueDate && displayBalance > 0 && (
+                          <div
+                            className={`inline-flex items-center gap-1 text-[11px] font-semibold mt-1 ${
+                              activeLedger.dueDate < todayIso
+                                ? 'text-rose-600 dark:text-rose-400'
+                                : activeLedger.dueDate === todayIso
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : 'text-[#7C6B8B] dark:text-[#A495B5]'
+                            }`}
+                          >
+                            <Bell className="w-3 h-3 shrink-0" />
+                            <span>
+                              {activeLedger.dueDate < todayIso
+                                ? `Quá hạn trả (${formatFullDate(activeLedger.dueDate)})`
+                                : activeLedger.dueDate === todayIso
+                                ? 'Đến hạn trả hôm nay'
+                                : `Hẹn trả: ${formatFullDate(activeLedger.dueDate)}`}
+                            </span>
+                          </div>
+                        )}
                       </div>
                     </div>
 
@@ -871,6 +1025,7 @@ export function PersonalDebtsWorkspace({
                           setEditName(activeLedger.personName);
                           setEditDirection(activeLedger.direction);
                           setEditNote(activeLedger.note || '');
+                          setEditDueDate(activeLedger.dueDate || '');
                           setEditingMeta((v) => !v);
                         }}
                         aria-label="Sửa tên hoặc ghi chú"
@@ -913,13 +1068,26 @@ export function PersonalDebtsWorkspace({
                           <option value="i_owe_them">Mình nợ họ</option>
                         </select>
                       </div>
-                      <input
-                        type="text"
-                        value={editNote}
-                        onChange={(e) => setEditNote(e.target.value)}
-                        placeholder="Ghi chú chung (tùy chọn)"
-                        className="w-full h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
-                      />
+                      <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
+                        <input
+                          type="text"
+                          value={editNote}
+                          onChange={(e) => setEditNote(e.target.value)}
+                          placeholder="Ghi chú chung (tùy chọn)"
+                          className="h-9 px-3 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs text-[#2D2235] dark:text-[#FFF8FB]"
+                        />
+                        <div className="flex items-center gap-1.5">
+                          <span className="text-[11px] font-semibold text-[#6A5978] dark:text-[#A495B5] whitespace-nowrap shrink-0">
+                            Hẹn trả:
+                          </span>
+                          <input
+                            type="date"
+                            value={editDueDate}
+                            onChange={(e) => setEditDueDate(e.target.value)}
+                            className="flex-1 min-w-0 h-9 px-2.5 rounded-xl bg-white dark:bg-[#201A29] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB]"
+                          />
+                        </div>
+                      </div>
                       <div className="flex justify-end gap-2">
                         <button
                           type="button"
@@ -969,6 +1137,17 @@ export function PersonalDebtsWorkspace({
                     </div>
 
                     <div className="flex items-center gap-2 flex-wrap">
+                      {displayBalance > 0 && (
+                        <button
+                          type="button"
+                          onClick={() => setShowReminderModal(true)}
+                          className="h-10 px-3.5 rounded-2xl border border-amber-200 dark:border-amber-500/35 bg-amber-50/70 dark:bg-amber-950/30 hover:bg-amber-100/70 dark:hover:bg-amber-950/50 text-amber-700 dark:text-amber-300 text-xs font-display font-bold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap"
+                        >
+                          <MessageSquareHeart className="w-3.5 h-3.5 shrink-0" />
+                          Nhắc nợ khéo
+                        </button>
+                      )}
+
                       <button
                         type="button"
                         onClick={handleCopyPlainNote}
@@ -1521,18 +1700,31 @@ export function PersonalDebtsWorkspace({
                 </div>
               </div>
 
-              <div>
-                <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
-                  Ghi chú ban đầu (tùy chọn)
-                </label>
-                <input
-                  type="text"
-                  maxLength={150}
-                  value={newNote}
-                  onChange={(e) => setNewNote(e.target.value)}
-                  placeholder="VD: Tiền ứng hôm đi chơi, tiền cơm..."
-                  className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
-                />
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                <div>
+                  <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
+                    Ngày hẹn trả (tùy chọn)
+                  </label>
+                  <input
+                    type="date"
+                    value={newDueDate}
+                    onChange={(e) => setNewDueDate(e.target.value)}
+                    className="w-full h-11 px-3 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-xs font-mono text-[#2D2235] dark:text-[#FFF8FB] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                  />
+                </div>
+                <div>
+                  <label className="block text-xs font-semibold text-[#564664] dark:text-[#A495B5] mb-1.5">
+                    Ghi chú ban đầu (tùy chọn)
+                  </label>
+                  <input
+                    type="text"
+                    maxLength={150}
+                    value={newNote}
+                    onChange={(e) => setNewNote(e.target.value)}
+                    placeholder="VD: Tiền ứng hôm đi chơi..."
+                    className="w-full h-11 px-3.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
+                  />
+                </div>
               </div>
 
               <div className="pt-1 pb-safe">
@@ -1555,6 +1747,32 @@ export function PersonalDebtsWorkspace({
           ledger={{ ...activeLedger, currentBalance: displayBalance }}
           entries={entries}
           onClose={() => setShowSlipModal(false)}
+        />
+      )}
+
+      {/* Polite Debt Reminder & Shareable VietQR Card Modal */}
+      {showReminderModal && activeLedger && (
+        <SmartReminderModal
+          open={showReminderModal}
+          personName={activeLedger.personName}
+          amount={displayBalance}
+          direction={activeLedger.direction}
+          initialDueDate={activeLedger.dueDate || ''}
+          bankCode={profile?.bankCode}
+          bankAccount={profile?.bankAccount}
+          bankAccountName={profile?.bankAccountName}
+          shareUrl={
+            activeLedger.shareToken ? buildPersonalDebtShareUrl(activeLedger.shareToken) : null
+          }
+          onSaveDueDate={async (nextDate) => {
+            if (!user) return;
+            await updatePersonalDebtDueDate(user.uid, activeLedger, nextDate);
+            pushToast({
+              title: nextDate ? `Đã đặt hẹn trả ${formatFullDate(nextDate)}` : 'Đã xóa ngày hẹn trả',
+              tone: 'success',
+            });
+          }}
+          onClose={() => setShowReminderModal(false)}
         />
       )}
 
@@ -1631,20 +1849,6 @@ export function PersonalDebtsWorkspace({
                 },
               ] as DockItem[])
         }
-      />
-
-      <ConfirmDialog
-        open={Boolean(confirmState)}
-        title={confirmState?.title || ''}
-        description={confirmState?.description || ''}
-        confirmLabel={confirmState?.confirmLabel || 'Xác nhận xóa'}
-        tone={confirmState?.tone || 'danger'}
-        onCancel={() => setConfirmState(null)}
-        onConfirm={async () => {
-          if (confirmState) {
-            await confirmState.onConfirm();
-          }
-        }}
       />
 
       <ConfirmDialog

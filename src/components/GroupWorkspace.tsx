@@ -4,6 +4,7 @@ import {
   ArrowRight,
   Bell,
   BookOpen,
+  Camera,
   Check,
   CheckCircle2,
   ChevronRight,
@@ -33,12 +34,14 @@ import {
 } from '../hooks/useGroupWorkspace';
 import {
   calculateMemberBalances,
+  computeEqualSplits,
   formatCompactVND,
   formatVND,
   simplifyDebts,
   type DebtTransfer,
 } from '../lib/splitting';
 import {
+  addExpense,
   deleteExpense,
   deleteSettlement,
   recordSettlement,
@@ -47,6 +50,7 @@ import {
   updateGroupDetails,
   updateGroupMetaQuick,
   type ActorInfo,
+  type ExpenseInput,
 } from '../lib/firestoreService';
 import {
   EXPENSE_CATEGORY_LABELS,
@@ -74,10 +78,23 @@ import { SwipeableListItem, type SwipeAction } from './SwipeableListItem';
 import { ListLoadingSkeleton } from './LoadingVisuals';
 import { PWAInstallButton } from './PWAControls';
 import { ConfirmDialog } from './ConfirmDialog';
+import { BillScannerModal } from './BillScannerModal';
+import { SmartQuickAddBar } from './SmartQuickAddBar';
+import { RecurringAndFundPanel } from './RecurringAndFundPanel';
+import { AnalyticsWrapUpPanel } from './AnalyticsWrapUpPanel';
+import type { ParsedNaturalInput } from '../lib/aiSmartApi';
 import { usePersonalDebts } from '../hooks/usePersonalDebts';
 import { formatShortK } from '../lib/personalDebtService';
 
-type WorkspaceTab = 'overview' | 'debts' | 'transactions' | 'members' | 'activity' | 'settings';
+type WorkspaceTab =
+  | 'overview'
+  | 'debts'
+  | 'transactions'
+  | 'fund'
+  | 'analytics'
+  | 'members'
+  | 'activity'
+  | 'settings';
 
 const CATEGORY_BAR_COLORS: Record<ExpenseCategory, string> = {
   an_uong: 'bg-rose-400 dark:bg-rose-400',
@@ -118,6 +135,8 @@ export function GroupWorkspace({
     activities,
     shareLinks,
     pendingApprovalList,
+    recurringExpenses,
+    fundEntries,
     myMember,
     myPermissions,
     isGuestMode,
@@ -249,6 +268,7 @@ export function GroupWorkspace({
   const [showBankSettings, setShowBankSettings] = useState(false);
   const [showShareModal, setShowShareModal] = useState(false);
   const [showExpenseForm, setShowExpenseForm] = useState(false);
+  const [showBillScanner, setShowBillScanner] = useState(false);
   const [editingExpense, setEditingExpense] = useState<Expense | null>(null);
   const [selectedExpense, setSelectedExpense] = useState<Expense | null>(null);
   const [debtSlipSource, setDebtSlipSource] = useState<DebtSlipSource | null>(null);
@@ -461,6 +481,104 @@ export function GroupWorkspace({
       title: 'Đã ghi nhận thanh toán',
       description: `${transfer.fromMemberName} -> ${transfer.toMemberName}: ${formatVND(transfer.amount)}`,
       tone: 'success',
+    });
+  };
+
+  const normalizeMatch = (value: string) =>
+    value
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/đ/g, 'd')
+      .replace(/Đ/g, 'D')
+      .trim()
+      .toLowerCase();
+
+  const handleSaveSmartExpense = async (input: ExpenseInput) => {
+    if (!group || !myPermissions.canAddExpense) return;
+    if (requiresApproval) {
+      await submitPendingGroupChange({
+        groupId: group.id,
+        changeType: 'expense_create',
+        shareToken: isGuestMode ? guestAccess?.tokenId || '' : '',
+        proposerUid: isGuestMode ? '' : actor.uid,
+        proposerName: actor.name,
+        summary: `Đề xuất khoản chi "${input.title}" (${formatVND(input.amount)})`,
+        payload: input,
+      });
+      pushToast({
+        title: 'Đã gửi đề xuất khoản chi chờ duyệt',
+        description: `${input.title} · ${formatVND(input.amount)}`,
+        tone: 'info',
+      });
+      return;
+    }
+    await addExpense(group.id, totalExpenseAmount, input, actor);
+    pushToast({
+      title: 'Đã thêm khoản chi mới',
+      description: `${input.title} · ${formatVND(input.amount)}`,
+      tone: 'success',
+    });
+  };
+
+  const handleApplySmartGroupInput = async (parsed: ParsedNaturalInput) => {
+    if (!group || members.length === 0) return;
+
+    const matchMember = (name: string) => {
+      const needle = normalizeMatch(name);
+      if (!needle) return undefined;
+      return (
+        members.find((m) => normalizeMatch(m.name) === needle) ||
+        members.find((m) => normalizeMatch(m.name).includes(needle)) ||
+        members.find((m) => needle.includes(normalizeMatch(m.name)))
+      );
+    };
+
+    const payer =
+      (parsed.paidByName ? matchMember(parsed.paidByName) : undefined) ||
+      myMember ||
+      members[0];
+
+    let targetMembers = members;
+    if (parsed.participantNames && parsed.participantNames.length > 0) {
+      const matched = parsed.participantNames
+        .map((n) => matchMember(n))
+        .filter((m): m is NonNullable<typeof m> => Boolean(m));
+      if (matched.length > 0) {
+        const uniqueIds = new Set<string>();
+        targetMembers = matched.filter((m) => {
+          if (uniqueIds.has(m.id)) return false;
+          uniqueIds.add(m.id);
+          return true;
+        });
+      }
+    }
+    if (parsed.excludedNames && parsed.excludedNames.length > 0) {
+      const excludedIds = new Set(
+        parsed.excludedNames
+          .map((n) => matchMember(n)?.id)
+          .filter((id): id is string => Boolean(id))
+      );
+      const remaining = targetMembers.filter((m) => !excludedIds.has(m.id));
+      if (remaining.length > 0) {
+        targetMembers = remaining;
+      }
+    }
+
+    const splits = computeEqualSplits(
+      parsed.amount,
+      targetMembers.map((m) => ({ id: m.id, name: m.name }))
+    );
+
+    await handleSaveSmartExpense({
+      title: parsed.title || 'Khoản chi mới',
+      amount: parsed.amount,
+      category: parsed.category || 'an_uong',
+      paidByMemberId: payer.id,
+      paidByName: payer.name,
+      splitType: 'equal',
+      splits,
+      note: parsed.note || '',
+      expenseDate: parsed.entryDate || new Date().toISOString().slice(0, 10),
     });
   };
 
@@ -990,17 +1108,28 @@ export function GroupWorkspace({
                 )}
 
                 {group && myPermissions.canAddExpense && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setEditingExpense(null);
-                      setShowExpenseForm(true);
-                    }}
-                    className="hidden lg:inline-flex h-10 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.97] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
-                  >
-                    <Plus className="w-4 h-4" />
-                    <span>Thêm chi</span>
-                  </button>
+                  <>
+                    <button
+                      type="button"
+                      onClick={() => setShowBillScanner(true)}
+                      className="h-9 sm:h-10 px-2.5 sm:px-3 rounded-2xl border border-rose-200/80 dark:border-[#342942] bg-white dark:bg-[#221B2D] text-[#564664] dark:text-[#FFF8FB] hover:bg-rose-50 dark:hover:bg-[#332842] text-xs font-semibold inline-flex items-center gap-1.5 transition-colors whitespace-nowrap shrink-0"
+                    >
+                      <Camera className="w-4 h-4 text-rose-500 dark:text-rose-400 shrink-0" />
+                      <span className="hidden sm:inline">Quét bill AI</span>
+                    </button>
+
+                    <button
+                      type="button"
+                      onClick={() => {
+                        setEditingExpense(null);
+                        setShowExpenseForm(true);
+                      }}
+                      className="hidden lg:inline-flex h-10 px-4 rounded-2xl bg-gradient-to-r from-rose-500 to-pink-500 hover:from-rose-600 hover:to-pink-600 active:scale-[0.97] text-white text-xs font-display font-bold shadow-[0_6px_16px_-4px_rgba(244,63,94,0.45)] items-center gap-1.5 transition-all whitespace-nowrap shrink-0"
+                    >
+                      <Plus className="w-4 h-4" />
+                      <span>Thêm chi</span>
+                    </button>
+                  </>
                 )}
               </>
             )}
@@ -1109,6 +1238,8 @@ export function GroupWorkspace({
                         : 'Tổng kết',
                     ],
                     ['transactions', `Giao dịch (${expenses.length + settlements.length})`],
+                    ['fund', 'Quỹ & Định kỳ'],
+                    ['analytics', 'Thống kê'],
                     ['members', `Thành viên (${members.length})`],
                     ['activity', 'Hoạt động'],
                     ['settings', 'Cài đặt'],
@@ -1495,6 +1626,16 @@ export function GroupWorkspace({
                         </button>
                       )}
                     </div>
+
+                    {/* Smart Natural Language & Voice Quick Add */}
+                    {myPermissions.canAddExpense && (
+                      <SmartQuickAddBar
+                        mode="group"
+                        memberNames={members.map((m) => m.name)}
+                        currentUserName={actor.name}
+                        onApplyParsed={handleApplySmartGroupInput}
+                      />
+                    )}
 
                     {/* 2x2 / 4-Column Compact KPI Grid */}
                     <div className="grid grid-cols-2 lg:grid-cols-4 gap-2.5 sm:gap-3">
@@ -2102,6 +2243,36 @@ export function GroupWorkspace({
                   </div>
                 )}
 
+                {/* TAB 3B: RECURRING EXPENSES & SHARED GROUP FUND */}
+                {tab === 'fund' && (
+                  <RecurringAndFundPanel
+                    groupId={group.id}
+                    currentTotalExpense={totalExpenseAmount}
+                    members={members}
+                    recurringExpenses={recurringExpenses}
+                    fundEntries={fundEntries}
+                    canEdit={myPermissions.canAddExpense && !requiresApproval}
+                    canDelete={myPermissions.canDeleteExpense && !requiresApproval}
+                    actor={actor}
+                    onNotify={(title, description, tone) =>
+                      pushToast({
+                        title,
+                        description,
+                        tone: tone === 'error' ? 'warning' : tone || 'success',
+                      })
+                    }
+                  />
+                )}
+
+                {/* TAB 3C: ANALYTICS & TRIP/MONTH WRAP-UP CARD */}
+                {tab === 'analytics' && (
+                  <AnalyticsWrapUpPanel
+                    group={group}
+                    members={members}
+                    expenses={expenses}
+                  />
+                )}
+
                 {/* TAB 4: MEMBERS & GRANULAR ROLES */}
                 {tab === 'members' && (
                   <MembersAndRolesPanel
@@ -2331,6 +2502,19 @@ export function GroupWorkspace({
           onClose={() => {
             setShowExpenseForm(false);
             setEditingExpense(null);
+          }}
+        />
+      )}
+
+      {showBillScanner && group && (
+        <BillScannerModal
+          open={showBillScanner}
+          members={members}
+          defaultPayerId={myMember?.id || members[0]?.id || ''}
+          onClose={() => setShowBillScanner(false)}
+          onConfirmExpense={async (input) => {
+            await handleSaveSmartExpense(input);
+            setShowBillScanner(false);
           }}
         />
       )}

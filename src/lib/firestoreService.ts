@@ -33,6 +33,8 @@ import {
   type ExpenseSplit,
   type Group,
   type GroupCategory,
+  type GroupFundEntry,
+  type GroupFundEntryType,
   type GroupMember,
   type MemberPermissions,
   type MemberRole,
@@ -42,6 +44,8 @@ import {
   type PendingExpensePayload,
   type PendingGroupChange,
   type PendingSettlementPayload,
+  type RecurringCadence,
+  type RecurringExpense,
   type Settlement,
   type SettlementMethod,
   type ShareAccessMode,
@@ -1788,4 +1792,340 @@ export async function rejectPendingGroupChange(
     handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}/pendingChanges/${change.id}`);
   }
 }
+
+// =========================================================================
+// Recurring Expenses (Khoản chi định kỳ: tiền nhà, điện nước, Netflix...)
+// =========================================================================
+
+export function computeNextDueDate(
+  currentDueDate: string,
+  cadence: RecurringCadence,
+  dayOfPeriod: number
+): string {
+  const base = /^\d{4}-\d{2}-\d{2}$/.test(currentDueDate)
+    ? new Date(`${currentDueDate}T00:00:00`)
+    : new Date();
+
+  if (cadence === 'weekly') {
+    const next = new Date(base.getTime());
+    next.setDate(next.getDate() + 7);
+    return next.toISOString().slice(0, 10);
+  }
+
+  // monthly
+  const year = base.getFullYear();
+  const month = base.getMonth() + 1; // next month
+  const targetYear = year + Math.floor(month / 12);
+  const targetMonth = month % 12;
+  const maxDay = new Date(targetYear, targetMonth + 1, 0).getDate();
+  const clampedDay = Math.max(1, Math.min(maxDay, Math.round(dayOfPeriod || base.getDate())));
+  const mm = String(targetMonth + 1).padStart(2, '0');
+  const dd = String(clampedDay).padStart(2, '0');
+  return `${targetYear}-${mm}-${dd}`;
+}
+
+export async function addRecurringExpense(
+  groupId: string,
+  input: {
+    title: string;
+    amount: number;
+    category: ExpenseCategory;
+    paidByMemberId: string;
+    paidByName: string;
+    splitType: SplitType;
+    splits: ExpenseSplit[];
+    cadence: RecurringCadence;
+    dayOfPeriod: number;
+    nextDueDate: string;
+    note: string;
+  },
+  actor: ActorInfo
+): Promise<string> {
+  const recId = generateSafeId('rec', 14);
+  const cleanTitle = sanitizeStr(input.title, SCHEMA_LIMITS.EXPENSE_TITLE_MAX);
+  const cleanNote = sanitizeStr(input.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX);
+  const amount = Math.round(input.amount);
+  const cleanSplits = input.splits.slice(0, SCHEMA_LIMITS.MAX_MEMBERS).map((s) => ({
+    memberId: s.memberId,
+    memberName: sanitizeStr(s.memberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+    amount: Math.max(0, Math.round(s.amount)),
+    percentage: Math.max(0, Math.min(100, Number(s.percentage.toFixed(2)))),
+  }));
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'groups', groupId, 'recurringExpenses', recId), {
+    groupId,
+    title: cleanTitle,
+    amount,
+    category: input.category,
+    paidByMemberId: input.paidByMemberId,
+    paidByName: sanitizeStr(input.paidByName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+    splitType: input.splitType,
+    splits: cleanSplits,
+    cadence: input.cadence,
+    dayOfPeriod: Math.max(1, Math.min(31, Math.round(input.dayOfPeriod))),
+    nextDueDate: sanitizeStr(input.nextDueDate || new Date().toISOString().slice(0, 10), 30),
+    lastGeneratedDate: '',
+    active: true,
+    note: cleanNote,
+    createdByUid: actor.uid,
+    createdByName: sanitizeStr(actor.name || 'Thành viên', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Thành viên',
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  const cadenceLabel = input.cadence === 'monthly' ? 'hàng tháng' : 'hàng tuần';
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action: 'recurring_created',
+      actor,
+      targetId: recId,
+      targetLabel: cleanTitle,
+      summary: `${actor.name} đã tạo lịch chi định kỳ "${cleanTitle}" (${formatVND(amount)} · ${cadenceLabel})`,
+    })
+  );
+
+  try {
+    await batch.commit();
+    return recId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `groups/${groupId}/recurringExpenses/${recId}`);
+  }
+}
+
+export async function generateExpenseFromRecurring(
+  groupId: string,
+  currentTotalExpense: number,
+  recurring: RecurringExpense,
+  actor: ActorInfo,
+  overrideAmount?: number
+): Promise<string> {
+  const expenseId = generateSafeId('exp', 14);
+  const today = new Date().toISOString().slice(0, 10);
+  const amount = Math.round(overrideAmount && overrideAmount > 0 ? overrideAmount : recurring.amount);
+  const nextDue = computeNextDueDate(recurring.nextDueDate || today, recurring.cadence, recurring.dayOfPeriod);
+
+  // Recalculate split amounts proportionally if overrideAmount differs
+  const cleanSplits = recurring.splits.slice(0, SCHEMA_LIMITS.MAX_MEMBERS).map((s, idx, arr) => {
+    if (amount === recurring.amount) {
+      return {
+        memberId: s.memberId,
+        memberName: sanitizeStr(s.memberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+        amount: Math.max(0, Math.round(s.amount)),
+        percentage: Math.max(0, Math.min(100, Number(s.percentage.toFixed(2)))),
+      };
+    }
+    const share =
+      idx === arr.length - 1
+        ? Math.max(
+            0,
+            amount -
+              arr
+                .slice(0, -1)
+                .reduce((sum, prev) => sum + Math.round((amount * prev.percentage) / 100), 0)
+          )
+        : Math.round((amount * s.percentage) / 100);
+    return {
+      memberId: s.memberId,
+      memberName: sanitizeStr(s.memberName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+      amount: Math.max(0, share),
+      percentage: Math.max(0, Math.min(100, Number(s.percentage.toFixed(2)))),
+    };
+  });
+
+  const cycleTag =
+    recurring.cadence === 'monthly'
+      ? `T${Number(today.slice(5, 7))}/${today.slice(0, 4)}`
+      : `Tuần ${today.slice(8, 10)}/${today.slice(5, 7)}`;
+  const expTitle = sanitizeStr(`${recurring.title} (${cycleTag})`, SCHEMA_LIMITS.EXPENSE_TITLE_MAX);
+  const safeActorName = sanitizeStr(actor.name || 'Thành viên', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Thành viên';
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'groups', groupId, 'expenses', expenseId), {
+    groupId,
+    title: expTitle,
+    amount,
+    category: recurring.category,
+    paidByMemberId: recurring.paidByMemberId,
+    paidByName: sanitizeStr(recurring.paidByName, SCHEMA_LIMITS.MEMBER_NAME_MAX),
+    splitType: recurring.splitType,
+    splits: cleanSplits,
+    note: sanitizeStr(recurring.note || 'Tạo tự động từ khoản chi định kỳ', SCHEMA_LIMITS.EXPENSE_NOTE_MAX),
+    expenseDate: today,
+    createdByUid: actor.uid,
+    createdByName: safeActorName,
+    lastEditedByUid: actor.uid,
+    lastEditedByName: safeActorName,
+    editCount: 0,
+    createdAt: serverTimestamp(),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'groups', groupId), {
+    totalExpense: Math.max(0, Math.round(currentTotalExpense + amount)),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'groups', groupId, 'recurringExpenses', recurring.id), {
+    nextDueDate: nextDue,
+    lastGeneratedDate: today,
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action: 'recurring_generated',
+      actor,
+      targetId: expenseId,
+      targetLabel: expTitle,
+      summary: `${safeActorName} đã chốt kỳ khoản định kỳ "${expTitle}" (${formatVND(amount)})`,
+    })
+  );
+
+  try {
+    await batch.commit();
+    return expenseId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `groups/${groupId}/expenses/${expenseId}`);
+  }
+}
+
+export async function toggleRecurringExpenseActive(
+  groupId: string,
+  recurring: RecurringExpense,
+  nextActive: boolean
+): Promise<void> {
+  try {
+    await updateDoc(doc(db, 'groups', groupId, 'recurringExpenses', recurring.id), {
+      active: nextActive,
+      updatedAt: serverTimestamp(),
+    });
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `groups/${groupId}/recurringExpenses/${recurring.id}`);
+  }
+}
+
+export async function deleteRecurringExpense(
+  groupId: string,
+  recurring: RecurringExpense,
+  actor: ActorInfo
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'groups', groupId, 'recurringExpenses', recurring.id));
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action: 'recurring_deleted',
+      actor,
+      targetId: recurring.id,
+      targetLabel: recurring.title,
+      summary: `${actor.name} đã xóa khoản chi định kỳ "${recurring.title}"`,
+    })
+  );
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `groups/${groupId}/recurringExpenses/${recurring.id}`);
+  }
+}
+
+// =========================================================================
+// Shared Group Fund (Quỹ chung nhóm — đóng quỹ trước & trừ dần)
+// =========================================================================
+
+export async function addGroupFundEntry(
+  groupId: string,
+  input: {
+    type: GroupFundEntryType;
+    title: string;
+    amount: number;
+    memberId: string;
+    memberName: string;
+    category: ExpenseCategory;
+    entryDate: string;
+    note: string;
+  },
+  actor: ActorInfo
+): Promise<string> {
+  const entryId = generateSafeId('fnd', 14);
+  const cleanTitle = sanitizeStr(input.title, SCHEMA_LIMITS.EXPENSE_TITLE_MAX);
+  const cleanNote = sanitizeStr(input.note || '', SCHEMA_LIMITS.EXPENSE_NOTE_MAX);
+  const amount = Math.round(input.amount);
+  const safeActorName = sanitizeStr(actor.name || 'Thành viên', SCHEMA_LIMITS.MEMBER_NAME_MAX) || 'Thành viên';
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'groups', groupId, 'fundEntries', entryId), {
+    groupId,
+    type: input.type,
+    title: cleanTitle,
+    amount,
+    memberId: sanitizeStr(input.memberId || '', SCHEMA_LIMITS.MAX_ID_LEN),
+    memberName: sanitizeStr(input.memberName || '', SCHEMA_LIMITS.MEMBER_NAME_MAX),
+    category: input.category,
+    entryDate: sanitizeStr(input.entryDate || new Date().toISOString().slice(0, 10), 30),
+    note: cleanNote,
+    createdByUid: actor.uid,
+    createdByName: safeActorName,
+    createdAt: serverTimestamp(),
+  });
+
+  const action: ActivityAction =
+    input.type === 'contribute' ? 'fund_contributed' : 'fund_spent';
+  const summary =
+    input.type === 'contribute'
+      ? `${safeActorName} ghi nhận ${input.memberName || 'thành viên'} đóng quỹ chung ${formatVND(amount)} (${cleanTitle})`
+      : input.type === 'refund'
+      ? `${safeActorName} hoàn quỹ ${formatVND(amount)} cho ${input.memberName || 'thành viên'} (${cleanTitle})`
+      : `${safeActorName} chi từ quỹ chung ${formatVND(amount)} cho "${cleanTitle}"`;
+
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action,
+      actor,
+      targetId: entryId,
+      targetLabel: cleanTitle,
+      summary,
+    })
+  );
+
+  try {
+    await batch.commit();
+    return entryId;
+  } catch (error) {
+    handleFirestoreError(error, OperationType.CREATE, `groups/${groupId}/fundEntries/${entryId}`);
+  }
+}
+
+export async function deleteGroupFundEntry(
+  groupId: string,
+  entry: GroupFundEntry,
+  actor: ActorInfo
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'groups', groupId, 'fundEntries', entry.id));
+  batch.set(
+    doc(db, 'groups', groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId,
+      action: 'fund_deleted',
+      actor,
+      targetId: entry.id,
+      targetLabel: entry.title,
+      summary: `${actor.name} đã xóa giao dịch quỹ chung "${entry.title}" (${formatVND(entry.amount)})`,
+    })
+  );
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `groups/${groupId}/fundEntries/${entry.id}`);
+  }
+}
+
 
