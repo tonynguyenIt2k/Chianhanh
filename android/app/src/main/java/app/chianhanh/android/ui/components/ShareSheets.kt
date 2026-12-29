@@ -18,6 +18,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Check
 import androidx.compose.material.icons.rounded.ContentCopy
+import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
@@ -71,6 +72,7 @@ fun ShareLinksBottomSheet(
     busy: Boolean,
     onCreateLink: (accessMode: String, onUrlReady: (String) -> Unit) -> Unit,
     onToggleLink: (ShareLink) -> Unit,
+    onDeleteLink: (ShareLink) -> Unit,
     onCopied: (String) -> Unit,
     onDismiss: () -> Unit
 ) {
@@ -243,14 +245,29 @@ fun ShareLinksBottomSheet(
 
                 HorizontalDivider(color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f))
 
-                Text(
-                    text = "Đường dẫn đã tạo (${shareLinks.size})",
-                    style = MaterialTheme.typography.labelLarge,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Đường dẫn đã tạo (${shareLinks.size})",
+                        style = MaterialTheme.typography.labelLarge,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    if (shareLinks.isNotEmpty()) {
+                        Text(
+                            text = "Vuốt mạnh sang trái để xóa",
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false
+                        )
+                    }
+                }
 
                 if (shareLinks.isEmpty()) {
                     Text(
@@ -264,108 +281,136 @@ fun ShareLinksBottomSheet(
                             val url = "${BuildConfig.APP_URL}/?share=${link.tokenId}"
                             val modeLabel = CategoryLabels.shareModeLabel(link.accessMode)
                             val rowShape = RoundedCornerShape(16.dp)
-                            Column(
-                                modifier = Modifier
-                                    .fillMaxWidth()
-                                    .clip(rowShape)
-                                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f))
-                                    .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), rowShape)
-                                    .padding(12.dp),
-                                verticalArrangement = Arrangement.spacedBy(8.dp)
-                            ) {
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.SpaceBetween,
-                                    verticalAlignment = Alignment.CenterVertically
-                                ) {
-                                    Text(
-                                        text = "Quyền $modeLabel",
-                                        style = MaterialTheme.typography.titleMedium,
-                                        color = MaterialTheme.colorScheme.onSurface,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false,
-                                        overflow = TextOverflow.Ellipsis,
-                                        modifier = Modifier.weight(1f)
+                            SwipeRevealCard(
+                                rowId = "share_${link.tokenId}",
+                                shape = rowShape,
+                                actions = listOf(
+                                    SwipeActionItem(
+                                        id = "del_link",
+                                        label = "Xóa",
+                                        icon = Icons.Rounded.DeleteOutline,
+                                        tone = SwipeActionTone.ROSE,
+                                        onClick = { onDeleteLink(link) }
                                     )
-                                    Spacer(Modifier.width(8.dp))
-                                    Text(
-                                        text = if (link.active) "Đang mở" else "Đã tắt",
-                                        style = MaterialTheme.typography.labelMedium,
-                                        color = if (link.active) tealColor else MaterialTheme.colorScheme.onSurfaceVariant,
-                                        fontWeight = FontWeight.Bold,
-                                        maxLines = 1,
-                                        softWrap = false
-                                    )
-                                }
-
-                                Text(
-                                    text = "?share=${link.tokenId}",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                                    maxLines = 1,
-                                    softWrap = false,
-                                    overflow = TextOverflow.Ellipsis
                                 )
-
-                                Row(
-                                    modifier = Modifier.fillMaxWidth(),
-                                    horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f))
+                                        .padding(12.dp),
+                                    verticalArrangement = Arrangement.spacedBy(8.dp)
                                 ) {
-                                    if (link.active) {
-                                        OutlinedButton(
-                                            onClick = {
-                                                copyToClipboard(context, "ChiaNhanh Share", url)
-                                                copiedTokenId = link.tokenId
-                                                onCopied("Đã chép link quyền $modeLabel")
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(
-                                                imageVector = if (copiedTokenId == link.tokenId) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
-                                                contentDescription = null,
-                                                modifier = Modifier.size(15.dp)
-                                            )
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Chép", maxLines = 1, softWrap = false)
-                                        }
-
-                                        OutlinedButton(
-                                            onClick = {
-                                                sharePlainText(
-                                                    context,
-                                                    "Mời bạn vào nhóm \"${group.name}\" (Quyền $modeLabel): $url"
-                                                )
-                                            },
-                                            shape = RoundedCornerShape(12.dp),
-                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                                            modifier = Modifier.weight(1f)
-                                        ) {
-                                            Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
-                                            Spacer(Modifier.width(4.dp))
-                                            Text("Gửi", maxLines = 1, softWrap = false)
-                                        }
-                                    }
-
-                                    OutlinedButton(
-                                        enabled = !busy,
-                                        onClick = { onToggleLink(link) },
-                                        shape = RoundedCornerShape(12.dp),
-                                        colors = ButtonDefaults.outlinedButtonColors(
-                                            contentColor = if (link.active) MaterialTheme.colorScheme.error else tealColor
-                                        ),
-                                        contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
-                                        modifier = Modifier.weight(if (link.active) 0.9f else 1f)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
                                     ) {
-                                        Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(15.dp))
-                                        Spacer(Modifier.width(4.dp))
                                         Text(
-                                            text = if (link.active) "Tắt" else "Bật lại",
+                                            text = "Quyền $modeLabel",
+                                            style = MaterialTheme.typography.titleMedium,
+                                            color = MaterialTheme.colorScheme.onSurface,
+                                            fontWeight = FontWeight.Bold,
+                                            maxLines = 1,
+                                            softWrap = false,
+                                            overflow = TextOverflow.Ellipsis,
+                                            modifier = Modifier.weight(1f)
+                                        )
+                                        Spacer(Modifier.width(8.dp))
+                                        Text(
+                                            text = if (link.active) "Đang mở" else "Đã tắt",
+                                            style = MaterialTheme.typography.labelMedium,
+                                            color = if (link.active) tealColor else MaterialTheme.colorScheme.onSurfaceVariant,
+                                            fontWeight = FontWeight.Bold,
                                             maxLines = 1,
                                             softWrap = false
                                         )
+                                    }
+
+                                    Text(
+                                        text = "?share=${link.tokenId}",
+                                        style = MaterialTheme.typography.labelMedium.copy(fontFamily = FontFamily.Monospace),
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                        maxLines = 1,
+                                        softWrap = false,
+                                        overflow = TextOverflow.Ellipsis
+                                    )
+
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                    ) {
+                                        if (link.active) {
+                                            OutlinedButton(
+                                                onClick = {
+                                                    copyToClipboard(context, "ChiaNhanh Share", url)
+                                                    copiedTokenId = link.tokenId
+                                                    onCopied("Đã chép link quyền $modeLabel")
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(
+                                                    imageVector = if (copiedTokenId == link.tokenId) Icons.Rounded.Check else Icons.Rounded.ContentCopy,
+                                                    contentDescription = null,
+                                                    modifier = Modifier.size(15.dp)
+                                                )
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Chép", maxLines = 1, softWrap = false)
+                                            }
+
+                                            OutlinedButton(
+                                                onClick = {
+                                                    sharePlainText(
+                                                        context,
+                                                        "Mời bạn vào nhóm \"${group.name}\" (Quyền $modeLabel): $url"
+                                                    )
+                                                },
+                                                shape = RoundedCornerShape(12.dp),
+                                                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                                modifier = Modifier.weight(1f)
+                                            ) {
+                                                Icon(Icons.Rounded.Share, contentDescription = null, modifier = Modifier.size(15.dp))
+                                                Spacer(Modifier.width(4.dp))
+                                                Text("Gửi", maxLines = 1, softWrap = false)
+                                            }
+                                        }
+
+                                        OutlinedButton(
+                                            enabled = !busy,
+                                            onClick = { onToggleLink(link) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                contentColor = if (link.active) ChiaColors.AmberAccent else tealColor
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp),
+                                            modifier = Modifier.weight(if (link.active) 0.9f else 1.2f)
+                                        ) {
+                                            Icon(Icons.Rounded.PowerSettingsNew, contentDescription = null, modifier = Modifier.size(15.dp))
+                                            Spacer(Modifier.width(4.dp))
+                                            Text(
+                                                text = if (link.active) "Tắt" else "Bật lại",
+                                                maxLines = 1,
+                                                softWrap = false
+                                            )
+                                        }
+
+                                        OutlinedButton(
+                                            enabled = !busy,
+                                            onClick = { onDeleteLink(link) },
+                                            shape = RoundedCornerShape(12.dp),
+                                            colors = ButtonDefaults.outlinedButtonColors(
+                                                contentColor = MaterialTheme.colorScheme.error
+                                            ),
+                                            contentPadding = PaddingValues(horizontal = 8.dp, vertical = 7.dp)
+                                        ) {
+                                            Icon(
+                                                Icons.Rounded.DeleteOutline,
+                                                contentDescription = "Xóa đường dẫn",
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
                                     }
                                 }
                             }

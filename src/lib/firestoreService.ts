@@ -1144,6 +1144,57 @@ export async function toggleShareLinkStatus(
   }
 }
 
+export async function deleteShareLink(
+  link: ShareLink,
+  allGroupLinks: ShareLink[],
+  actor: ActorInfo
+): Promise<void> {
+  const batch = writeBatch(db);
+  batch.delete(doc(db, 'shareLinks', link.tokenId));
+
+  if (link.accessMode === 'view' || link.accessMode === 'track' || link.accessMode === 'edit') {
+    const remainingActiveForMode = allGroupLinks.some((item) => {
+      if (item.tokenId === link.tokenId) return false;
+      return item.accessMode === link.accessMode && item.active;
+    });
+
+    if (link.accessMode === 'view') {
+      batch.update(doc(db, 'groups', link.groupId), {
+        guestViewEnabled: remainingActiveForMode,
+        updatedAt: serverTimestamp(),
+      });
+    } else if (link.accessMode === 'track') {
+      batch.update(doc(db, 'groups', link.groupId), {
+        guestTrackEnabled: remainingActiveForMode,
+        updatedAt: serverTimestamp(),
+      });
+    } else {
+      batch.update(doc(db, 'groups', link.groupId), {
+        guestEditEnabled: remainingActiveForMode,
+        updatedAt: serverTimestamp(),
+      });
+    }
+  }
+
+  batch.set(
+    doc(db, 'groups', link.groupId, 'activities', generateSafeId('act', 14)),
+    buildActivityPayload({
+      groupId: link.groupId,
+      action: 'share_link_revoked',
+      actor,
+      targetId: link.tokenId,
+      targetLabel: SHARE_MODE_LABELS[link.accessMode].label,
+      summary: `${actor.name} đã xóa link chia sẻ quyền "${SHARE_MODE_LABELS[link.accessMode].label}"`,
+    })
+  );
+
+  try {
+    await batch.commit();
+  } catch (error) {
+    handleFirestoreError(error, OperationType.DELETE, `shareLinks/${link.tokenId}`);
+  }
+}
+
 export async function fetchShareLinkByToken(tokenId: string): Promise<ShareLink | null> {
   if (!tokenId || tokenId.length < 12 || !SCHEMA_LIMITS.ID_PATTERN.test(tokenId)) {
     return null;

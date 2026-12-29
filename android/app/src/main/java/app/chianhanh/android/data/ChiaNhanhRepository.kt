@@ -817,6 +817,54 @@ class ChiaNhanhRepository {
         batch.commit().await()
     }
 
+    suspend fun deleteShareLink(
+        link: ShareLink,
+        allGroupLinks: List<ShareLink>,
+        actorUid: String,
+        actorName: String
+    ) {
+        val linkRef = db.collection("shareLinks").document(link.tokenId)
+        val groupRef = db.collection("groups").document(link.groupId)
+        val actRef = groupRef.collection("activities").document()
+        val modeLabel = CategoryLabels.shareModeLabel(link.accessMode)
+
+        val batch = db.batch()
+        batch.delete(linkRef)
+
+        if (link.accessMode == "view" || link.accessMode == "track" || link.accessMode == "edit") {
+            val remainingActiveForMode = allGroupLinks.any { item ->
+                if (item.tokenId == link.tokenId) false
+                else item.accessMode == link.accessMode && item.active
+            }
+            val flagKey = when (link.accessMode) {
+                "view" -> "guestViewEnabled"
+                "track" -> "guestTrackEnabled"
+                else -> "guestEditEnabled"
+            }
+            batch.update(
+                groupRef,
+                mapOf(
+                    flagKey to remainingActiveForMode,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = link.groupId,
+                action = "share_link_revoked",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = link.tokenId,
+                targetLabel = modeLabel,
+                summary = "$actorName đã xóa link chia sẻ quyền \"$modeLabel\""
+            )
+        )
+        batch.commit().await()
+    }
+
     // -------------------------------------------------------------------------
     // Group Settings & Pending Change Approvals
     // -------------------------------------------------------------------------

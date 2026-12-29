@@ -1075,6 +1075,21 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         }
     }
 
+    fun deleteGroupShareLink(link: ShareLink) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        if (!state.canCreateShareLink) return
+        runBusy {
+            repo.deleteShareLink(
+                link = link,
+                allGroupLinks = state.shareLinks,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" }
+            )
+            showMessage("Đã xóa đường dẫn chia sẻ")
+        }
+    }
+
     fun saveBankSettings(displayName: String, bankCode: String, bankAccount: String, bankAccountName: String) {
         val uid = _uiState.value.uid ?: return
         runBusy {

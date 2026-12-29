@@ -103,14 +103,17 @@ import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.ui.components.AnalyticsWrapUpTab
 import app.chianhanh.android.ui.components.ChiaBottomSheet
 import app.chianhanh.android.ui.components.DockTone
+import app.chianhanh.android.ui.components.FilterMenuOption
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
 import app.chianhanh.android.ui.components.RecurringAndFundTab
+import app.chianhanh.android.ui.components.SearchFilterBar
 import app.chianhanh.android.ui.components.SmartQuickAddCard
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
+import app.chianhanh.android.ui.components.matchesSearchQuery
 import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.ParsedNaturalInput
 import app.chianhanh.android.util.SplittingEngine
@@ -389,6 +392,7 @@ fun GroupDetailScreen(
                         )
                         1 -> ExpensesTab(
                             expenses = expenses,
+                            settlements = settlements,
                             onDeleteExpense = onDeleteExpense,
                             onOpenAddExpense = onOpenAddExpense
                         )
@@ -1029,10 +1033,11 @@ private fun CuteKpiCard(
 @Composable
 private fun ExpensesTab(
     expenses: List<Expense>,
+    settlements: List<Settlement>,
     onDeleteExpense: (Expense) -> Unit,
     onOpenAddExpense: () -> Unit
 ) {
-    if (expenses.isEmpty()) {
+    if (expenses.isEmpty() && settlements.isEmpty()) {
         Box(
             modifier = Modifier
                 .fillMaxSize()
@@ -1065,73 +1070,151 @@ private fun ExpensesTab(
         return
     }
 
+    val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
+    val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
+    var search by remember { mutableStateOf("") }
+    var txFilter by remember { mutableStateOf("all") }
+    var categoryFilter by remember { mutableStateOf("all") }
+
+    val txFilterOptions = remember(expenses.size, settlements.size) {
+        listOf(
+            FilterMenuOption("all", "Tất cả", expenses.size + settlements.size),
+            FilterMenuOption("expenses", "Chi tiêu", expenses.size),
+            FilterMenuOption("settlements", "Hoàn tiền", settlements.size)
+        )
+    }
+
+    val categoryCounts = remember(expenses) {
+        expenses.groupingBy { it.category }.eachCount()
+    }
+
+    val filteredExpenses = remember(expenses, search, categoryFilter) {
+        expenses.filter { exp ->
+            val catOk = categoryFilter == "all" || exp.category == categoryFilter
+            val searchOk = matchesSearchQuery(
+                search,
+                exp.title,
+                exp.paidByName,
+                exp.note,
+                exp.expenseDate,
+                CategoryLabels.expenseLabel(exp.category)
+            )
+            catOk && searchOk
+        }
+    }
+
+    val filteredSettlements = remember(settlements, search) {
+        settlements.filter { s ->
+            matchesSearchQuery(
+                search,
+                s.fromMemberName,
+                s.toMemberName,
+                s.note,
+                s.paidDate
+            )
+        }
+    }
+
+    val showExpensesSection = txFilter == "all" || txFilter == "expenses"
+    val showSettlementsSection =
+        txFilter == "settlements" || (txFilter == "all" && filteredSettlements.isNotEmpty())
+    val hasActiveFilter = search.isNotBlank() || txFilter != "all" || categoryFilter != "all"
+    val visibleResultCount =
+        (if (showExpensesSection) filteredExpenses.size else 0) +
+            (if (showSettlementsSection) filteredSettlements.size else 0)
+
     LazyColumn(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 12.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${expenses.size} khoản chi",
-                    style = MaterialTheme.typography.titleMedium,
-                    color = MaterialTheme.colorScheme.onBackground,
-                    fontWeight = FontWeight.Bold,
-                    maxLines = 1,
-                    softWrap = false
-                )
-                Text(
-                    text = "Kéo trái để xóa",
-                    style = MaterialTheme.typography.labelMedium,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    softWrap = false
-                )
+            SearchFilterBar(
+                query = search,
+                onQueryChange = { search = it },
+                placeholder = "Tìm khoản chi, người trả...",
+                filterHeader = "Loại giao dịch",
+                options = txFilterOptions,
+                selectedKey = txFilter,
+                onSelectKey = { selected ->
+                    txFilter = selected
+                    if (selected == "settlements") {
+                        categoryFilter = "all"
+                    }
+                }
+            )
+        }
+
+        if (txFilter != "settlements" && expenses.isNotEmpty()) {
+            item {
+                LazyRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    item {
+                        FilterChip(
+                            selected = categoryFilter == "all",
+                            onClick = { categoryFilter = "all" },
+                            label = {
+                                Text(
+                                    text = "Tất cả (${expenses.size})",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        )
+                    }
+                    items(
+                        CategoryLabels.expenseCategories.filter { (code, _) ->
+                            (categoryCounts[code] ?: 0) > 0 || categoryFilter == code
+                        },
+                        key = { it.first }
+                    ) { (code, label) ->
+                        val count = categoryCounts[code] ?: 0
+                        FilterChip(
+                            selected = categoryFilter == code,
+                            onClick = {
+                                categoryFilter = if (categoryFilter == code) "all" else code
+                            },
+                            label = {
+                                Text(
+                                    text = "$label ($count)",
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                        )
+                    }
+                }
             }
         }
 
-        items(expenses, key = { it.id }) { exp ->
-            val catColor = expenseCategoryColor(exp.category)
-            SwipeRevealCard(
-                rowId = "exp_${exp.id}",
-                actions = listOf(
-                    SwipeActionItem(
-                        id = "del",
-                        label = "Xóa",
-                        icon = Icons.Rounded.DeleteOutline,
-                        tone = SwipeActionTone.ROSE,
-                        onClick = { onDeleteExpense(exp) }
-                    )
-                )
-            ) {
-                Row(
+        if (visibleResultCount == 0 && hasActiveFilter) {
+            item {
+                Surface(
+                    shape = RoundedCornerShape(22.dp),
+                    color = MaterialTheme.colorScheme.surface,
                     modifier = Modifier
                         .fillMaxWidth()
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                        .border(
+                            1.dp,
+                            MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                            RoundedCornerShape(22.dp)
+                        )
                 ) {
-                    Box(
-                        modifier = Modifier
-                            .size(42.dp)
-                            .clip(RoundedCornerShape(14.dp))
-                            .background(catColor.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.padding(24.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally
                     ) {
                         Icon(
                             Icons.Rounded.ReceiptLong,
                             contentDescription = null,
-                            tint = catColor,
-                            modifier = Modifier.size(20.dp)
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(36.dp)
                         )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
+                        Spacer(Modifier.height(8.dp))
                         Text(
-                            text = exp.title,
+                            text = "Không tìm thấy giao dịch phù hợp",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
@@ -1139,43 +1222,217 @@ private fun ExpensesTab(
                             softWrap = false,
                             overflow = TextOverflow.Ellipsis
                         )
-                        Spacer(Modifier.height(2.dp))
-                        Text(
-                            text = "${exp.paidByName} trả · ${CategoryLabels.expenseLabel(exp.category)} · ${exp.splits.size} người",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
+                        Spacer(Modifier.height(10.dp))
+                        OutlinedButton(
+                            onClick = {
+                                search = ""
+                                txFilter = "all"
+                                categoryFilter = "all"
+                            },
+                            shape = RoundedCornerShape(14.dp)
+                        ) {
+                            Text("Đặt lại bộ lọc", maxLines = 1, softWrap = false)
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showExpensesSection && filteredExpenses.isNotEmpty()) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "Khoản chi (${filteredExpenses.size})",
+                        style = MaterialTheme.typography.titleMedium,
+                        color = MaterialTheme.colorScheme.onBackground,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                    Text(
+                        text = "Vuốt mạnh sang trái để xóa",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 1,
+                        softWrap = false
+                    )
+                }
+            }
+
+            items(filteredExpenses, key = { "exp_${it.id}" }) { exp ->
+                val catColor = expenseCategoryColor(exp.category)
+                SwipeRevealCard(
+                    rowId = "exp_${exp.id}",
+                    actions = listOf(
+                        SwipeActionItem(
+                            id = "del",
+                            label = "Xóa",
+                            icon = Icons.Rounded.DeleteOutline,
+                            tone = SwipeActionTone.ROSE,
+                            onClick = { onDeleteExpense(exp) }
                         )
-                        if (exp.note.isNotBlank()) {
+                    )
+                ) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Box(
+                            modifier = Modifier
+                                .size(42.dp)
+                                .clip(RoundedCornerShape(14.dp))
+                                .background(catColor.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.ReceiptLong,
+                                contentDescription = null,
+                                tint = catColor,
+                                modifier = Modifier.size(20.dp)
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = exp.note,
+                                text = exp.title,
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "${exp.paidByName} trả · ${CategoryLabels.expenseLabel(exp.category)} · ${exp.splits.size} người",
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
                                 softWrap = false,
                                 overflow = TextOverflow.Ellipsis
                             )
+                            if (exp.note.isNotBlank()) {
+                                Text(
+                                    text = exp.note,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            }
                         }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = SplittingEngine.formatVND(exp.amount),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                            Text(
+                                text = exp.expenseDate,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        if (showSettlementsSection && filteredSettlements.isNotEmpty()) {
+            item {
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = "Đã hoàn tiền (${filteredSettlements.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = MaterialTheme.colorScheme.onBackground,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 1,
+                    softWrap = false
+                )
+            }
+
+            items(filteredSettlements, key = { "stl_${it.id}" }) { s ->
+                val shape = RoundedCornerShape(20.dp)
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(shape)
+                        .background(MaterialTheme.colorScheme.surface)
+                        .border(1.dp, tealColor.copy(alpha = 0.35f), shape)
+                        .padding(14.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Box(
+                        modifier = Modifier
+                            .size(40.dp)
+                            .clip(RoundedCornerShape(13.dp))
+                            .background(tealColor.copy(alpha = 0.14f)),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(
+                            Icons.Rounded.CheckCircle,
+                            contentDescription = null,
+                            tint = tealColor,
+                            modifier = Modifier.size(20.dp)
+                        )
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text(
+                            text = "${s.fromMemberName} → ${s.toMemberName}",
+                            style = MaterialTheme.typography.titleMedium,
+                            color = MaterialTheme.colorScheme.onSurface,
+                            fontWeight = FontWeight.Bold,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        val methodText = when (s.method) {
+                            "vietqr" -> "VietQR"
+                            "bank_transfer" -> "Chuyển khoản"
+                            else -> "Tiền mặt"
+                        }
+                        Text(
+                            text = if (s.note.isNotBlank()) "$methodText · ${s.note}" else methodText,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            maxLines = 1,
+                            softWrap = false,
+                            overflow = TextOverflow.Ellipsis
+                        )
                     }
                     Spacer(Modifier.width(8.dp))
                     Column(horizontalAlignment = Alignment.End) {
                         Text(
-                            text = SplittingEngine.formatVND(exp.amount),
+                            text = SplittingEngine.formatVND(s.amount),
                             style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.primary,
+                            color = tealColor,
                             fontWeight = FontWeight.ExtraBold,
                             maxLines = 1,
                             softWrap = false
                         )
-                        Text(
-                            text = exp.expenseDate,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false
-                        )
+                        if (s.paidDate.isNotBlank()) {
+                            Text(
+                                text = s.paidDate,
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
             }

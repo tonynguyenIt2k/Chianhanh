@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { Check, Copy, Eye, Link2, Pencil, Power, Radio, X } from 'lucide-react';
+import { Check, Copy, Eye, Link2, Pencil, Power, Radio, Trash2, X } from 'lucide-react';
 import {
   SHARE_MODE_LABELS,
   type Group,
@@ -9,10 +9,12 @@ import {
 import {
   buildShareUrl,
   createShareLink,
+  deleteShareLink,
   toggleShareLinkStatus,
   type ActorInfo,
 } from '../lib/firestoreService';
 import { useApp } from '../contexts/AppContext';
+import { SwipeableListItem } from './SwipeableListItem';
 
 interface Props {
   group: Group;
@@ -40,6 +42,7 @@ export function ShareLinksModal({
   const [creating, setCreating] = useState(false);
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [togglingId, setTogglingId] = useState<string | null>(null);
+  const [deletingId, setDeletingId] = useState<string | null>(null);
 
   const handleCopy = async (tokenId: string) => {
     const url = buildShareUrl(tokenId);
@@ -78,6 +81,20 @@ export function ShareLinksModal({
       });
     } finally {
       setTogglingId(null);
+    }
+  };
+
+  const handleDelete = async (link: ShareLink) => {
+    if (deletingId === link.tokenId) return;
+    setDeletingId(link.tokenId);
+    try {
+      await deleteShareLink(link, shareLinks, actor);
+      pushToast({
+        title: 'Đã xóa đường dẫn chia sẻ',
+        tone: 'success',
+      });
+    } finally {
+      setDeletingId(null);
     }
   };
 
@@ -175,9 +192,16 @@ export function ShareLinksModal({
 
               {/* Existing Links */}
               <div className="space-y-2.5 pt-2 border-t border-slate-100 dark:border-slate-800">
-                <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                  Đường dẫn đã tạo ({shareLinks.length})
-                </h4>
+                <div className="flex items-center justify-between gap-2">
+                  <h4 className="text-xs font-semibold text-slate-500 dark:text-slate-400">
+                    Đường dẫn đã tạo ({shareLinks.length})
+                  </h4>
+                  {shareLinks.length > 0 && (
+                    <span className="text-[11px] text-slate-400 dark:text-slate-500">
+                      Vuốt mạnh sang trái để xóa
+                    </span>
+                  )}
+                </div>
 
                 {shareLinks.length === 0 ? (
                   <p className="text-xs text-slate-500 dark:text-slate-400 py-2">
@@ -186,60 +210,93 @@ export function ShareLinksModal({
                 ) : (
                   <div className="divide-y divide-slate-100 dark:divide-slate-800 rounded-xl border border-slate-200 dark:border-slate-800 overflow-hidden">
                     {shareLinks.map((link) => (
-                      <div
+                      <SwipeableListItem
                         key={link.tokenId}
-                        className="p-3.5 flex items-center justify-between gap-3"
+                        variant="row"
+                        actions={[
+                          {
+                            id: 'toggle',
+                            label: link.active ? 'Tắt' : 'Bật',
+                            icon: Power,
+                            tone: link.active ? 'amber' : 'teal',
+                            disabled: togglingId === link.tokenId || deletingId === link.tokenId,
+                            onClick: () => void handleToggle(link),
+                          },
+                          {
+                            id: 'delete',
+                            label: 'Xóa',
+                            icon: Trash2,
+                            tone: 'rose',
+                            disabled: deletingId === link.tokenId,
+                            onClick: () => void handleDelete(link),
+                          },
+                        ]}
                       >
-                        <div className="min-w-0">
-                          <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
-                            <span>Quyền {SHARE_MODE_LABELS[link.accessMode].label}</span>
-                            <span aria-hidden="true">·</span>
-                            <span
-                              className={
-                                link.active
-                                  ? 'text-xs font-medium text-emerald-600 dark:text-emerald-400'
-                                  : 'text-xs font-medium text-slate-400'
-                              }
-                            >
-                              {link.active ? 'Đang mở' : 'Đã tắt'}
-                            </span>
+                        <div className="p-3.5 flex items-center justify-between gap-3">
+                          <div className="min-w-0">
+                            <div className="flex items-center gap-1.5 text-sm font-semibold text-slate-900 dark:text-slate-100">
+                              <span>Quyền {SHARE_MODE_LABELS[link.accessMode].label}</span>
+                              <span aria-hidden="true">·</span>
+                              <span
+                                className={
+                                  link.active
+                                    ? 'text-xs font-medium text-emerald-600 dark:text-emerald-400'
+                                    : 'text-xs font-medium text-slate-400'
+                                }
+                              >
+                                {link.active ? 'Đang mở' : 'Đã tắt'}
+                              </span>
+                            </div>
+                            <div className="text-xs font-mono text-slate-400 truncate mt-0.5">
+                              ?share={link.tokenId}
+                            </div>
                           </div>
-                          <div className="text-xs font-mono text-slate-400 truncate mt-0.5">
-                            ?share={link.tokenId}
-                          </div>
-                        </div>
 
-                        <div className="flex items-center gap-1.5 shrink-0">
-                          {link.active && (
+                          <div
+                            className="flex items-center gap-1.5 shrink-0"
+                            data-no-swipe="true"
+                          >
+                            {link.active && (
+                              <button
+                                type="button"
+                                onClick={() => handleCopy(link.tokenId)}
+                                className="h-9 px-2.5 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap"
+                              >
+                                {copiedId === link.tokenId ? (
+                                  <Check className="w-3.5 h-3.5 text-emerald-600" />
+                                ) : (
+                                  <Copy className="w-3.5 h-3.5" />
+                                )}
+                                Chép
+                              </button>
+                            )}
                             <button
                               type="button"
-                              onClick={() => handleCopy(link.tokenId)}
-                              className="h-9 px-3 rounded-lg bg-slate-100 dark:bg-slate-800 hover:bg-slate-200 dark:hover:bg-slate-700 text-xs font-medium text-slate-700 dark:text-slate-200 inline-flex items-center gap-1 whitespace-nowrap"
+                              disabled={togglingId === link.tokenId || deletingId === link.tokenId}
+                              onClick={() => handleToggle(link)}
+                              title={link.active ? 'Thu hồi link' : 'Mở lại link'}
+                              className={`h-9 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
+                                link.active
+                                  ? 'border-amber-200 dark:border-amber-900/60 text-amber-700 dark:text-amber-400 hover:bg-amber-50 dark:hover:bg-amber-950/40'
+                                  : 'border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
+                              }`}
                             >
-                              {copiedId === link.tokenId ? (
-                                <Check className="w-3.5 h-3.5 text-emerald-600" />
-                              ) : (
-                                <Copy className="w-3.5 h-3.5" />
-                              )}
-                              Chép
+                              <Power className="w-3.5 h-3.5" />
+                              {link.active ? 'Tắt' : 'Bật'}
                             </button>
-                          )}
-                          <button
-                            type="button"
-                            disabled={togglingId === link.tokenId}
-                            onClick={() => handleToggle(link)}
-                            title={link.active ? 'Thu hồi link' : 'Mở lại link'}
-                            className={`h-9 px-2.5 rounded-lg border text-xs font-medium inline-flex items-center gap-1 transition-colors whitespace-nowrap ${
-                              link.active
-                                ? 'border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40'
-                                : 'border-emerald-200 dark:border-emerald-900/60 text-emerald-700 dark:text-emerald-400 hover:bg-emerald-50 dark:hover:bg-emerald-950/40'
-                            }`}
-                          >
-                            <Power className="w-3.5 h-3.5" />
-                            {link.active ? 'Tắt' : 'Bật'}
-                          </button>
+                            <button
+                              type="button"
+                              disabled={deletingId === link.tokenId}
+                              onClick={() => handleDelete(link)}
+                              title="Xóa đường dẫn"
+                              aria-label="Xóa đường dẫn"
+                              className="h-9 w-9 rounded-lg border border-rose-200 dark:border-rose-900/60 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 inline-flex items-center justify-center transition-colors disabled:opacity-50"
+                            >
+                              <Trash2 className="w-3.5 h-3.5" />
+                            </button>
+                          </div>
                         </div>
-                      </div>
+                      </SwipeableListItem>
                     ))}
                   </div>
                 )}

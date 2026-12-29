@@ -421,6 +421,7 @@ fun ChiaNhanhApp(
                         viewModel.createGroupShareLink(mode, onReady)
                     },
                     onToggleLink = { link -> viewModel.toggleGroupShareLink(link) },
+                    onDeleteLink = { link -> viewModel.deleteGroupShareLink(link) },
                     onCopied = { viewModel.showMessage(it) },
                     onDismiss = { viewModel.setShareLinksModal(false) }
                 )

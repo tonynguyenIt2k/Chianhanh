@@ -50,9 +50,12 @@ import androidx.compose.ui.unit.dp
 import app.chianhanh.android.model.CategoryLabels
 import app.chianhanh.android.model.UserMembership
 import app.chianhanh.android.ui.components.ChiaBottomSheet
+import app.chianhanh.android.ui.components.FilterMenuOption
+import app.chianhanh.android.ui.components.SearchFilterBar
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
+import app.chianhanh.android.ui.components.matchesSearchQuery
 import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.SplittingEngine
 
@@ -71,10 +74,22 @@ fun GroupsScreen(
     onOpenCreateGroup: () -> Unit
 ) {
     var search by remember { mutableStateOf("") }
-    val filtered = remember(memberships, search) {
-        val q = search.trim()
-        if (q.isEmpty()) memberships
-        else memberships.filter { it.groupName.contains(q, ignoreCase = true) }
+    var categoryFilter by remember { mutableStateOf("all") }
+
+    val filterOptions = remember(memberships) {
+        buildList {
+            add(FilterMenuOption("all", "Tất cả", memberships.size))
+            CategoryLabels.groupCategories.forEach { (code, label) ->
+                add(FilterMenuOption(code, label, memberships.count { it.category == code }))
+            }
+        }
+    }
+
+    val filtered = remember(memberships, search, categoryFilter) {
+        memberships.filter { m ->
+            if (categoryFilter != "all" && m.category != categoryFilter) return@filter false
+            matchesSearchQuery(search, m.groupName, CategoryLabels.groupLabel(m.category))
+        }
     }
 
     LazyColumn(
@@ -83,25 +98,15 @@ fun GroupsScreen(
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         item {
-            OutlinedTextField(
-                value = search,
-                onValueChange = { search = it },
-                placeholder = { Text("Tìm nhóm chi tiêu...") },
-                leadingIcon = {
-                    Icon(
-                        Icons.Rounded.Search,
-                        contentDescription = null,
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                },
-                singleLine = true,
-                shape = RoundedCornerShape(20.dp),
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.92f),
-                    unfocusedContainerColor = MaterialTheme.colorScheme.surface.copy(alpha = 0.85f),
-                    unfocusedBorderColor = MaterialTheme.colorScheme.outline.copy(alpha = 0.7f)
-                ),
-                modifier = Modifier.fillMaxWidth()
+            SearchFilterBar(
+                query = search,
+                onQueryChange = { search = it },
+                placeholder = "Tìm tên nhóm...",
+                filterHeader = "Lọc theo loại nhóm",
+                options = filterOptions,
+                selectedKey = categoryFilter,
+                defaultKey = "all",
+                onSelectKey = { categoryFilter = it }
             )
         }
 
@@ -165,22 +170,39 @@ fun GroupsScreen(
                             )
                         }
                         Spacer(Modifier.height(14.dp))
+                        val hasActiveFilter = search.isNotBlank() || categoryFilter != "all"
                         Text(
-                            text = if (search.isBlank()) "Chưa có nhóm chia tiền nào" else "Không tìm thấy nhóm phù hợp",
+                            text = if (!hasActiveFilter) "Chưa có nhóm chia tiền nào" else "Không tìm thấy nhóm phù hợp",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            text = "Tạo nhóm ăn uống, du lịch hoặc đi chơi cùng bạn bè để tự động chia bill & xuất mã VietQR.",
+                            text = if (!hasActiveFilter) {
+                                "Tạo nhóm ăn uống, du lịch hoặc đi chơi cùng bạn bè để tự động chia bill & xuất mã VietQR."
+                            } else {
+                                "Thử đổi từ khóa hoặc đặt lại bộ lọc danh mục để xem tất cả nhóm của bạn."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = onOpenCreateGroup, shape = RoundedCornerShape(16.dp)) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Tạo nhóm đầu tiên")
+                        if (hasActiveFilter) {
+                            OutlinedButton(
+                                onClick = {
+                                    search = ""
+                                    categoryFilter = "all"
+                                },
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Đặt lại bộ lọc", maxLines = 1, softWrap = false)
+                            }
+                        } else {
+                            Button(onClick = onOpenCreateGroup, shape = RoundedCornerShape(16.dp)) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Tạo nhóm đầu tiên")
+                            }
                         }
                     }
                 }

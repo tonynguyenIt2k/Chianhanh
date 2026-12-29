@@ -2,6 +2,7 @@ package app.chianhanh.android.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -73,13 +74,16 @@ import app.chianhanh.android.model.UserProfile
 import app.chianhanh.android.model.VietQrModalData
 import app.chianhanh.android.ui.components.ChiaBottomSheet
 import app.chianhanh.android.ui.components.DockTone
+import app.chianhanh.android.ui.components.FilterMenuOption
 import app.chianhanh.android.ui.components.LiquidDockItem
 import app.chianhanh.android.ui.components.LiquidGlassDock
 import app.chianhanh.android.ui.components.PastelAmbientBackground
+import app.chianhanh.android.ui.components.SearchFilterBar
 import app.chianhanh.android.ui.components.SmartQuickAddCard
 import app.chianhanh.android.ui.components.SwipeActionItem
 import app.chianhanh.android.ui.components.SwipeActionTone
 import app.chianhanh.android.ui.components.SwipeRevealCard
+import app.chianhanh.android.ui.components.matchesSearchQuery
 import app.chianhanh.android.ui.theme.ChiaColors
 import app.chianhanh.android.util.ParsedNaturalInput
 import app.chianhanh.android.util.SplittingEngine
@@ -104,11 +108,48 @@ fun PersonalDebtsListScreen(
     val isDark = MaterialTheme.colorScheme.background == ChiaColors.DarkBg
     val tealColor = if (isDark) ChiaColors.TealPositiveDark else ChiaColors.TealPositive
 
+    var search by remember { mutableStateOf("") }
+    var statusFilter by remember { mutableStateOf("open") } // open | they_owe_me | i_owe_them | settled | all
+
     val totalTheyOwe = remember(ledgers) {
-        ledgers.filter { it.direction == "they_owe_me" }.sumOf { it.currentBalance }
+        ledgers.filter { it.direction == "they_owe_me" && it.currentBalance > 0L }.sumOf { it.currentBalance }
+    }
+    val countTheyOwe = remember(ledgers) {
+        ledgers.count { it.direction == "they_owe_me" && it.currentBalance > 0L }
     }
     val totalIOwe = remember(ledgers) {
-        ledgers.filter { it.direction == "i_owe_them" }.sumOf { it.currentBalance }
+        ledgers.filter { it.direction == "i_owe_them" && it.currentBalance > 0L }.sumOf { it.currentBalance }
+    }
+    val countIOwe = remember(ledgers) {
+        ledgers.count { it.direction == "i_owe_them" && it.currentBalance > 0L }
+    }
+    val countOpen = remember(ledgers) {
+        ledgers.count { it.currentBalance > 0L }
+    }
+    val countSettled = remember(ledgers) {
+        ledgers.count { it.currentBalance <= 0L || it.status == "settled" }
+    }
+
+    val filterOptions = remember(ledgers, countOpen, countTheyOwe, countIOwe, countSettled) {
+        listOf(
+            FilterMenuOption("open", "Đang nợ", countOpen),
+            FilterMenuOption("they_owe_me", "Họ nợ mình", countTheyOwe),
+            FilterMenuOption("i_owe_them", "Mình nợ họ", countIOwe),
+            FilterMenuOption("settled", "Đã tất toán", countSettled),
+            FilterMenuOption("all", "Tất cả", ledgers.size)
+        )
+    }
+
+    val filteredLedgers = remember(ledgers, search, statusFilter) {
+        ledgers.filter { l ->
+            when (statusFilter) {
+                "open" -> if (l.currentBalance <= 0L) return@filter false
+                "they_owe_me" -> if (l.direction != "they_owe_me" || l.currentBalance <= 0L) return@filter false
+                "i_owe_them" -> if (l.direction != "i_owe_them" || l.currentBalance <= 0L) return@filter false
+                "settled" -> if (l.currentBalance > 0L) return@filter false
+            }
+            matchesSearchQuery(search, l.personName, l.note, l.dueDate)
+        }
     }
 
     LazyColumn(
@@ -116,81 +157,223 @@ fun PersonalDebtsListScreen(
         contentPadding = PaddingValues(start = 16.dp, end = 16.dp, top = 8.dp, bottom = 116.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        // Pastel 2-column KPI Summary
+        // Search Bar + Filter Funnel Dropdown (matching web)
         item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(10.dp)
-            ) {
-                val cardShape = RoundedCornerShape(22.dp)
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .shadow(
-                            elevation = if (isDark) 4.dp else 8.dp,
-                            shape = cardShape,
-                            ambientColor = ChiaColors.TealPositive.copy(alpha = 0.14f),
-                            spotColor = ChiaColors.TealPositive.copy(alpha = 0.14f)
-                        )
-                        .clip(cardShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
-                        .padding(14.dp)
+            SearchFilterBar(
+                query = search,
+                onQueryChange = { search = it },
+                placeholder = "Tìm tên người hoặc ghi chú...",
+                filterHeader = "Lọc theo trạng thái",
+                options = filterOptions,
+                selectedKey = statusFilter,
+                defaultKey = "open",
+                onSelectKey = { statusFilter = it }
+            )
+        }
+
+        // Interactive 2x2 KPI Filter Grid (matching web PersonalDebtsWorkspace)
+        item {
+            val cardShape = RoundedCornerShape(20.dp)
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column {
-                        Text(
-                            "Họ nợ mình",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = SplittingEngine.formatVND(totalTheyOwe),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = tealColor,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    val activeTheyOwe = statusFilter == "they_owe_me"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .shadow(
+                                elevation = if (isDark) 4.dp else 7.dp,
+                                shape = cardShape,
+                                ambientColor = ChiaColors.TealPositive.copy(alpha = 0.14f),
+                                spotColor = ChiaColors.TealPositive.copy(alpha = 0.14f)
+                            )
+                            .clip(cardShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = if (activeTheyOwe) 1.8.dp else 1.dp,
+                                color = if (activeTheyOwe) Color(0xFFF59E0B) else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                shape = cardShape
+                            )
+                            .clickable { statusFilter = if (activeTheyOwe) "open" else "they_owe_me" }
+                            .padding(13.dp)
+                    ) {
+                        Column {
+                            Text(
+                                "Họ nợ mình",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = SplittingEngine.formatVND(totalTheyOwe),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = if (totalTheyOwe > 0L) Color(0xFFD97706) else tealColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "$countTheyOwe người",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
+                    }
+
+                    val activeIOwe = statusFilter == "i_owe_them"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .shadow(
+                                elevation = if (isDark) 4.dp else 7.dp,
+                                shape = cardShape,
+                                ambientColor = ChiaColors.RosePrimary.copy(alpha = 0.14f),
+                                spotColor = ChiaColors.RosePrimary.copy(alpha = 0.14f)
+                            )
+                            .clip(cardShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = if (activeIOwe) 1.8.dp else 1.dp,
+                                color = if (activeIOwe) ChiaColors.RosePrimary else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                shape = cardShape
+                            )
+                            .clickable { statusFilter = if (activeIOwe) "open" else "i_owe_them" }
+                            .padding(13.dp)
+                    ) {
+                        Column {
+                            Text(
+                                "Mình nợ họ",
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                fontWeight = FontWeight.SemiBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(4.dp))
+                            Text(
+                                text = SplittingEngine.formatVND(totalIOwe),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.primary,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Spacer(Modifier.height(2.dp))
+                            Text(
+                                text = "$countIOwe sổ",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                maxLines = 1,
+                                softWrap = false
+                            )
+                        }
                     }
                 }
-                Box(
-                    modifier = Modifier
-                        .weight(1f)
-                        .shadow(
-                            elevation = if (isDark) 4.dp else 8.dp,
-                            shape = cardShape,
-                            ambientColor = ChiaColors.RosePrimary.copy(alpha = 0.14f),
-                            spotColor = ChiaColors.RosePrimary.copy(alpha = 0.14f)
-                        )
-                        .clip(cardShape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.65f), cardShape)
-                        .padding(14.dp)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
-                    Column {
-                        Text(
-                            "Mình nợ họ",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        Spacer(Modifier.height(6.dp))
-                        Text(
-                            text = SplittingEngine.formatVND(totalIOwe),
-                            style = MaterialTheme.typography.titleLarge,
-                            color = MaterialTheme.colorScheme.primary,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
+                    val activeAll = statusFilter == "all"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(cardShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = if (activeAll) 1.8.dp else 1.dp,
+                                color = if (activeAll) Color(0xFF8B5CF6) else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                shape = cardShape
+                            )
+                            .clickable { statusFilter = if (activeAll) "open" else "all" }
+                            .padding(horizontal = 13.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    "Tổng sổ",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    "$countOpen đang mở",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Text(
+                                text = "${ledgers.size}",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
+                    }
+
+                    val activeSettled = statusFilter == "settled"
+                    Box(
+                        modifier = Modifier
+                            .weight(1f)
+                            .clip(cardShape)
+                            .background(MaterialTheme.colorScheme.surface)
+                            .border(
+                                width = if (activeSettled) 1.8.dp else 1.dp,
+                                color = if (activeSettled) tealColor else MaterialTheme.colorScheme.outline.copy(alpha = 0.65f),
+                                shape = cardShape
+                            )
+                            .clickable { statusFilter = if (activeSettled) "open" else "settled" }
+                            .padding(horizontal = 13.dp, vertical = 10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column {
+                                Text(
+                                    "Tất toán",
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    fontWeight = FontWeight.SemiBold,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                                Text(
+                                    "Đã xong",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
+                            Text(
+                                text = "$countSettled",
+                                style = MaterialTheme.typography.titleLarge,
+                                color = tealColor,
+                                fontWeight = FontWeight.ExtraBold
+                            )
+                        }
                     }
                 }
             }
@@ -342,7 +525,7 @@ fun PersonalDebtsListScreen(
             )
         }
 
-        if (ledgers.isNotEmpty()) {
+        if (filteredLedgers.isNotEmpty()) {
             item {
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -350,7 +533,7 @@ fun PersonalDebtsListScreen(
                     verticalAlignment = Alignment.CenterVertically
                 ) {
                     Text(
-                        text = "Sổ nợ cá nhân (${ledgers.size})",
+                        text = "Sổ nợ cá nhân (${filteredLedgers.size})",
                         style = MaterialTheme.typography.titleMedium,
                         fontWeight = FontWeight.ExtraBold
                     )
@@ -363,8 +546,9 @@ fun PersonalDebtsListScreen(
             }
         }
 
-        if (ledgers.isEmpty()) {
+        if (filteredLedgers.isEmpty()) {
             item {
+                val hasLedgers = ledgers.isNotEmpty()
                 Surface(
                     shape = RoundedCornerShape(26.dp),
                     color = MaterialTheme.colorScheme.surface,
@@ -397,27 +581,43 @@ fun PersonalDebtsListScreen(
                         }
                         Spacer(Modifier.height(14.dp))
                         Text(
-                            "Chưa có sổ nợ cá nhân nào",
+                            text = if (hasLedgers) "Không có sổ nợ khớp bộ lọc" else "Chưa có sổ nợ cá nhân nào",
                             style = MaterialTheme.typography.titleMedium,
                             fontWeight = FontWeight.Bold
                         )
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Ghi nhận các khoản vay mượn 1-1, chia sẻ phiếu đối chiếu công khai & duyệt yêu cầu báo trả.",
+                            text = if (hasLedgers) {
+                                "Thử đổi từ khóa tìm kiếm hoặc chuyển bộ lọc sang Tất cả để xem toàn bộ sổ nợ."
+                            } else {
+                                "Ghi nhận các khoản vay mượn 1-1, chia sẻ phiếu đối chiếu công khai & duyệt yêu cầu báo trả."
+                            },
                             style = MaterialTheme.typography.bodyMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                         Spacer(Modifier.height(16.dp))
-                        Button(onClick = onOpenCreateLedger, shape = RoundedCornerShape(16.dp)) {
-                            Icon(Icons.Rounded.Add, contentDescription = null)
-                            Spacer(Modifier.width(6.dp))
-                            Text("Tạo sổ nợ mới")
+                        if (hasLedgers) {
+                            OutlinedButton(
+                                onClick = {
+                                    search = ""
+                                    statusFilter = "all"
+                                },
+                                shape = RoundedCornerShape(16.dp)
+                            ) {
+                                Text("Xem tất cả sổ nợ", maxLines = 1, softWrap = false)
+                            }
+                        } else {
+                            Button(onClick = onOpenCreateLedger, shape = RoundedCornerShape(16.dp)) {
+                                Icon(Icons.Rounded.Add, contentDescription = null)
+                                Spacer(Modifier.width(6.dp))
+                                Text("Tạo sổ nợ mới")
+                            }
                         }
                     }
                 }
             }
         } else {
-            items(ledgers, key = { it.id }) { ledger ->
+            items(filteredLedgers, key = { it.id }) { ledger ->
                 val isTheyOwe = ledger.direction == "they_owe_me"
                 val swipeActions = buildList {
                     if (isTheyOwe && ledger.currentBalance > 0L) {

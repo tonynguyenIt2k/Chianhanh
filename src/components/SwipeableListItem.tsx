@@ -18,6 +18,7 @@ interface Props {
   onClick?: () => void;
   variant?: 'card' | 'row';
   selected?: boolean;
+  fullSwipeToDelete?: boolean;
   className?: string;
   contentClassName?: string;
 }
@@ -47,15 +48,21 @@ export function SwipeableListItem({
   onClick,
   variant = 'card',
   selected = false,
+  fullSwipeToDelete = true,
   className = '',
   contentClassName = '',
 }: Props) {
   const rowId = useId();
+  const containerRef = useRef<HTMLDivElement | null>(null);
   const [offsetX, setOffsetX] = useState(0);
   const [isDragging, setIsDragging] = useState(false);
+  const [fullSwipeArmed, setFullSwipeArmed] = useState(false);
 
   const totalActionWidth = actions.length * ACTION_WIDTH;
   const hasActions = actions.length > 0;
+  const destructiveAction = fullSwipeToDelete
+    ? [...actions].reverse().find((a) => a.tone === 'rose' && !a.disabled)
+    : undefined;
 
   const gestureRef = useRef<{
     pointerId: number;
@@ -65,21 +72,28 @@ export function SwipeableListItem({
     lastX: number;
     lastTime: number;
     velocityX: number;
+    cardWidth: number;
+    armedHapticPlayed: boolean;
     locked: 'none' | 'horizontal' | 'vertical';
     moved: boolean;
   } | null>(null);
 
   const suppressClickRef = useRef(false);
+  const resetTimerRef = useRef<number | null>(null);
 
   useEffect(() => {
     const onOtherOpen = (openedId: string | null) => {
       if (openedId !== rowId) {
         setOffsetX(0);
+        setFullSwipeArmed(false);
       }
     };
     openRowListeners.add(onOtherOpen);
     return () => {
       openRowListeners.delete(onOtherOpen);
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
     };
   }, [rowId]);
 
@@ -87,13 +101,14 @@ export function SwipeableListItem({
   useEffect(() => {
     if (!hasActions && offsetX !== 0) {
       setOffsetX(0);
+      setFullSwipeArmed(false);
     }
   }, [hasActions, offsetX]);
 
   const handlePointerDown = (e: React.PointerEvent<HTMLDivElement>) => {
     if (!hasActions) return;
     if (e.pointerType === 'mouse' && e.button !== 0) return;
-    // Ignore pointer starts inside interactive controls inside the content (like inputs/switches)
+    // Ignore pointer starts inside interactive controls inside the content (like inputs/switches/buttons)
     const target = e.target as HTMLElement | null;
     if (target?.closest('[data-no-swipe="true"]')) return;
 
@@ -105,6 +120,8 @@ export function SwipeableListItem({
       lastX: e.clientX,
       lastTime: performance.now(),
       velocityX: 0,
+      cardWidth: containerRef.current?.offsetWidth ?? 0,
+      armedHapticPlayed: false,
       locked: 'none',
       moved: false,
     };
@@ -139,17 +156,43 @@ export function SwipeableListItem({
 
     const now = performance.now();
     const dt = Math.max(1, now - g.lastTime);
-    g.velocityX = (e.clientX - g.lastX) / dt;
+    const instantV = (e.clientX - g.lastX) / dt;
+    g.velocityX = g.velocityX * 0.4 + instantV * 0.6;
     g.lastX = e.clientX;
     g.lastTime = now;
 
     let next = g.startOffset + dx;
-    // Clamp right with soft rubber-band, allow slight over-drag left
+    const canFullSwipe = Boolean(destructiveAction) && g.cardWidth > 0;
+    const fullSwipeThreshold = canFullSwipe
+      ? Math.max(totalActionWidth + 64, g.cardWidth * 0.56)
+      : Infinity;
+
     if (next > 0) {
       next = Math.pow(next, 0.55) * 0.6;
+    } else if (canFullSwipe) {
+      if (next < -g.cardWidth) {
+        next = -g.cardWidth;
+      }
     } else if (next < -totalActionWidth) {
       const over = -totalActionWidth - next;
       next = -totalActionWidth - Math.pow(over, 0.65) * 0.45;
+    }
+
+    if (canFullSwipe) {
+      const armed = next <= -fullSwipeThreshold;
+      if (armed && !g.armedHapticPlayed) {
+        g.armedHapticPlayed = true;
+        if (typeof navigator !== 'undefined' && 'vibrate' in navigator) {
+          try {
+            navigator.vibrate(16);
+          } catch {
+            // ignore
+          }
+        }
+      } else if (!armed && g.armedHapticPlayed) {
+        g.armedHapticPlayed = false;
+      }
+      setFullSwipeArmed(armed);
     }
 
     setOffsetX(next);
@@ -179,9 +222,38 @@ export function SwipeableListItem({
 
     if (cancelled) {
       setOffsetX(0);
+      setFullSwipeArmed(false);
       return;
     }
 
+    const canFullSwipe = Boolean(destructiveAction) && g.cardWidth > 0;
+    const fullSwipeThreshold = canFullSwipe
+      ? Math.max(totalActionWidth + 64, g.cardWidth * 0.56)
+      : Infinity;
+    const triggeredFullSwipe =
+      canFullSwipe &&
+      destructiveAction &&
+      (offsetX <= -fullSwipeThreshold ||
+        (offsetX <= -g.cardWidth * 0.4 && g.velocityX < -1.1));
+
+    if (triggeredFullSwipe && destructiveAction) {
+      setFullSwipeArmed(true);
+      setOffsetX(-g.cardWidth);
+      if (resetTimerRef.current !== null) {
+        window.clearTimeout(resetTimerRef.current);
+      }
+      window.setTimeout(() => {
+        destructiveAction.onClick();
+      }, 150);
+      // Restore cleanly in case a confirmation dialog is cancelled
+      resetTimerRef.current = window.setTimeout(() => {
+        setOffsetX(0);
+        setFullSwipeArmed(false);
+      }, 380);
+      return;
+    }
+
+    setFullSwipeArmed(false);
     const shouldOpen =
       g.velocityX < -0.35 ||
       (g.velocityX <= 0.25 && offsetX < -totalActionWidth * 0.36);
@@ -198,12 +270,14 @@ export function SwipeableListItem({
     if (suppressClickRef.current) return;
     if (offsetX < -4) {
       setOffsetX(0);
+      setFullSwipeArmed(false);
       return;
     }
     onClick?.();
   };
 
   const isOpen = offsetX <= -totalActionWidth * 0.5;
+  const DestructiveIcon = destructiveAction?.icon;
 
   const wrapperClasses =
     variant === 'card'
@@ -222,9 +296,24 @@ export function SwipeableListItem({
         } ${contentClassName}`;
 
   return (
-    <div className={wrapperClasses}>
+    <div ref={containerRef} className={wrapperClasses}>
+      {/* Full-width destructive rose backdrop when dragging past the action tray */}
+      {destructiveAction && offsetX < -totalActionWidth * 0.8 && (
+        <div
+          className="absolute inset-0 z-0 bg-rose-500 flex items-center justify-end pr-6 text-white"
+          aria-hidden={!fullSwipeArmed}
+        >
+          {fullSwipeArmed && DestructiveIcon && (
+            <div className="inline-flex items-center gap-2 font-display font-bold text-sm">
+              <DestructiveIcon className="w-4 h-4 shrink-0" />
+              <span>Thả để xóa</span>
+            </div>
+          )}
+        </div>
+      )}
+
       {/* Right-aligned Swipe Action Tray */}
-      {hasActions && (
+      {hasActions && !fullSwipeArmed && (
         <div
           className="absolute inset-y-0 right-0 flex items-stretch z-0"
           style={{ width: `${totalActionWidth}px` }}
@@ -240,6 +329,7 @@ export function SwipeableListItem({
                 onClick={(e) => {
                   e.stopPropagation();
                   setOffsetX(0);
+                  setFullSwipeArmed(false);
                   action.onClick();
                 }}
                 style={{ width: `${ACTION_WIDTH}px` }}
@@ -277,7 +367,7 @@ export function SwipeableListItem({
           transform: `translate3d(${offsetX}px, 0, 0)`,
           transition: isDragging
             ? 'none'
-            : 'transform 260ms cubic-bezier(0.22, 1, 0.36, 1)',
+            : 'transform 220ms cubic-bezier(0.22, 1, 0.36, 1)',
         }}
       >
         {children}
@@ -292,6 +382,7 @@ export function SwipeableListItem({
               e.stopPropagation();
               if (isOpen) {
                 setOffsetX(0);
+                setFullSwipeArmed(false);
               } else {
                 notifyRowOpened(rowId);
                 setOffsetX(-totalActionWidth);
