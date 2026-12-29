@@ -411,6 +411,7 @@ fun BillScannerBottomSheet(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     var scanning by remember { mutableStateOf(false) }
+    var scanError by remember { mutableStateOf<String?>(null) }
     var scanned by remember { mutableStateOf<ScannedBillResult?>(null) }
     var selectedPayerId by remember { mutableStateOf(defaultPayer?.id ?: members.firstOrNull()?.id.orEmpty()) }
     // Map itemId -> Set of memberIds
@@ -421,9 +422,9 @@ fun BillScannerBottomSheet(
     fun scanBillFromUri(uri: Uri) {
         scope.launch {
             scanning = true
+            scanError = null
             try {
-                val (b64, mime) = AiSmartClient.encodeUriToCompressedBase64(context, uri)
-                val res = AiSmartClient.scanBill(b64, mime)
+                val res = AiSmartClient.scanBillWithFallback(context, uri)
                 scanned = res
                 itemAssignees.clear()
                 val allIds = members.map { it.id }.toSet()
@@ -431,10 +432,12 @@ fun BillScannerBottomSheet(
                     itemAssignees[item.id] = allIds
                 }
                 if (res.items.isEmpty()) {
-                    onMessage("AI không đọc được món nào trên ảnh, hãy thử ảnh rõ hơn")
+                    scanError = "Không đọc được món nào trên ảnh, hãy thử chụp thẳng và rõ hơn."
                 }
             } catch (e: Exception) {
-                onMessage(e.message ?: "Lỗi quét hóa đơn AI")
+                val msg = e.message ?: "Lỗi quét hóa đơn"
+                scanError = msg
+                onMessage(msg)
             } finally {
                 scanning = false
             }
@@ -460,6 +463,7 @@ fun BillScannerBottomSheet(
     }
 
     fun launchCameraCapture() {
+        scanError = null
         try {
             val cameraDir = File(context.cacheDir, "camera").apply { mkdirs() }
             val photoFile = File(cameraDir, "bill_${System.currentTimeMillis()}.jpg")
@@ -471,9 +475,9 @@ fun BillScannerBottomSheet(
             pendingCameraUriStr = uri.toString()
             takePictureLauncher.launch(uri)
         } catch (_: ActivityNotFoundException) {
-            onMessage("Không tìm thấy ứng dụng Camera trên thiết bị")
+            scanError = "Không tìm thấy ứng dụng Camera trên thiết bị"
         } catch (e: Exception) {
-            onMessage(e.message ?: "Không mở được Camera lúc này")
+            scanError = e.message ?: "Không mở được Camera lúc này"
         }
     }
 
@@ -483,7 +487,7 @@ fun BillScannerBottomSheet(
         if (granted) {
             launchCameraCapture()
         } else {
-            onMessage("Hãy cấp quyền Camera trong Cài đặt để chụp hóa đơn")
+            scanError = "Hãy cấp quyền Camera trong Cài đặt để chụp hóa đơn"
         }
     }
 
@@ -504,9 +508,27 @@ fun BillScannerBottomSheet(
                 )
             }
 
+            scanError?.let { err ->
+                Surface(
+                    shape = RoundedCornerShape(14.dp),
+                    color = ChiaColors.RosePrimary.copy(alpha = 0.12f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .border(1.dp, ChiaColors.RosePrimary.copy(alpha = 0.35f), RoundedCornerShape(14.dp))
+                ) {
+                    Text(
+                        text = err,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = ChiaColors.RosePrimary,
+                        fontWeight = FontWeight.SemiBold,
+                        modifier = Modifier.padding(12.dp)
+                    )
+                }
+            }
+
             if (scanned == null) {
                 Text(
-                    text = "Chụp trực tiếp hoặc chọn ảnh hóa đơn ăn uống / siêu thị. AI sẽ tự đọc từng món, VAT, phí dịch vụ & giảm giá để bạn chạm chọn ai ăn món nào.",
+                    text = "Chụp trực tiếp hoặc chọn ảnh hóa đơn ăn uống / siêu thị. Hệ thống tự đọc từng món, VAT, phí dịch vụ & giảm giá (hỗ trợ cả AI và OCR ngoại tuyến).",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
@@ -531,7 +553,7 @@ fun BillScannerBottomSheet(
                             )
                             Spacer(Modifier.width(10.dp))
                             Text(
-                                text = "AI đang đọc từng món trên hóa đơn...",
+                                text = "Đang đọc từng món trên hóa đơn...",
                                 style = MaterialTheme.typography.titleSmall,
                                 fontWeight = FontWeight.Bold,
                                 color = ChiaColors.RosePrimary
@@ -545,6 +567,7 @@ fun BillScannerBottomSheet(
                     ) {
                         Button(
                             onClick = {
+                                scanError = null
                                 val hasCamPerm = ContextCompat.checkSelfPermission(
                                     context,
                                     Manifest.permission.CAMERA
@@ -565,7 +588,10 @@ fun BillScannerBottomSheet(
                         }
 
                         OutlinedButton(
-                            onClick = { imagePicker.launch("image/*") },
+                            onClick = {
+                                scanError = null
+                                imagePicker.launch("image/*")
+                            },
                             shape = RoundedCornerShape(16.dp),
                             modifier = Modifier.weight(1f),
                             contentPadding = PaddingValues(vertical = 14.dp, horizontal = 10.dp)
@@ -607,6 +633,21 @@ fun BillScannerBottomSheet(
                     }
                     finalAmounts[m.id] = amt
                     assignedSum += amt
+                }
+
+                if (bill.notice.isNotBlank()) {
+                    Surface(
+                        shape = RoundedCornerShape(14.dp),
+                        color = MaterialTheme.colorScheme.secondaryContainer.copy(alpha = 0.55f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(
+                            text = bill.notice,
+                            style = MaterialTheme.typography.labelMedium,
+                            color = MaterialTheme.colorScheme.onSecondaryContainer,
+                            modifier = Modifier.padding(10.dp)
+                        )
+                    }
                 }
 
                 Surface(

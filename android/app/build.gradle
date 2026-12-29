@@ -116,4 +116,7 @@ dependencies {
 
     // Offline EMVCo VietQR bitmap generation
     implementation 'com.google.zxing:core:3.5.3'
+
+    // On-device receipt OCR fallback (works offline and without server GEMINI_API_KEY)
+    implementation 'com.google.mlkit:text-recognition:16.0.1'
 }

@@ -3,10 +3,17 @@ package app.chianhanh.android.util
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
+import android.graphics.Matrix
+import android.media.ExifInterface
 import android.net.Uri
 import android.util.Base64
 import app.chianhanh.android.BuildConfig
+import com.google.mlkit.vision.common.InputImage
+import com.google.mlkit.vision.text.Text
+import com.google.mlkit.vision.text.TextRecognition
+import com.google.mlkit.vision.text.latin.TextRecognizerOptions
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.tasks.await
 import kotlinx.coroutines.withContext
 import org.json.JSONArray
 import org.json.JSONObject
@@ -17,6 +24,7 @@ import java.text.Normalizer
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
+import kotlin.math.abs
 import kotlin.math.roundToLong
 
 data class ScannedBillItem(
@@ -35,7 +43,9 @@ data class ScannedBillResult(
     val taxAmount: Long,
     val serviceCharge: Long,
     val discountAmount: Long,
-    val grandTotal: Long
+    val grandTotal: Long,
+    val source: String = "ai", // "ai" | "ocr"
+    val notice: String = ""
 )
 
 data class ParsedNaturalInput(
@@ -57,36 +67,331 @@ object AiSmartClient {
 
     private fun apiBase(): String = BuildConfig.APP_URL.trimEnd('/')
 
+    private fun decodeUprightScaledBitmap(context: Context, uri: Uri, maxDim: Int = 1600): Bitmap {
+        val resolver = context.contentResolver
+
+        // Step 1: Read bounds only to prevent OOM on 12MP-50MP camera photos
+        val boundsOpts = BitmapFactory.Options().apply { inJustDecodeBounds = true }
+        resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, boundsOpts)
+        }
+        val rawW = boundsOpts.outWidth.coerceAtLeast(1)
+        val rawH = boundsOpts.outHeight.coerceAtLeast(1)
+        var sampleSize = 1
+        while (maxOf(rawW / sampleSize, rawH / sampleSize) > maxDim * 2) {
+            sampleSize *= 2
+        }
+
+        // Step 2: Decode downsampled bitmap
+        val decodeOpts = BitmapFactory.Options().apply { inSampleSize = sampleSize }
+        val decoded = resolver.openInputStream(uri)?.use { stream ->
+            BitmapFactory.decodeStream(stream, null, decodeOpts)
+        } ?: throw IllegalStateException("Không đọc được ảnh hóa đơn.")
+
+        // Step 3: Read EXIF orientation so portrait camera photos are upright
+        val rotationDegrees = try {
+            resolver.openInputStream(uri)?.use { stream ->
+                when (ExifInterface(stream).getAttributeInt(ExifInterface.TAG_ORIENTATION, ExifInterface.ORIENTATION_NORMAL)) {
+                    ExifInterface.ORIENTATION_ROTATE_90 -> 90f
+                    ExifInterface.ORIENTATION_ROTATE_180 -> 180f
+                    ExifInterface.ORIENTATION_ROTATE_270 -> 270f
+                    else -> 0f
+                }
+            } ?: 0f
+        } catch (_: Throwable) {
+            0f
+        }
+
+        val w = decoded.width.coerceAtLeast(1)
+        val h = decoded.height.coerceAtLeast(1)
+        val scale = minOf(1f, maxDim.toFloat() / maxOf(w, h))
+
+        if (rotationDegrees == 0f && scale >= 0.99f) {
+            return decoded
+        }
+
+        val matrix = Matrix().apply {
+            if (scale < 0.99f) postScale(scale, scale)
+            if (rotationDegrees != 0f) postRotate(rotationDegrees)
+        }
+        val transformed = Bitmap.createBitmap(decoded, 0, 0, w, h, matrix, true)
+        if (transformed !== decoded) decoded.recycle()
+        return transformed
+    }
+
     suspend fun encodeUriToCompressedBase64(context: Context, uri: Uri): Pair<String, String> =
         withContext(Dispatchers.IO) {
-            val resolver = context.contentResolver
-            val original = resolver.openInputStream(uri)?.use { stream ->
-                BitmapFactory.decodeStream(stream)
-            } ?: throw IllegalStateException("Không đọc được ảnh hóa đơn.")
-
-            val maxDim = 1400
-            val w = original.width
-            val h = original.height
-            val scale = minOf(1f, maxDim.toFloat() / maxOf(w, h).coerceAtLeast(1))
-            val scaled = if (scale < 0.99f) {
-                Bitmap.createScaledBitmap(
-                    original,
-                    (w * scale).toInt().coerceAtLeast(1),
-                    (h * scale).toInt().coerceAtLeast(1),
-                    true
-                )
-            } else {
-                original
+            val bitmap = decodeUprightScaledBitmap(context, uri, 1400)
+            try {
+                val out = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
+                Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP) to "image/jpeg"
+            } finally {
+                bitmap.recycle()
             }
-
-            val out = ByteArrayOutputStream()
-            scaled.compress(Bitmap.CompressFormat.JPEG, 82, out)
-            if (scaled !== original) scaled.recycle()
-            original.recycle()
-
-            val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
-            b64 to "image/jpeg"
         }
+
+    /**
+     * Scans a receipt photo with server Gemini AI first, and automatically falls back
+     * to Google ML Kit on-device OCR if the server AI endpoint is unavailable (e.g. 503
+     * before GEMINI_API_KEY is configured on Vercel, or when offline).
+     */
+    suspend fun scanBillWithFallback(context: Context, uri: Uri): ScannedBillResult =
+        withContext(Dispatchers.IO) {
+            val bitmap = decodeUprightScaledBitmap(context, uri, 1600)
+            try {
+                val out = ByteArrayOutputStream()
+                bitmap.compress(Bitmap.CompressFormat.JPEG, 84, out)
+                val b64 = Base64.encodeToString(out.toByteArray(), Base64.NO_WRAP)
+
+                var serverErr: String? = null
+                try {
+                    val aiResult = scanBill(b64, "image/jpeg")
+                    if (aiResult.items.isNotEmpty() || aiResult.grandTotal > 0L) {
+                        return@withContext aiResult
+                    }
+                    serverErr = "AI chưa thấy món nào rõ trên ảnh."
+                } catch (e: Throwable) {
+                    serverErr = e.message
+                }
+
+                // Automatic fallback: Google ML Kit on-device OCR on the upright receipt bitmap
+                val recognizer = TextRecognition.getClient(TextRecognizerOptions.DEFAULT_OPTIONS)
+                val visionText = try {
+                    recognizer.process(InputImage.fromBitmap(bitmap, 0)).await()
+                } finally {
+                    recognizer.close()
+                }
+
+                val ocrResult = parseReceiptFromMlKitText(visionText, serverErr)
+                if (ocrResult != null && (ocrResult.items.isNotEmpty() || ocrResult.grandTotal > 0L)) {
+                    return@withContext ocrResult
+                }
+
+                val hint = if (!serverErr.isNullOrBlank() && serverErr.contains("GEMINI_API_KEY", ignoreCase = true)) {
+                    "Chưa đọc được chữ/giá trên ảnh bằng OCR trên máy (và máy chủ Vercel chưa cấu hình GEMINI_API_KEY). Hãy chụp thẳng, đủ sáng, rõ phần giá tiền hoặc thêm GEMINI_API_KEY trên Vercel."
+                } else {
+                    "Không nhận diện được món hoặc số tiền trên ảnh. Hãy chụp thẳng, đủ sáng và rõ phần tên món + giá tiền."
+                }
+                throw IllegalStateException(hint)
+            } finally {
+                bitmap.recycle()
+            }
+        }
+
+    private data class OcrBoxLine(val text: String, val left: Int, val centerY: Int, val height: Int)
+
+    private fun parseReceiptFromMlKitText(visionText: Text, serverReason: String?): ScannedBillResult? {
+        val allLines = mutableListOf<OcrBoxLine>()
+        for (block in visionText.textBlocks) {
+            for (line in block.lines) {
+                val t = line.text.trim()
+                val box = line.boundingBox
+                if (t.isNotEmpty() && box != null) {
+                    allLines.add(OcrBoxLine(t, box.left, box.centerY(), box.height().coerceAtLeast(12)))
+                }
+            }
+        }
+        if (allLines.isEmpty()) return null
+
+        // Cluster text boxes into horizontal receipt rows by visual Y center
+        val sorted = allLines.sortedBy { it.centerY }
+        val rows = mutableListOf<MutableList<OcrBoxLine>>()
+        for (line in sorted) {
+            val lastRow = rows.lastOrNull()
+            if (lastRow != null) {
+                val avgY = lastRow.map { it.centerY }.average()
+                val avgH = lastRow.map { it.height }.average()
+                val threshold = maxOf(14.0, avgH * 0.65)
+                if (abs(line.centerY - avgY) <= threshold) {
+                    lastRow.add(line)
+                    continue
+                }
+            }
+            rows.add(mutableListOf(line))
+        }
+
+        val rowTexts = rows.map { row ->
+            row.sortedBy { it.left }.joinToString("  ") { it.text }.trim()
+        }.filter { it.isNotBlank() }
+
+        if (rowTexts.isEmpty()) return null
+
+        val headerSkipRegex = Regex(
+            "(hoa don|phieu thanh toan|phieu tinh tien|receipt|invoice|bill|mst|ma so thue|sdt|dien thoai|hotline|tel|dia chi|address|ngay|date|gio|time|ban |table|thu ngan|cashier|nhan vien|so hd)",
+            RegexOption.IGNORE_CASE
+        )
+        var merchant = ""
+        for (r in rowTexts.take(5)) {
+            val norm = stripDiacritics(r)
+            val hasDigitsMostly = r.count { it.isDigit() } > r.length / 2
+            if (r.length in 3..60 && !hasDigitsMostly && !headerSkipRegex.containsMatchIn(norm)) {
+                merchant = r
+                break
+            }
+        }
+        if (merchant.isBlank()) merchant = "Hóa đơn quét OCR"
+
+        val items = mutableListOf<ScannedBillItem>()
+        var taxAmount = 0L
+        var serviceCharge = 0L
+        var discountAmount = 0L
+        var grandTotal = 0L
+        var subtotal = 0L
+
+        val totalKeywords = Regex("\\b(tong cong|tong thanh toan|tong tien|thanh toan|phai tra|can tra|tong|total|grand total)\\b")
+        val subtotalKeywords = Regex("\\b(tam tinh|tien hang|cong tien hang|sub\\s*total)\\b")
+        val vatKeywords = Regex("\\b(vat|thue|tax)\\b")
+        val serviceKeywords = Regex("\\b(phi phuc vu|phuc vu|service|phu thu|tip)\\b")
+        val discountKeywords = Regex("\\b(giam gia|chiet khau|khuyen mai|voucher|discount|uu dai)\\b")
+        val ignoreRowKeywords = Regex(
+            "\\b(tien khach dua|khach dua|khach tra|tien thua|tien thoi|tien mat|chuyen khoan|cash|change|momo|vnpay|zalopay|qr|so luong|don gia|thanh tien|ten mon|cam on|thank|hen gap lai|wifi|pass|mat khau|mst|sdt|hotline|tel)\\b"
+        )
+
+        var itemIdx = 0
+        for (row in rowTexts) {
+            val norm = stripDiacritics(row)
+            val priceMatches = extractReceiptVndAmounts(row)
+            if (priceMatches.isEmpty()) continue
+
+            val rowAmount = priceMatches.last().first
+            val firstPriceStart = priceMatches.first().second
+
+            when {
+                ignoreRowKeywords.containsMatchIn(norm) -> continue
+                vatKeywords.containsMatchIn(norm) -> {
+                    if (rowAmount > 0L) taxAmount = rowAmount
+                }
+                serviceKeywords.containsMatchIn(norm) -> {
+                    if (rowAmount > 0L) serviceCharge = rowAmount
+                }
+                discountKeywords.containsMatchIn(norm) -> {
+                    if (rowAmount > 0L) discountAmount = rowAmount
+                }
+                subtotalKeywords.containsMatchIn(norm) -> {
+                    if (rowAmount > 0L) subtotal = rowAmount
+                }
+                totalKeywords.containsMatchIn(norm) -> {
+                    if (rowAmount > grandTotal) grandTotal = rowAmount
+                }
+                else -> {
+                    var namePart = row.substring(0, firstPriceStart.coerceIn(0, row.length)).trim()
+                    var qty = 1
+                    // Strip trailing quantity column if format is "Tra sua   2   35.000   70.000"
+                    Regex("\\s+(\\d{1,2})\\s*$").find(namePart)?.let { m ->
+                        val q = m.groupValues[1].toIntOrNull() ?: 1
+                        if (q in 1..30) {
+                            qty = q
+                            namePart = namePart.substring(0, m.range.first).trim()
+                        }
+                    }
+                    // Strip leading "2x " or "2. " or "1) "
+                    Regex("^(\\d{1,2})\\s*[xX*]\\s+").find(namePart)?.let { m ->
+                        qty = (m.groupValues[1].toIntOrNull() ?: 1).coerceIn(1, 50)
+                        namePart = namePart.substring(m.range.last + 1).trim()
+                    }
+                    namePart = namePart.replace(Regex("^\\d{1,2}[.)]\\s*"), "").trim()
+                    namePart = namePart.trimEnd('-', ':', '.', '*')
+                    if (namePart.length >= 2 && rowAmount in 1_000L..100_000_000L) {
+                        itemIdx += 1
+                        items.add(
+                            ScannedBillItem(
+                                id = "ocr_item_$itemIdx",
+                                name = namePart.take(100),
+                                quantity = qty,
+                                totalPrice = rowAmount
+                            )
+                        )
+                    }
+                }
+            }
+        }
+
+        val itemsSum = items.sumOf { it.totalPrice }
+        if (grandTotal <= 0L) {
+            grandTotal = if (itemsSum > 0L) {
+                maxOf(0L, itemsSum + taxAmount + serviceCharge - discountAmount)
+            } else {
+                // Last resort: pick the largest plausible VND amount read anywhere on the slip
+                rowTexts.flatMap { extractReceiptVndAmounts(it) }
+                    .map { it.first }
+                    .filter { it in 1_000L..100_000_000L }
+                    .maxOrNull() ?: 0L
+            }
+        }
+
+        if (items.isEmpty() && grandTotal > 0L) {
+            items.add(
+                ScannedBillItem(
+                    id = "ocr_item_total",
+                    name = merchant,
+                    quantity = 1,
+                    totalPrice = grandTotal
+                )
+            )
+        }
+
+        if (items.isEmpty() && grandTotal <= 0L) return null
+
+        val notice = if (!serverReason.isNullOrBlank() && serverReason.contains("GEMINI_API_KEY", ignoreCase = true)) {
+            "Đang dùng OCR trên máy (thêm GEMINI_API_KEY trên Vercel để quét AI chính xác hơn)."
+        } else {
+            "Đã quét bằng OCR trên máy. Bạn có thể chạm sửa hoặc thêm món bên dưới."
+        }
+
+        return ScannedBillResult(
+            merchant = merchant.take(120),
+            date = SplittingEngine.todayIso(),
+            category = inferCategory(rowTexts.joinToString(" ")),
+            items = items,
+            subtotal = if (subtotal > 0L) subtotal else items.sumOf { it.totalPrice },
+            taxAmount = taxAmount,
+            serviceCharge = serviceCharge,
+            discountAmount = discountAmount,
+            grandTotal = grandTotal,
+            source = "ocr",
+            notice = notice
+        )
+    }
+
+    /**
+     * Extracts plausible VND amounts (with start index in the row) from a thermal receipt line.
+     * Supports 45.000, 45,000, 1.250.000, 45000, 45k while skipping phone numbers/dates/times.
+     */
+    private fun extractReceiptVndAmounts(row: String): List<Pair<Long, Int>> {
+        val results = mutableListOf<Pair<Long, Int>>()
+        // 1. Formatted thousands: 45.000 / 45,000 / 1.250.000
+        val fmtRegex = Regex("(?<![\\d/:.-])(\\d{1,3}(?:[.,]\\d{3})+)(?:\\s*[đd]|\\s*vnd)?(?![\\d/:.-])", RegexOption.IGNORE_CASE)
+        for (m in fmtRegex.findAll(row)) {
+            val digits = m.groupValues[1].replace(".", "").replace(",", "")
+            val value = digits.toLongOrNull() ?: continue
+            if (value in 1_000L..200_000_000L) {
+                results.add(value to m.range.first)
+            }
+        }
+        if (results.isNotEmpty()) return results
+
+        // 2. Shorthand "45k" / "185K"
+        val kRegex = Regex("(?<![\\d/:.-])(\\d{1,4})\\s*[kK]\\b")
+        for (m in kRegex.findAll(row)) {
+            val value = (m.groupValues[1].toLongOrNull() ?: continue) * 1_000L
+            if (value in 1_000L..200_000_000L) {
+                results.add(value to m.range.first)
+            }
+        }
+        if (results.isNotEmpty()) return results
+
+        // 3. Unformatted integer ending in 00 or 000 (e.g., 45000, 120000) — avoids years like 2026 & phone numbers
+        val plainRegex = Regex("(?<![\\d/:.-])([1-9]\\d{2,7})(?:\\s*[đd]|\\s*vnd)?(?![\\d/:.-])", RegexOption.IGNORE_CASE)
+        for (m in plainRegex.findAll(row)) {
+            val raw = m.groupValues[1]
+            val value = raw.toLongOrNull() ?: continue
+            if (value in 1_000L..100_000_000L && value % 100L == 0L && value !in 1900L..2100L) {
+                results.add(value to m.range.first)
+            }
+        }
+        return results
+    }
 
     suspend fun scanBill(imageBase64: String, mimeType: String = "image/jpeg"): ScannedBillResult =
         withContext(Dispatchers.IO) {
@@ -141,7 +446,9 @@ object AiSmartClient {
                 taxAmount = json.optLong("taxAmount", 0L),
                 serviceCharge = json.optLong("serviceCharge", 0L),
                 discountAmount = json.optLong("discountAmount", 0L),
-                grandTotal = if (rawGrandTotal > 0L) rawGrandTotal else items.sumOf { it.totalPrice }
+                grandTotal = if (rawGrandTotal > 0L) rawGrandTotal else items.sumOf { it.totalPrice },
+                source = "ai",
+                notice = ""
             )
         }
 
