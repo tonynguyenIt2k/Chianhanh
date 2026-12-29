@@ -1,13 +1,19 @@
 package app.chianhanh.android.ui.components
 
+import android.Manifest
 import android.app.Activity
+import android.content.ActivityNotFoundException
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
+import android.net.Uri
 import android.speech.RecognizerIntent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.core.content.ContextCompat
+import androidx.core.content.FileProvider
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -45,6 +51,7 @@ import androidx.compose.material.icons.rounded.ContentCopy
 import androidx.compose.material.icons.rounded.DeleteOutline
 import androidx.compose.material.icons.rounded.Mic
 import androidx.compose.material.icons.rounded.Pause
+import androidx.compose.material.icons.rounded.PhotoLibrary
 import androidx.compose.material.icons.rounded.PlayArrow
 import androidx.compose.material.icons.rounded.Repeat
 import androidx.compose.material.icons.rounded.Send
@@ -67,6 +74,7 @@ import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -95,6 +103,7 @@ import app.chianhanh.android.util.ScannedBillResult
 import app.chianhanh.android.util.SplittingEngine
 import app.chianhanh.android.util.VietQrGenerator
 import kotlinx.coroutines.launch
+import java.io.File
 import java.text.SimpleDateFormat
 import java.util.Calendar
 import java.util.Locale
@@ -114,7 +123,7 @@ fun SmartQuickAddCard(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    var query by remember { mutableStateOf("") }
+    var query by rememberSaveable { mutableStateOf("") }
     var loading by remember { mutableStateOf(false) }
     var preview by remember { mutableStateOf<ParsedNaturalInput?>(null) }
 
@@ -140,6 +149,41 @@ fun SmartQuickAddCard(
                     }
                 }
             }
+        }
+    }
+
+    fun launchVoiceInput() {
+        val primaryIntent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "vi-VN")
+            putExtra(RecognizerIntent.EXTRA_ONLY_RETURN_LANGUAGE_PREFERENCE, false)
+            putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+            putExtra(RecognizerIntent.EXTRA_PROMPT, "Đọc khoản chi hoặc khoản nợ...")
+        }
+        try {
+            speechLauncher.launch(primaryIntent)
+        } catch (_: ActivityNotFoundException) {
+            try {
+                val fallbackIntent = Intent(RecognizerIntent.ACTION_WEB_SEARCH).apply {
+                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
+                }
+                speechLauncher.launch(fallbackIntent)
+            } catch (_: Throwable) {
+                onMessage("Thiết bị chưa bật nhận diện giọng nói Google. Hãy bật Google Voice Typing hoặc nhập trực tiếp.")
+            }
+        } catch (_: Throwable) {
+            onMessage("Không mở được micro nhận diện giọng nói. Hãy thử lại.")
+        }
+    }
+
+    val micPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchVoiceInput()
+        } else {
+            onMessage("Hãy cấp quyền Micro để dùng trợ lý giọng nói")
         }
     }
 
@@ -204,15 +248,14 @@ fun SmartQuickAddCard(
                     IconButton(
                         enabled = !loading,
                         onClick = {
-                            try {
-                                val intent = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
-                                    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "vi-VN")
-                                    putExtra(RecognizerIntent.EXTRA_PROMPT, "Đọc khoản chi hoặc khoản nợ...")
-                                }
-                                speechLauncher.launch(intent)
-                            } catch (_: Throwable) {
-                                onMessage("Thiết bị chưa cài nhận diện giọng nói Google")
+                            val hasMicPerm = ContextCompat.checkSelfPermission(
+                                context,
+                                Manifest.permission.RECORD_AUDIO
+                            ) == PackageManager.PERMISSION_GRANTED
+                            if (hasMicPerm) {
+                                launchVoiceInput()
+                            } else {
+                                micPermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
                             }
                         }
                     ) {
@@ -231,7 +274,7 @@ fun SmartQuickAddCard(
                     modifier = Modifier.size(46.dp)
                 ) {
                     IconButton(
-                        enabled = !loading && query.trim().length >= 3,
+                        enabled = !loading && query.trim().length >= 2,
                         onClick = {
                             scope.launch {
                                 loading = true
@@ -374,30 +417,74 @@ fun BillScannerBottomSheet(
     // Map itemId -> Set of memberIds
     val itemAssignees = remember { mutableStateMapOf<String, Set<String>>() }
 
+    var pendingCameraUriStr by rememberSaveable { mutableStateOf<String?>(null) }
+
+    fun scanBillFromUri(uri: Uri) {
+        scope.launch {
+            scanning = true
+            try {
+                val (b64, mime) = AiSmartClient.encodeUriToCompressedBase64(context, uri)
+                val res = AiSmartClient.scanBill(b64, mime)
+                scanned = res
+                itemAssignees.clear()
+                val allIds = members.map { it.id }.toSet()
+                res.items.forEach { item ->
+                    itemAssignees[item.id] = allIds
+                }
+                if (res.items.isEmpty()) {
+                    onMessage("AI không đọc được món nào trên ảnh, hãy thử ảnh rõ hơn")
+                }
+            } catch (e: Exception) {
+                onMessage(e.message ?: "Lỗi quét hóa đơn AI")
+            } finally {
+                scanning = false
+            }
+        }
+    }
+
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.GetContent()
     ) { uri ->
         if (uri != null) {
-            scope.launch {
-                scanning = true
-                try {
-                    val (b64, mime) = AiSmartClient.encodeUriToCompressedBase64(context, uri)
-                    val res = AiSmartClient.scanBill(b64, mime)
-                    scanned = res
-                    itemAssignees.clear()
-                    val allIds = members.map { it.id }.toSet()
-                    res.items.forEach { item ->
-                        itemAssignees[item.id] = allIds
-                    }
-                    if (res.items.isEmpty()) {
-                        onMessage("AI không đọc được món nào trên ảnh, hãy thử ảnh rõ hơn")
-                    }
-                } catch (e: Exception) {
-                    onMessage(e.message ?: "Lỗi quét hóa đơn AI")
-                } finally {
-                    scanning = false
-                }
-            }
+            scanBillFromUri(uri)
+        }
+    }
+
+    val takePictureLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.TakePicture()
+    ) { success ->
+        val capturedStr = pendingCameraUriStr
+        pendingCameraUriStr = null
+        if (success && !capturedStr.isNullOrBlank()) {
+            scanBillFromUri(Uri.parse(capturedStr))
+        }
+    }
+
+    fun launchCameraCapture() {
+        try {
+            val cameraDir = File(context.cacheDir, "camera").apply { mkdirs() }
+            val photoFile = File(cameraDir, "bill_${System.currentTimeMillis()}.jpg")
+            val uri = FileProvider.getUriForFile(
+                context,
+                "${context.packageName}.fileprovider",
+                photoFile
+            )
+            pendingCameraUriStr = uri.toString()
+            takePictureLauncher.launch(uri)
+        } catch (_: ActivityNotFoundException) {
+            onMessage("Không tìm thấy ứng dụng Camera trên thiết bị")
+        } catch (e: Exception) {
+            onMessage(e.message ?: "Không mở được Camera lúc này")
+        }
+    }
+
+    val cameraPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            launchCameraCapture()
+        } else {
+            onMessage("Hãy cấp quyền Camera trong Cài đặt để chụp hóa đơn")
         }
     }
 
@@ -422,29 +509,74 @@ fun BillScannerBottomSheet(
 
             if (scanned == null) {
                 Text(
-                    text = "Chọn ảnh hóa đơn ăn uống / siêu thị. AI sẽ tự đọc từng món, VAT, phí dịch vụ & giảm giá để bạn chạm chọn ai ăn món nào.",
+                    text = "Chụp trực tiếp hoặc chọn ảnh hóa đơn ăn uống / siêu thị. AI sẽ tự đọc từng món, VAT, phí dịch vụ & giảm giá để bạn chạm chọn ai ăn món nào.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                Button(
-                    enabled = !scanning,
-                    onClick = { imagePicker.launch("image/*") },
-                    shape = RoundedCornerShape(16.dp),
-                    modifier = Modifier.fillMaxWidth(),
-                    contentPadding = PaddingValues(vertical = 14.dp)
-                ) {
-                    if (scanning) {
-                        CircularProgressIndicator(
-                            color = Color.White,
-                            strokeWidth = 2.dp,
-                            modifier = Modifier.size(18.dp)
-                        )
-                        Spacer(Modifier.width(8.dp))
-                        Text("AI đang đọc hóa đơn...", maxLines = 1, softWrap = false)
-                    } else {
-                        Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
-                        Spacer(Modifier.width(8.dp))
-                        Text("Chọn ảnh hóa đơn từ máy", maxLines = 1, softWrap = false)
+
+                if (scanning) {
+                    Surface(
+                        shape = RoundedCornerShape(18.dp),
+                        color = ChiaColors.RosePrimary.copy(alpha = 0.08f),
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Row(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .padding(vertical = 18.dp, horizontal = 16.dp),
+                            horizontalArrangement = Arrangement.Center,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(
+                                color = ChiaColors.RosePrimary,
+                                strokeWidth = 2.5.dp,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                text = "AI đang đọc từng món trên hóa đơn...",
+                                style = MaterialTheme.typography.titleSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = ChiaColors.RosePrimary
+                            )
+                        }
+                    }
+                } else {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Button(
+                            onClick = {
+                                val hasCamPerm = ContextCompat.checkSelfPermission(
+                                    context,
+                                    Manifest.permission.CAMERA
+                                ) == PackageManager.PERMISSION_GRANTED
+                                if (hasCamPerm) {
+                                    launchCameraCapture()
+                                } else {
+                                    cameraPermissionLauncher.launch(Manifest.permission.CAMERA)
+                                }
+                            },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 14.dp, horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.CameraAlt, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Chụp hóa đơn", maxLines = 1, softWrap = false)
+                        }
+
+                        OutlinedButton(
+                            onClick = { imagePicker.launch("image/*") },
+                            shape = RoundedCornerShape(16.dp),
+                            modifier = Modifier.weight(1f),
+                            contentPadding = PaddingValues(vertical = 14.dp, horizontal = 10.dp)
+                        ) {
+                            Icon(Icons.Rounded.PhotoLibrary, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Từ thư viện", maxLines = 1, softWrap = false)
+                        }
                     }
                 }
             } else {

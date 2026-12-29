@@ -89,6 +89,141 @@ export async function compressImageToBase64(file: File | Blob): Promise<{
   });
 }
 
+function extractErrorMessage(data: unknown, fallback: string): string {
+  if (!data || typeof data !== 'object') return fallback;
+  const obj = data as Record<string, unknown>;
+  if (typeof obj.error === 'string' && obj.error.trim()) return obj.error.trim();
+  if (obj.error && typeof obj.error === 'object') {
+    const nested = obj.error as Record<string, unknown>;
+    if (typeof nested.message === 'string' && nested.message.trim()) {
+      return fallback;
+    }
+  }
+  if (typeof obj.message === 'string' && obj.message.trim()) return obj.message.trim();
+  return fallback;
+}
+
+function stripDiacritics(str: string): string {
+  return str
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/đ/g, 'd')
+    .replace(/Đ/g, 'D')
+    .toLowerCase();
+}
+
+function parseLocalVietnameseAmount(text: string): number {
+  const lower = stripDiacritics(text);
+  const trShort = lower.match(/(\d+)\s*(?:tr|trieu|cu)\s*(\d{1,2})\b/);
+  if (trShort) {
+    const frac = trShort[2].length === 1 ? Number(trShort[2]) * 100_000 : Number(trShort[2]) * 10_000;
+    return Number(trShort[1]) * 1_000_000 + frac;
+  }
+  const trDec = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:tr|trieu|cu)\b/);
+  if (trDec) return Math.round(Number(trDec[1].replace(',', '.')) * 1_000_000);
+  const xiMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*xi\b/);
+  if (xiMatch) return Math.round(Number(xiMatch[1].replace(',', '.')) * 100_000);
+  const kShort = lower.match(/(\d+)\s*k\s*(\d)\b/);
+  if (kShort) return Number(kShort[1]) * 1_000 + Number(kShort[2]) * 100;
+  const kMatch = lower.match(/(\d+(?:[.,]\d+)?)\s*(?:k|nghin|ngan)\b/);
+  if (kMatch) return Math.round(Number(kMatch[1].replace(',', '.')) * 1_000);
+  const formatted = lower.match(/\b(\d{1,3}(?:[.,]\d{3})+)\s*(?:d|vnd|dong)?\b/);
+  if (formatted) return Number(formatted[1].replace(/[.,]/g, '')) || 0;
+  const plainCurr = lower.match(/\b(\d+)\s*(?:d|vnd|dong)\b/);
+  if (plainCurr) return Number(plainCurr[1]) || 0;
+  const plain = lower.match(/\b(\d{4,})\b/);
+  if (plain) return Number(plain[1]) || 0;
+  return 0;
+}
+
+function parseVietnameseFallback(params: {
+  text: string;
+  mode: 'group' | 'personal';
+  memberNames?: string[];
+  currentUserName?: string;
+  today: string;
+}): ParsedNaturalInput {
+  const text = params.text.trim();
+  const lower = stripDiacritics(text);
+  const members = params.memberNames || [];
+  const amount = parseLocalVietnameseAmount(text);
+
+  const excludedNames: string[] = [];
+  const exclIdx = lower.search(/\b(tru|khong tinh|bo qua)\b/);
+  const exclPart = exclIdx >= 0 ? lower.slice(exclIdx) : '';
+  for (const m of members) {
+    const norm = stripDiacritics(m);
+    const shortName = norm.split(/\s+/).pop() || norm;
+    if (exclPart && (exclPart.includes(norm) || (shortName.length >= 2 && exclPart.includes(shortName)))) {
+      excludedNames.push(m);
+    }
+  }
+
+  let paidByName = '';
+  if (/\b(minh|toi|em|anh|tao)\s*(tra|thanh toan|chi|ung|dong)\b/.test(lower)) {
+    paidByName = params.currentUserName || members[0] || '';
+  } else {
+    for (const m of members) {
+      if (excludedNames.includes(m)) continue;
+      const norm = stripDiacritics(m);
+      const shortName = norm.split(/\s+/).pop() || norm;
+      const eFull = norm.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      const eShort = shortName.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
+      if (new RegExp(`(?:${eFull}|${eShort})\\s*(?:tra|thanh toan|chi|ung|dong)`).test(lower)) {
+        paidByName = m;
+        break;
+      }
+    }
+  }
+
+  const debtDirection: PersonalDebtDirection = /\b(minh|toi)\s*(vay|muon|no)\b/.test(lower)
+    ? 'i_owe_them'
+    : 'they_owe_me';
+  const debtEntryType: PersonalDebtEntryType = /\b(da tra|vua tra|tra bot|thanh toan|chuyen tra)\b/.test(lower)
+    ? 'subtract'
+    : 'add';
+
+  let personName = '';
+  if (params.mode === 'personal') {
+    const candidate = text
+      .replace(/^(cho\s+)?/i, '')
+      .split(/\s+(?:vay|mượn|muon|nợ|no|trả|tra|đã|da|vừa|vua)\b/i)[0]
+      .trim();
+    if (candidate && !/^(mình|minh|tôi|toi|em|anh)$/i.test(candidate) && candidate.length <= 40) {
+      personName = candidate;
+    }
+  }
+
+  let title = text
+    .replace(/\b\d{1,3}(?:[.,]\d{3})+\s*(?:đ|d|vnd|đồng|dong)?\b/gi, '')
+    .replace(/\b\d+(?:[.,]\d+)?\s*(?:k|tr|triệu|trieu|nghìn|nghin|ngàn|ngan|xị|xi|củ|cu|đ|vnd)\b/gi, '')
+    .replace(/\b(mình|tôi|minh|toi)\s*(trả|tra|chi|ứng|ung|thanh toán|thanh toan)\b/gi, '')
+    .replace(/\b(trừ|tru|không tính|khong tinh)\s+.+$/i, '')
+    .replace(/[,.\-–]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
+  if (!title || title.length < 2) {
+    title = params.mode === 'personal' ? text.slice(0, 80) : 'Khoản chi nhanh';
+  }
+
+  return {
+    intent: params.mode === 'personal' ? 'personal_debt' : 'group_expense',
+    title: title.slice(0, 120),
+    amount,
+    category: 'an_uong',
+    paidByName,
+    participantNames: [],
+    excludedNames,
+    personName,
+    debtDirection,
+    debtEntryType,
+    entryDate: params.today,
+    dueDate: '',
+    note: params.mode === 'personal' ? text.slice(0, 200) : '',
+    summary: `${title} · ${amount.toLocaleString('vi-VN')} ₫`,
+  };
+}
+
 export async function scanReceiptWithAI(
   imageBase64: string,
   mimeType: string
@@ -101,13 +236,20 @@ export async function scanReceiptWithAI(
 
   const data = await res.json().catch(() => ({}));
   if (!res.ok) {
-    throw new Error(data.error || 'Không thể quét hóa đơn lúc này.');
+    throw new Error(
+      extractErrorMessage(
+        data,
+        res.status === 404
+          ? 'Máy chủ chưa có endpoint quét hóa đơn AI. Hãy deploy bản mới nhất lên Vercel.'
+          : 'Không thể quét hóa đơn lúc này.'
+      )
+    );
   }
 
   const rawItems = Array.isArray(data.items) ? data.items : [];
   return {
-    merchantName: String(data.merchantName || 'Hóa đơn quét AI'),
-    expenseDate: String(data.expenseDate || new Date().toISOString().slice(0, 10)),
+    merchantName: String(data.merchantName || data.merchant || 'Hóa đơn quét AI'),
+    expenseDate: String(data.expenseDate || data.date || new Date().toISOString().slice(0, 10)),
     category: (data.category as ExpenseCategory) || 'an_uong',
     items: rawItems.map((it: Record<string, unknown>, idx: number) => ({
       id: `item_${idx}_${Date.now()}`,
@@ -131,21 +273,30 @@ export async function parseNaturalTextWithAI(params: {
   currentUserName?: string;
 }): Promise<ParsedNaturalInput> {
   const today = new Date().toISOString().slice(0, 10);
-  const res = await fetch('/api/ai/parse-input', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({
-      text: params.text,
-      mode: params.mode,
-      memberNames: params.memberNames || [],
-      currentUserName: params.currentUserName || '',
-      today,
-    }),
-  });
+  try {
+    const res = await fetch('/api/ai/parse-input', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({
+        text: params.text,
+        mode: params.mode,
+        memberNames: params.memberNames || [],
+        currentUserName: params.currentUserName || '',
+        today,
+      }),
+    });
 
-  const data = await res.json().catch(() => ({}));
-  if (!res.ok) {
-    throw new Error(data.error || 'Không thể phân tích câu nhập lúc này.');
+    const data = await res.json().catch(() => ({}));
+    if (res.ok && data && typeof data === 'object' && 'amount' in data) {
+      return data as ParsedNaturalInput;
+    }
+  } catch {
+    // Fall through to local Vietnamese parser when offline or backend unavailable
   }
-  return data as ParsedNaturalInput;
+
+  const local = parseVietnameseFallback({ ...params, today });
+  if (local.amount <= 0) {
+    throw new Error('Không nhận diện được số tiền. Hãy thử nói rõ hơn, VD: "Ăn lẩu 400k mình trả".');
+  }
+  return local;
 }

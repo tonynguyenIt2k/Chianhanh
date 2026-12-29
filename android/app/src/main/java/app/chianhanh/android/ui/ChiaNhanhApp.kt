@@ -152,7 +152,13 @@ fun ChiaNhanhApp(
                         onToggleTheme = { viewModel.toggleTheme(isDark) },
                         onOpenBankSettings = { viewModel.setBankSettingsModal(true) },
                         onShareGroup = { viewModel.setShareLinksModal(true) },
-                        onOpenBillScanner = { viewModel.setBillScannerModal(true) },
+                        onOpenBillScanner = {
+                            if (state.members.isEmpty()) {
+                                viewModel.showMessage("Nhóm chưa có thành viên để chia hóa đơn")
+                            } else {
+                                viewModel.setBillScannerModal(true)
+                            }
+                        },
                         onApplySmartGroupInput = { viewModel.applySmartGroupInput(it) },
                         onOpenAddExpense = { viewModel.setAddExpenseModal(true) },
                         onDeleteExpense = { viewModel.requestDeleteExpense(it) },

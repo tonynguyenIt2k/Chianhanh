@@ -6,4 +6,7 @@
     <cache-path
         name="qr_shares"
         path="qr/" />
+    <cache-path
+        name="camera_captures"
+        path="camera/" />
 </paths>

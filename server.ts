@@ -216,12 +216,17 @@ async function startServer() {
       const computedTotal = Math.max(0, subtotal + taxAmount + serviceCharge - discountAmount);
       const grandTotal = Math.max(0, Math.round(Number(parsed.grandTotal) || 0)) || computedTotal;
 
+      const merchantName = String(parsed.merchantName || 'Hóa đơn quét AI').trim().slice(0, 120);
+      const expenseDate =
+        typeof parsed.expenseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.expenseDate)
+          ? parsed.expenseDate
+          : today;
+
       res.json({
-        merchantName: String(parsed.merchantName || 'Hóa đơn quét AI').trim().slice(0, 120),
-        expenseDate:
-          typeof parsed.expenseDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.expenseDate)
-            ? parsed.expenseDate
-            : today,
+        merchantName,
+        merchant: merchantName,
+        expenseDate,
+        date: expenseDate,
         category: validCategories.includes(parsed.category) ? parsed.category : 'an_uong',
         items,
         subtotal,
@@ -241,12 +246,13 @@ async function startServer() {
   // =========================================================================
   app.post('/api/ai/parse-input', async (req, res) => {
     try {
-      const { text, mode, memberNames, currentUserName, today } = req.body as {
+      const { text, mode, memberNames, currentUserName, today, todayIso } = req.body as {
         text?: string;
         mode?: 'group' | 'personal';
         memberNames?: string[];
         currentUserName?: string;
         today?: string;
+        todayIso?: string;
       };
 
       const cleanText = typeof text === 'string' ? text.trim().slice(0, 500) : '';
@@ -255,9 +261,10 @@ async function startServer() {
         return;
       }
 
+      const rawToday = typeof today === 'string' ? today : typeof todayIso === 'string' ? todayIso : '';
       const safeToday =
-        typeof today === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(today)
-          ? today
+        /^\d{4}-\d{2}-\d{2}$/.test(rawToday)
+          ? rawToday
           : new Date().toISOString().slice(0, 10);
       const safeMembers = Array.isArray(memberNames)
         ? memberNames.map((n) => String(n).trim().slice(0, 80)).filter(Boolean).slice(0, 50)
@@ -384,6 +391,9 @@ async function startServer() {
       const parsed = JSON.parse(rawText);
       const validCategories = ['an_uong', 'di_chuyen', 'luu_tru', 'vui_choi', 'mua_sam', 'khac'];
 
+      const debtDirection = parsed.debtDirection === 'i_owe_them' ? 'i_owe_them' : 'they_owe_me';
+      const debtEntryType = parsed.debtEntryType === 'subtract' ? 'subtract' : 'add';
+
       res.json({
         intent: parsed.intent === 'personal_debt' ? 'personal_debt' : 'group_expense',
         title: String(parsed.title || cleanText).trim().slice(0, 120),
@@ -397,8 +407,10 @@ async function startServer() {
           ? parsed.excludedNames.map((s: unknown) => String(s).trim().slice(0, 80)).filter(Boolean)
           : [],
         personName: String(parsed.personName || '').trim().slice(0, 80),
-        debtDirection: parsed.debtDirection === 'i_owe_them' ? 'i_owe_them' : 'they_owe_me',
-        debtEntryType: parsed.debtEntryType === 'subtract' ? 'subtract' : 'add',
+        debtDirection,
+        direction: debtDirection,
+        debtEntryType,
+        entryType: debtEntryType,
         entryDate:
           typeof parsed.entryDate === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(parsed.entryDate)
             ? parsed.entryDate
