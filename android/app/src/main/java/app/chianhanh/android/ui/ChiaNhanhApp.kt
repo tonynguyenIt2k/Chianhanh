@@ -64,6 +64,10 @@ import app.chianhanh.android.ui.screens.AddExpenseDialog
 import app.chianhanh.android.ui.screens.AddMemberDialog
 import app.chianhanh.android.ui.screens.CreateGroupDialog
 import app.chianhanh.android.ui.screens.CreatePersonalLedgerDialog
+import app.chianhanh.android.ui.screens.EditGroupDialog
+import app.chianhanh.android.ui.screens.EditMemberBankDialog
+import app.chianhanh.android.ui.screens.EditMemberRoleDialog
+import app.chianhanh.android.ui.screens.EditPersonalLedgerDialog
 import app.chianhanh.android.ui.screens.GroupDetailScreen
 import app.chianhanh.android.ui.screens.GroupsScreen
 import app.chianhanh.android.ui.screens.LoginScreen

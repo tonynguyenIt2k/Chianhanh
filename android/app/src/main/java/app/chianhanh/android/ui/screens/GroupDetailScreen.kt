@@ -2504,13 +2504,13 @@ fun EditMemberRoleDialog(
                 }
             }
 
-            listOf(
-                Triple("Thêm khoản chi", perms.canAddExpense) { v: Boolean -> perms = perms.copy(canAddExpense = v) },
-                Triple("Sửa khoản chi", perms.canEditExpense) { v: Boolean -> perms = perms.copy(canEditExpense = v) },
-                Triple("Xóa khoản chi", perms.canDeleteExpense) { v: Boolean -> perms = perms.copy(canDeleteExpense = v) },
-                Triple("Xác nhận thanh toán", perms.canSettleDebt) { v: Boolean -> perms = perms.copy(canSettleDebt = v) },
-                Triple("Tạo link chia sẻ", perms.canCreateShareLink) { v: Boolean -> perms = perms.copy(canCreateShareLink = v) },
-                Triple("Xem lịch sử hoạt động", perms.canViewActivityLog) { v: Boolean -> perms = perms.copy(canViewActivityLog = v) }
+            listOf<Triple<String, Boolean, (Boolean) -> Unit>>(
+                Triple("Thêm khoản chi", perms.canAddExpense, { v -> perms = perms.copy(canAddExpense = v) }),
+                Triple("Sửa khoản chi", perms.canEditExpense, { v -> perms = perms.copy(canEditExpense = v) }),
+                Triple("Xóa khoản chi", perms.canDeleteExpense, { v -> perms = perms.copy(canDeleteExpense = v) }),
+                Triple("Xác nhận thanh toán", perms.canSettleDebt, { v -> perms = perms.copy(canSettleDebt = v) }),
+                Triple("Tạo link chia sẻ", perms.canCreateShareLink, { v -> perms = perms.copy(canCreateShareLink = v) }),
+                Triple("Xem lịch sử hoạt động", perms.canViewActivityLog, { v -> perms = perms.copy(canViewActivityLog = v) })
             ).forEach { (label, checked, onChange) ->
                 Row(
                     modifier = Modifier.fillMaxWidth(),
@@ -2522,7 +2522,7 @@ fun EditMemberRoleDialog(
                         style = MaterialTheme.typography.bodyMedium,
                         color = MaterialTheme.colorScheme.onSurface
                     )
-                    Switch(checked = checked, onCheckedChange = onChange)
+                    Switch(checked = checked, onCheckedChange = { onChange(it) })
                 }
             }
 
