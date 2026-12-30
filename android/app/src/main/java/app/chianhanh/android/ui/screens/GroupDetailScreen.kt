@@ -39,6 +39,7 @@ import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.Close
 import androidx.compose.material.icons.rounded.DarkMode
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.LightMode
@@ -96,6 +97,7 @@ import app.chianhanh.android.model.Group
 import app.chianhanh.android.model.GroupFundEntry
 import app.chianhanh.android.model.GroupMember
 import app.chianhanh.android.model.MemberBalance
+import app.chianhanh.android.model.MemberPermissions
 import app.chianhanh.android.model.PendingGroupChange
 import app.chianhanh.android.model.RecurringExpense
 import app.chianhanh.android.model.Settlement
@@ -150,8 +152,12 @@ fun GroupDetailScreen(
     onJumpToSettings: () -> Unit,
     onShareGroup: () -> Unit,
     onOpenAddExpense: () -> Unit,
+    onEditExpense: (Expense) -> Unit,
     onDeleteExpense: (Expense) -> Unit,
+    onDeleteSettlement: (Settlement) -> Unit,
     onOpenAddMember: () -> Unit,
+    onEditMemberBank: (GroupMember) -> Unit,
+    onEditMemberRole: (GroupMember) -> Unit,
     onRemoveMember: (GroupMember) -> Unit,
     onMarkSettled: (DebtTransfer) -> Unit,
     onOpenQr: (VietQrModalData) -> Unit,
@@ -345,7 +351,10 @@ fun GroupDetailScreen(
                         1 -> ExpensesTab(
                             expenses = expenses,
                             settlements = settlements,
+                            isOwner = isOwner,
+                            onEditExpense = onEditExpense,
                             onDeleteExpense = onDeleteExpense,
+                            onDeleteSettlement = onDeleteSettlement,
                             onOpenAddExpense = onOpenAddExpense
                         )
                         2 -> RecurringAndFundTab(
@@ -366,6 +375,10 @@ fun GroupDetailScreen(
                         )
                         4 -> MembersTab(
                             members = members,
+                            currentUid = profile?.uid.orEmpty(),
+                            isOwner = isOwner,
+                            onEditMemberBank = onEditMemberBank,
+                            onEditMemberRole = onEditMemberRole,
                             onRemoveMember = onRemoveMember,
                             onOpenAddMember = onOpenAddMember
                         )
@@ -977,7 +990,10 @@ private fun CuteKpiCard(
 private fun ExpensesTab(
     expenses: List<Expense>,
     settlements: List<Settlement>,
+    isOwner: Boolean,
+    onEditExpense: (Expense) -> Unit,
     onDeleteExpense: (Expense) -> Unit,
+    onDeleteSettlement: (Settlement) -> Unit,
     onOpenAddExpense: () -> Unit
 ) {
     if (expenses.isEmpty() && settlements.isEmpty()) {
@@ -1197,7 +1213,7 @@ private fun ExpensesTab(
                         softWrap = false
                     )
                     Text(
-                        text = "Vuốt mạnh sang trái để xóa",
+                        text = "Kéo trái để sửa / xóa",
                         style = MaterialTheme.typography.labelMedium,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         maxLines = 1,
@@ -1211,6 +1227,13 @@ private fun ExpensesTab(
                 SwipeRevealCard(
                     rowId = "exp_${exp.id}",
                     actions = listOf(
+                        SwipeActionItem(
+                            id = "edit",
+                            label = "Sửa",
+                            icon = Icons.Rounded.Edit,
+                            tone = SwipeActionTone.AMBER,
+                            onClick = { onEditExpense(exp) }
+                        ),
                         SwipeActionItem(
                             id = "del",
                             label = "Xóa",
@@ -1308,73 +1331,87 @@ private fun ExpensesTab(
             }
 
             items(filteredSettlements, key = { "stl_${it.id}" }) { s ->
-                val shape = RoundedCornerShape(20.dp)
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(shape)
-                        .background(MaterialTheme.colorScheme.surface)
-                        .border(1.dp, tealColor.copy(alpha = 0.35f), shape)
-                        .padding(14.dp),
-                    verticalAlignment = Alignment.CenterVertically
+                val settleActions = if (isOwner) {
+                    listOf(
+                        SwipeActionItem(
+                            id = "cancel_stl",
+                            label = "Hủy",
+                            icon = Icons.Rounded.DeleteOutline,
+                            tone = SwipeActionTone.ROSE,
+                            onClick = { onDeleteSettlement(s) }
+                        )
+                    )
+                } else {
+                    emptyList()
+                }
+                SwipeRevealCard(
+                    rowId = "stl_${s.id}",
+                    actions = settleActions
                 ) {
-                    Box(
+                    Row(
                         modifier = Modifier
-                            .size(40.dp)
-                            .clip(RoundedCornerShape(13.dp))
-                            .background(tealColor.copy(alpha = 0.14f)),
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .padding(14.dp),
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Icon(
-                            Icons.Rounded.CheckCircle,
-                            contentDescription = null,
-                            tint = tealColor,
-                            modifier = Modifier.size(20.dp)
-                        )
-                    }
-                    Spacer(Modifier.width(12.dp))
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "${s.fromMemberName} → ${s.toMemberName}",
-                            style = MaterialTheme.typography.titleMedium,
-                            color = MaterialTheme.colorScheme.onSurface,
-                            fontWeight = FontWeight.Bold,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                        val methodText = when (s.method) {
-                            "vietqr" -> "VietQR"
-                            "bank_transfer" -> "Chuyển khoản"
-                            else -> "Tiền mặt"
+                        Box(
+                            modifier = Modifier
+                                .size(40.dp)
+                                .clip(RoundedCornerShape(13.dp))
+                                .background(tealColor.copy(alpha = 0.14f)),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                Icons.Rounded.CheckCircle,
+                                contentDescription = null,
+                                tint = tealColor,
+                                modifier = Modifier.size(20.dp)
+                            )
                         }
-                        Text(
-                            text = if (s.note.isNotBlank()) "$methodText · ${s.note}" else methodText,
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            softWrap = false,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(
-                            text = SplittingEngine.formatVND(s.amount),
-                            style = MaterialTheme.typography.titleMedium,
-                            color = tealColor,
-                            fontWeight = FontWeight.ExtraBold,
-                            maxLines = 1,
-                            softWrap = false
-                        )
-                        if (s.paidDate.isNotBlank()) {
+                        Spacer(Modifier.width(12.dp))
+                        Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = s.paidDate,
+                                text = "${s.fromMemberName} → ${s.toMemberName}",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            val methodText = when (s.method) {
+                                "vietqr" -> "VietQR"
+                                "bank_transfer" -> "Chuyển khoản"
+                                else -> "Tiền mặt"
+                            }
+                            Text(
+                                text = if (s.note.isNotBlank()) "$methodText · ${s.note}" else methodText,
                                 style = MaterialTheme.typography.labelMedium,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Spacer(Modifier.width(8.dp))
+                        Column(horizontalAlignment = Alignment.End) {
+                            Text(
+                                text = SplittingEngine.formatVND(s.amount),
+                                style = MaterialTheme.typography.titleMedium,
+                                color = tealColor,
+                                fontWeight = FontWeight.ExtraBold,
+                                maxLines = 1,
                                 softWrap = false
                             )
+                            if (s.paidDate.isNotBlank()) {
+                                Text(
+                                    text = s.paidDate,
+                                    style = MaterialTheme.typography.labelMedium,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                    maxLines = 1,
+                                    softWrap = false
+                                )
+                            }
                         }
                     }
                 }
@@ -1386,6 +1423,10 @@ private fun ExpensesTab(
 @Composable
 private fun MembersTab(
     members: List<GroupMember>,
+    currentUid: String,
+    isOwner: Boolean,
+    onEditMemberBank: (GroupMember) -> Unit,
+    onEditMemberRole: (GroupMember) -> Unit,
     onRemoveMember: (GroupMember) -> Unit,
     onOpenAddMember: () -> Unit
 ) {
@@ -1417,17 +1458,41 @@ private fun MembersTab(
         }
 
         items(members, key = { it.id }) { m ->
-            val actions = if (m.role != "owner") {
-                listOf(
-                    SwipeActionItem(
-                        id = "remove",
-                        label = "Xóa",
-                        icon = Icons.Rounded.DeleteOutline,
-                        tone = SwipeActionTone.ROSE,
-                        onClick = { onRemoveMember(m) }
+            val isSelf = currentUid.isNotBlank() && (m.id == currentUid || m.linkedUid == currentUid)
+            val isMemberOwner = m.role == "owner"
+            val actions = buildList {
+                if (isSelf || (isOwner && !isMemberOwner)) {
+                    add(
+                        SwipeActionItem(
+                            id = "bank",
+                            label = "VietQR",
+                            icon = Icons.Rounded.QrCode2,
+                            tone = SwipeActionTone.VIOLET,
+                            onClick = { onEditMemberBank(m) }
+                        )
                     )
-                )
-            } else emptyList()
+                }
+                if (isOwner && !isMemberOwner) {
+                    add(
+                        SwipeActionItem(
+                            id = "role",
+                            label = "Quyền",
+                            icon = Icons.Rounded.AdminPanelSettings,
+                            tone = SwipeActionTone.AMBER,
+                            onClick = { onEditMemberRole(m) }
+                        )
+                    )
+                    add(
+                        SwipeActionItem(
+                            id = "remove",
+                            label = "Xóa",
+                            icon = Icons.Rounded.DeleteOutline,
+                            tone = SwipeActionTone.ROSE,
+                            onClick = { onRemoveMember(m) }
+                        )
+                    )
+                }
+            }
 
             SwipeRevealCard(
                 rowId = "member_${m.id}",
@@ -1482,7 +1547,7 @@ private fun MembersTab(
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    if (m.role != "owner") {
+                    if (actions.isNotEmpty()) {
                         Spacer(Modifier.width(8.dp))
                         Text(
                             text = "Kéo trái",
@@ -1926,6 +1991,7 @@ private fun GroupSettingsTab(
 fun AddExpenseDialog(
     members: List<GroupMember>,
     requiresApproval: Boolean = false,
+    initialExpense: Expense? = null,
     onDismiss: () -> Unit,
     onSave: (
         title: String,
@@ -1938,21 +2004,36 @@ fun AddExpenseDialog(
         expenseDate: String
     ) -> Unit
 ) {
-    var title by remember { mutableStateOf("") }
-    var amountText by remember { mutableStateOf("") }
-    var category by remember { mutableStateOf("an_uong") }
-    var splitType by remember { mutableStateOf("equal") }
-    var note by remember { mutableStateOf("") }
-    var payerId by remember(members) { mutableStateOf(members.firstOrNull()?.id.orEmpty()) }
-    val selectedMemberIds = remember(members) {
+    val isEditing = initialExpense != null
+    var title by remember(initialExpense?.id) { mutableStateOf(initialExpense?.title.orEmpty()) }
+    var amountText by remember(initialExpense?.id) { mutableStateOf(initialExpense?.amount?.toString().orEmpty()) }
+    var category by remember(initialExpense?.id) { mutableStateOf(initialExpense?.category ?: "an_uong") }
+    var splitType by remember(initialExpense?.id) { mutableStateOf(initialExpense?.splitType ?: "equal") }
+    var note by remember(initialExpense?.id) { mutableStateOf(initialExpense?.note.orEmpty()) }
+    var payerId by remember(members, initialExpense?.id) {
+        mutableStateOf(initialExpense?.paidByMemberId?.takeIf { id -> members.any { it.id == id } } ?: members.firstOrNull()?.id.orEmpty())
+    }
+    val selectedMemberIds = remember(members, initialExpense?.id) {
         mutableStateMapOf<String, Boolean>().apply {
-            members.forEach { put(it.id, true) }
+            if (initialExpense != null && initialExpense.splits.isNotEmpty()) {
+                val included = initialExpense.splits.map { it.memberId }.toSet()
+                members.forEach { put(it.id, it.id in included) }
+            } else {
+                members.forEach { put(it.id, true) }
+            }
         }
     }
-    val pctInputs = remember(members) {
+    val pctInputs = remember(members, initialExpense?.id) {
         mutableStateMapOf<String, String>().apply {
             val defaultPct = if (members.isNotEmpty()) (100 / members.size).toString() else "0"
-            members.forEach { put(it.id, defaultPct) }
+            members.forEach { m ->
+                val existingPct = initialExpense?.splits?.firstOrNull { it.memberId == m.id }?.percentage
+                put(m.id, if (existingPct != null && initialExpense.splitType == "percentage") {
+                    if (existingPct % 1.0 == 0.0) existingPct.toInt().toString() else "%.1f".format(existingPct)
+                } else {
+                    defaultPct
+                })
+            }
         }
     }
 
@@ -1976,7 +2057,12 @@ fun AddExpenseDialog(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             Text(
-                text = if (requiresApproval) "Đề xuất khoản chi mới" else "Thêm khoản chi mới",
+                text = when {
+                    isEditing && requiresApproval -> "Đề xuất sửa khoản chi"
+                    isEditing -> "Sửa khoản chi"
+                    requiresApproval -> "Đề xuất khoản chi mới"
+                    else -> "Thêm khoản chi mới"
+                },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onSurface,
                 fontWeight = FontWeight.ExtraBold,
@@ -2170,12 +2256,16 @@ fun AddExpenseDialog(
                             splitType,
                             splits,
                             note,
-                            SplittingEngine.todayIso()
+                            initialExpense?.expenseDate?.ifBlank { SplittingEngine.todayIso() } ?: SplittingEngine.todayIso()
                         )
                     }
                 ) {
                     Text(
-                        text = if (requiresApproval) "Gửi chờ duyệt" else "Lưu khoản chi",
+                        text = when {
+                            requiresApproval -> "Gửi chờ duyệt"
+                            isEditing -> "Lưu thay đổi"
+                            else -> "Lưu khoản chi"
+                        },
                         maxLines = 1,
                         softWrap = false
                     )
@@ -2281,6 +2371,180 @@ fun AddMemberDialog(
                     }
                 ) {
                     Text("Thêm thành viên", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditMemberBankDialog(
+    member: GroupMember,
+    onDismiss: () -> Unit,
+    onSave: (bankCode: String, bankAccount: String, bankAccountName: String) -> Unit
+) {
+    var bankCode by remember(member.id) { mutableStateOf(member.bankCode.ifBlank { "VCB" }) }
+    var bankAccount by remember(member.id) { mutableStateOf(member.bankAccount) }
+    var bankAccountName by remember(member.id) { mutableStateOf(member.bankAccountName) }
+
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "VietQR · ${member.name}",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                items(VietQrGenerator.VIETNAM_BANKS) { bank ->
+                    FilterChip(
+                        selected = bankCode == bank.code,
+                        onClick = { bankCode = bank.code },
+                        label = { Text(bank.shortName, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = bankAccount,
+                onValueChange = { bankAccount = it.filter { ch -> ch.isDigit() || ch.isLetter() } },
+                label = { Text("Số tài khoản") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            OutlinedTextField(
+                value = bankAccountName,
+                onValueChange = { bankAccountName = it },
+                label = { Text("Tên chủ tài khoản") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = {
+                        onSave(
+                            if (bankAccount.isNotBlank()) bankCode else "",
+                            bankAccount,
+                            bankAccountName
+                        )
+                    }
+                ) {
+                    Text("Lưu VietQR", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditMemberRoleDialog(
+    member: GroupMember,
+    onDismiss: () -> Unit,
+    onSave: (role: String, permissions: MemberPermissions) -> Unit
+) {
+    var role by remember(member.id) { mutableStateOf(if (member.role in listOf("editor", "tracker", "viewer")) member.role else "viewer") }
+    var perms by remember(member.id) { mutableStateOf(member.permissions) }
+
+    fun applyPreset(nextRole: String) {
+        role = nextRole
+        perms = when (nextRole) {
+            "editor" -> MemberPermissions.editor()
+            "tracker" -> MemberPermissions.tracker()
+            else -> MemberPermissions.viewer()
+        }
+    }
+
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Text(
+                text = "Phân quyền · ${member.name}",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                listOf("editor" to "Chỉnh sửa", "tracker" to "Theo dõi", "viewer" to "Chỉ xem").forEach { (code, label) ->
+                    FilterChip(
+                        selected = role == code,
+                        onClick = { applyPreset(code) },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+
+            listOf(
+                Triple("Thêm khoản chi", perms.canAddExpense) { v: Boolean -> perms = perms.copy(canAddExpense = v) },
+                Triple("Sửa khoản chi", perms.canEditExpense) { v: Boolean -> perms = perms.copy(canEditExpense = v) },
+                Triple("Xóa khoản chi", perms.canDeleteExpense) { v: Boolean -> perms = perms.copy(canDeleteExpense = v) },
+                Triple("Xác nhận thanh toán", perms.canSettleDebt) { v: Boolean -> perms = perms.copy(canSettleDebt = v) },
+                Triple("Tạo link chia sẻ", perms.canCreateShareLink) { v: Boolean -> perms = perms.copy(canCreateShareLink = v) },
+                Triple("Xem lịch sử hoạt động", perms.canViewActivityLog) { v: Boolean -> perms = perms.copy(canViewActivityLog = v) }
+            ).forEach { (label, checked, onChange) ->
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Text(
+                        text = label,
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.onSurface
+                    )
+                    Switch(checked = checked, onCheckedChange = onChange)
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f),
+                    onClick = { onSave(role, perms) }
+                ) {
+                    Text("Lưu quyền", maxLines = 1, softWrap = false)
                 }
             }
         }

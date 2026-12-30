@@ -15,6 +15,7 @@ import app.chianhanh.android.model.ExpenseSplit
 import app.chianhanh.android.model.Group
 import app.chianhanh.android.model.GroupFundEntry
 import app.chianhanh.android.model.GroupMember
+import app.chianhanh.android.model.MemberPermissions
 import app.chianhanh.android.model.PendingBankMatch
 import app.chianhanh.android.model.PendingGroupChange
 import app.chianhanh.android.model.PersonalDebtEntry
@@ -90,6 +91,11 @@ data class ChiaNhanhUiState(
     val openCreateLedgerModal: Boolean = false,
     val openBankSettingsModal: Boolean = false,
     val openReminderLedgerId: String? = null,
+    val editingGroupMembership: UserMembership? = null,
+    val editingExpense: Expense? = null,
+    val editingLedger: PersonalDebtLedger? = null,
+    val editingMemberBank: GroupMember? = null,
+    val editingMemberRole: GroupMember? = null,
     val qrModal: VietQrModalData? = null,
     val confirmDialog: ConfirmDialogData? = null,
 
@@ -250,11 +256,11 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                             val isTheyOwe = ledger.direction == "they_owe_me"
                             NativeNotificationHelper.showNotification(
                                 context = getApplication<Application>(),
-                                title = if (isTheyOwe) "Có yêu cầu báo đã trả mới" else "Có xác nhận đã nhận tiền",
+                                title = if (isTheyOwe) "Có yêu cầu báo đã trả mới" else "Có yêu cầu ghi thêm nợ mới",
                                 body = if (isTheyOwe) {
                                     "${ledger.personName} vừa báo đã trả trên sổ cá nhân. Chạm để duyệt."
                                 } else {
-                                    "${ledger.personName} vừa báo đã nhận tiền trên sổ cá nhân. Chạm để xác nhận."
+                                    "${ledger.personName} vừa yêu cầu ghi thêm nợ trên sổ cá nhân. Chạm để duyệt."
                                 },
                                 deepLink = "chianhanh://open?mode=personal"
                             )
@@ -367,7 +373,7 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                         }
                     }
                 } else if (action == "bank-match" && !matchId.isNullOrBlank()) {
-                    showMessage("Có giao dịch ngân hàng khớp sổ nợ — bấm Xác nhận đã trả để gạch nợ.")
+                    showMessage("Có giao dịch ngân hàng khớp sổ nợ — bấm xác nhận để tự gạch nợ.")
                 }
                 if (!ledgerId.isNullOrBlank()) {
                     if (_uiState.value.personalLedgers.any { it.id == ledgerId }) {
@@ -759,6 +765,11 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
     fun setCreateLedgerModal(open: Boolean) = _uiState.update { it.copy(openCreateLedgerModal = open) }
     fun setBankSettingsModal(open: Boolean) = _uiState.update { it.copy(openBankSettingsModal = open) }
     fun setReminderLedgerId(ledgerId: String?) = _uiState.update { it.copy(openReminderLedgerId = ledgerId) }
+    fun setEditingGroupMembership(membership: UserMembership?) = _uiState.update { it.copy(editingGroupMembership = membership) }
+    fun setEditingExpense(expense: Expense?) = _uiState.update { it.copy(editingExpense = expense) }
+    fun setEditingLedger(ledger: PersonalDebtLedger?) = _uiState.update { it.copy(editingLedger = ledger) }
+    fun setEditingMemberBank(member: GroupMember?) = _uiState.update { it.copy(editingMemberBank = member) }
+    fun setEditingMemberRole(member: GroupMember?) = _uiState.update { it.copy(editingMemberRole = member) }
     fun showQrModal(data: VietQrModalData?) = _uiState.update { it.copy(qrModal = data) }
     fun showConfirmDialog(data: ConfirmDialogData?) = _uiState.update { it.copy(confirmDialog = data) }
 
@@ -795,6 +806,25 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             )
         )
+    }
+
+    fun updateGroupMeta(membership: UserMembership, name: String, description: String, category: String) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        val cleanName = name.trim()
+        if (cleanName.isEmpty()) return
+        runBusy {
+            repo.updateGroupMeta(
+                uid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Trưởng nhóm" },
+                groupId = membership.groupId,
+                name = cleanName,
+                description = description,
+                category = category
+            )
+            _uiState.update { it.copy(editingGroupMembership = null) }
+            showMessage("Đã cập nhật nhóm \"$cleanName\"")
+        }
     }
 
     fun addMember(name: String, bankCode: String, bankAccount: String, bankAccountName: String) {
@@ -841,6 +871,44 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 }
             )
         )
+    }
+
+    fun updateMemberBank(member: GroupMember, bankCode: String, bankAccount: String, bankAccountName: String) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        runBusy {
+            repo.updateMemberBank(
+                groupId = group.id,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" },
+                member = member,
+                bankCode = bankCode,
+                bankAccount = bankAccount,
+                bankAccountName = bankAccountName
+            )
+            _uiState.update { it.copy(editingMemberBank = null) }
+            showMessage("Đã cập nhật VietQR cho ${member.name}")
+        }
+    }
+
+    fun updateMemberRole(member: GroupMember, role: String, permissions: MemberPermissions) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        if (member.role == "owner") return
+        runBusy {
+            repo.updateMemberRole(
+                groupId = group.id,
+                actorUid = profile.uid,
+                actorName = profile.displayName.ifBlank { "Bạn" },
+                member = member,
+                role = role,
+                permissions = permissions
+            )
+            _uiState.update { it.copy(editingMemberRole = null) }
+            showMessage("Đã cập nhật quyền cho ${member.name}")
+        }
     }
 
     fun addExpense(
@@ -898,6 +966,92 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 showMessage("Đã thêm khoản chi \"$title\"")
             }
         }
+    }
+
+    fun updateExpense(
+        existing: Expense,
+        title: String,
+        amount: Long,
+        category: String,
+        payer: GroupMember,
+        splitType: String,
+        splits: List<ExpenseSplit>,
+        note: String,
+        expenseDate: String
+    ) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        val actorName = profile.displayName.ifBlank { "Bạn" }
+        runBusy {
+            if (state.requiresApproval) {
+                repo.submitPendingGroupChange(
+                    groupId = group.id,
+                    changeType = "expense_update",
+                    proposerUid = profile.uid,
+                    proposerName = actorName,
+                    targetExpenseId = existing.id,
+                    summary = "Sửa \"${existing.title}\" → \"$title\" (${SplittingEngine.formatVND(amount)})",
+                    payload = mapOf(
+                        "title" to title.trim().take(120),
+                        "amount" to amount,
+                        "category" to category,
+                        "paidByMemberId" to payer.id,
+                        "paidByName" to payer.name.take(80),
+                        "splitType" to splitType,
+                        "splits" to splits.map { it.toFirestoreMap() },
+                        "note" to note.trim().take(300),
+                        "expenseDate" to expenseDate.ifBlank { existing.expenseDate }
+                    )
+                )
+                _uiState.update { it.copy(editingExpense = null) }
+                showMessage("Đã gửi đề xuất sửa chờ trưởng nhóm duyệt")
+            } else {
+                repo.updateExpense(
+                    groupId = group.id,
+                    actorUid = profile.uid,
+                    actorName = actorName,
+                    existing = existing,
+                    title = title,
+                    amount = amount,
+                    category = category,
+                    payer = payer,
+                    splitType = splitType,
+                    splits = splits,
+                    note = note,
+                    expenseDate = expenseDate,
+                    currentGroupTotal = state.expenses.sumOf { it.amount }
+                )
+                _uiState.update { it.copy(editingExpense = null) }
+                showMessage("Đã cập nhật khoản chi \"$title\"")
+            }
+        }
+    }
+
+    fun requestDeleteSettlement(settlement: Settlement) {
+        val state = _uiState.value
+        val group = state.activeGroup ?: return
+        val profile = state.profile ?: return
+        if (!state.isActiveGroupOwner) return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Hủy xác nhận hoàn tiền?",
+                message = "Khoản ${settlement.fromMemberName} → ${settlement.toMemberName} (${SplittingEngine.formatVND(settlement.amount)}) sẽ được hủy và tính lại công nợ.",
+                confirmLabel = "Hủy hoàn tiền",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.deleteSettlement(
+                            groupId = group.id,
+                            actorUid = profile.uid,
+                            actorName = profile.displayName.ifBlank { "Bạn" },
+                            settlement = settlement
+                        )
+                        showMessage("Đã hủy xác nhận hoàn tiền")
+                    }
+                }
+            )
+        )
     }
 
     fun requestDeleteExpense(expense: Expense) {
@@ -1247,6 +1401,55 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         )
     }
 
+    fun openLedgerSlip(ledger: PersonalDebtLedger) {
+        if (_uiState.value.selectedLedgerId != ledger.id) {
+            openLedger(ledger.id)
+        }
+        _uiState.update { it.copy(openPersonalSlipModal = true) }
+    }
+
+    fun updatePersonalLedgerMeta(
+        ledger: PersonalDebtLedger,
+        personName: String,
+        direction: String,
+        note: String,
+        dueDate: String
+    ) {
+        val uid = _uiState.value.uid ?: return
+        val cleanName = personName.trim()
+        if (cleanName.isEmpty()) return
+        runBusy {
+            repo.updatePersonalDebtMeta(uid, ledger, cleanName, direction, note, dueDate)
+            _uiState.update { it.copy(editingLedger = null) }
+            showMessage("Đã cập nhật sổ nợ \"$cleanName\"")
+        }
+    }
+
+    fun requestDeletePersonalEntry(entry: PersonalDebtEntry) {
+        val state = _uiState.value
+        val profile = state.profile ?: return
+        val ledger = state.selectedLedger ?: return
+        showConfirmDialog(
+            ConfirmDialogData(
+                title = "Xóa dòng ghi này?",
+                message = "${if (entry.type == "add") "+" else "-"}${SplittingEngine.formatVND(entry.amount)} sẽ bị xóa và tự động tính lại số dư còn lại.",
+                confirmLabel = "Xóa dòng",
+                onConfirm = {
+                    showConfirmDialog(null)
+                    runBusy {
+                        repo.deletePersonalEntry(
+                            profile = profile,
+                            ledger = ledger,
+                            existingEntries = state.ledgerEntries,
+                            entryId = entry.id
+                        )
+                        showMessage("Đã xóa dòng ghi và tính lại số dư")
+                    }
+                }
+            )
+        )
+    }
+
     fun sharePersonalSlip(allowDebtorAdd: Boolean, onReady: (String) -> Unit) {
         val state = _uiState.value
         val profile = state.profile ?: return
@@ -1264,8 +1467,8 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         runBusy {
             repo.updatePersonalDebtAllowDebtorAdd(uid, ledger, allowDebtorAdd)
             showMessage(
-                if (allowDebtorAdd) "Đã bật quyền khách tự ghi (+) nợ trên link"
-                else "Đã tắt quyền khách tự ghi (+) nợ trên link"
+                if (allowDebtorAdd) "Đã bật: khách được gửi ghi thêm (+) chờ bạn duyệt"
+                else "Đã tắt quyền gửi ghi thêm (+) trên link"
             )
         }
     }
@@ -1296,12 +1499,12 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val profile = state.profile ?: return
         val ledger = state.selectedLedger ?: return
-        val isTheyOwe = ledger.direction == "they_owe_me"
+        val isAddReq = request.requestType == "add"
         runBusy {
             repo.approvePaymentRequest(profile, ledger, state.ledgerEntries, request)
             showMessage(
-                if (isTheyOwe) "Đã duyệt khoản báo trả ${SplittingEngine.formatVND(request.amount)}"
-                else "Đã xác nhận trừ nợ ${SplittingEngine.formatVND(request.amount)}"
+                if (isAddReq) "Đã duyệt cộng +${SplittingEngine.formatVND(request.amount)}"
+                else "Đã duyệt khoản báo trả -${SplittingEngine.formatVND(request.amount)}"
             )
         }
     }
@@ -1310,21 +1513,24 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
         val state = _uiState.value
         val uid = state.uid ?: return
         val ledger = state.selectedLedger ?: return
-        val isTheyOwe = ledger.direction == "they_owe_me"
+        val isAddReq = request.requestType == "add"
         showConfirmDialog(
             ConfirmDialogData(
-                title = "Từ chối yêu cầu trừ nợ?",
-                message = if (isTheyOwe) {
-                    "Khoản báo trả ${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và không trừ vào số dư."
+                title = if (isAddReq) "Từ chối yêu cầu ghi thêm nợ?" else "Từ chối yêu cầu trừ nợ?",
+                message = if (isAddReq) {
+                    "Yêu cầu ghi thêm +${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và giữ nguyên số dư."
                 } else {
-                    "Xác nhận đã nhận tiền ${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và giữ nguyên số dư."
+                    "Khoản báo trả -${SplittingEngine.formatVND(request.amount)} sẽ bị từ chối và không trừ vào số dư."
                 },
                 confirmLabel = "Từ chối",
                 onConfirm = {
                     showConfirmDialog(null)
                     runBusy {
                         repo.rejectPaymentRequest(uid, ledger, request)
-                        showMessage("Đã từ chối yêu cầu")
+                        showMessage(
+                            if (isAddReq) "Đã từ chối yêu cầu ghi thêm nợ"
+                            else "Đã từ chối yêu cầu trừ nợ"
+                        )
                     }
                 }
             )
@@ -1351,17 +1557,21 @@ class ChiaNhanhViewModel(application: Application) : AndroidViewModel(applicatio
                 repo.fetchPersonalEntries(profile.uid, ledger.id)
             }
             val deduct = minOf(match.amount, ledger.currentBalance).coerceAtLeast(1L)
+            val isOutgoing = match.direction == "i_owe_them" || ledger.direction == "i_owe_them"
             repo.addPersonalEntry(
                 profile = profile,
                 ledger = ledger,
                 existingEntries = entries,
                 type = "subtract",
                 amount = deduct,
-                note = "Tự khớp CK ${match.bankName}"
+                note = if (isOutgoing) "Tự khớp CK đi ${match.bankName}" else "Tự khớp CK ${match.bankName}"
             )
             BankMatchStore.removePendingMatch(getApplication(), match.id)
             refreshBankMatcherState()
-            showMessage("Đã gạch nợ ${SplittingEngine.formatVND(deduct)} cho ${ledger.personName}!")
+            showMessage(
+                if (isOutgoing) "Đã gạch nợ bạn trả ${SplittingEngine.formatVND(deduct)} cho ${ledger.personName}!"
+                else "Đã gạch nợ ${SplittingEngine.formatVND(deduct)} từ ${ledger.personName}!"
+            )
         }
     }
 

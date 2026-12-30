@@ -515,7 +515,7 @@ fun PersonalSlipShareBottomSheet(
                 }
             }
 
-            // Live Permission Toggle
+            // Live Permission Control (they_owe_me toggle vs i_owe_them automatic rule summary)
             Surface(
                 shape = RoundedCornerShape(16.dp),
                 color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = if (isDark) 0.45f else 0.55f),
@@ -523,19 +523,49 @@ fun PersonalSlipShareBottomSheet(
                     .fillMaxWidth()
                     .border(1.dp, MaterialTheme.colorScheme.outline.copy(alpha = 0.55f), RoundedCornerShape(16.dp))
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 14.dp, vertical = 10.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
+                if (isTheyOwe) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Cho gửi ghi thêm (+) chờ duyệt",
+                                style = MaterialTheme.typography.titleMedium,
+                                color = MaterialTheme.colorScheme.onSurface,
+                                fontWeight = FontWeight.Bold,
+                                maxLines = 1,
+                                softWrap = false,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                            Text(
+                                text = if (ledger.allowDebtorAdd) {
+                                    "${ledger.personName} được xem sổ, quét VietQR, báo đã trả và gửi ghi thêm nợ (+) chờ bạn duyệt."
+                                } else {
+                                    "${ledger.personName} chỉ được xem sổ đối chiếu, quét VietQR và gửi báo đã trả chờ duyệt."
+                                },
+                                style = MaterialTheme.typography.labelMedium,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                        Spacer(Modifier.width(10.dp))
+                        Switch(
+                            checked = ledger.allowDebtorAdd,
+                            enabled = !busy,
+                            onCheckedChange = { onToggleAllowDebtorAdd(it) }
+                        )
+                    }
+                } else {
+                    Column(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalArrangement = Arrangement.spacedBy(3.dp)
+                    ) {
                         Text(
-                            text = if (isTheyOwe) {
-                                "Cho phép tự ghi thêm nợ (+)"
-                            } else {
-                                "Cho phép ghi thêm khoản bạn nợ (+)"
-                            },
+                            text = "Quyền trên link đối chiếu",
                             style = MaterialTheme.typography.titleMedium,
                             color = MaterialTheme.colorScheme.onSurface,
                             fontWeight = FontWeight.Bold,
@@ -544,29 +574,11 @@ fun PersonalSlipShareBottomSheet(
                             overflow = TextOverflow.Ellipsis
                         )
                         Text(
-                            text = if (isTheyOwe) {
-                                if (ledger.allowDebtorAdd) {
-                                    "${ledger.personName} được xem sổ, quét VietQR, báo đã trả và tự ghi thêm khoản nợ (+)."
-                                } else {
-                                    "${ledger.personName} chỉ được xem sổ đối chiếu, quét VietQR và gửi báo đã trả chờ duyệt."
-                                }
-                            } else {
-                                if (ledger.allowDebtorAdd) {
-                                    "${ledger.personName} được xem sổ đối chiếu, báo đã nhận tiền và ghi thêm khoản bạn nợ (+)."
-                                } else {
-                                    "${ledger.personName} chỉ được xem sổ đối chiếu và gửi báo đã nhận tiền chờ bạn xác nhận."
-                                }
-                            },
+                            text = "${ledger.personName} có thể tự trừ nợ hoặc bấm Đã nhận đủ ngay không cần duyệt. Mọi khoản ghi thêm (+) sẽ gửi yêu cầu chờ bạn duyệt.",
                             style = MaterialTheme.typography.labelMedium,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Spacer(Modifier.width(10.dp))
-                    Switch(
-                        checked = ledger.allowDebtorAdd,
-                        enabled = !busy,
-                        onCheckedChange = { onToggleAllowDebtorAdd(it) }
-                    )
                 }
             }
 

@@ -774,7 +774,13 @@ export async function addDebtorSelfEntryByToken(
   slip: PersonalDebtSlip,
   input: { amount: number; note: string }
 ): Promise<{ nextBalance: number }> {
-  if (!tokenId || tokenId.length < 16 || !slip.active || !slip.allowDebtorAdd) {
+  if (
+    !tokenId ||
+    tokenId.length < 16 ||
+    !slip.active ||
+    slip.direction !== 'they_owe_me' ||
+    !slip.allowDebtorAdd
+  ) {
     throw new Error('Link chưa được cấp quyền tự ghi thêm nợ.');
   }
 
@@ -843,7 +849,97 @@ export async function addDebtorSelfEntryByToken(
 }
 
 /**
- * Subscribes live to debtor payment (-) approval requests for a public personal debt slip.
+ * Allows a creditor opening an active `i_owe_them` public slip (when owner owes them)
+ * to directly subtract (-) / mark paid in full WITHOUT requiring owner approval.
+ */
+export async function subtractCreditorSelfEntryByToken(
+  tokenId: string,
+  slip: PersonalDebtSlip,
+  input: { amount: number; note: string }
+): Promise<{ nextBalance: number }> {
+  if (!tokenId || tokenId.length < 16 || !slip.active || slip.direction !== 'i_owe_them') {
+    throw new Error('Link sổ nợ không hỗ trợ trừ nợ trực tiếp.');
+  }
+  if (slip.currentBalance <= 0) {
+    throw new Error('Khoản nợ đã được tất toán.');
+  }
+
+  const amount = Math.round(input.amount);
+  if (
+    !Number.isFinite(amount) ||
+    amount <= 0 ||
+    amount > slip.currentBalance ||
+    amount > SCHEMA_LIMITS.EXPENSE_AMOUNT_MAX
+  ) {
+    throw new Error('Số tiền trừ nợ không hợp lệ hoặc vượt quá số nợ hiện tại.');
+  }
+
+  const entryDate = new Date().toISOString().slice(0, 10);
+  const nextBalance = Math.max(0, slip.currentBalance - amount);
+  const nextStatus = nextBalance === 0 ? 'settled' : 'open';
+  const defaultNote =
+    nextBalance === 0
+      ? `${slip.personName} xác nhận đã nhận đủ`
+      : `${slip.personName} xác nhận đã nhận tiền`;
+  const cleanNote = sanitizeStr(input.note?.trim() || defaultNote, 160);
+  const entryId = generateSafeId('pde', 14);
+
+  const newSlipEntry: PersonalDebtSlipEntry = {
+    id: entryId,
+    type: 'subtract',
+    amount,
+    entryDate,
+    note: cleanNote,
+    balanceAfter: nextBalance,
+    addedBy: 'debtor',
+  };
+
+  const nextRecentEntries = [...slip.recentEntries, newSlipEntry].slice(-50);
+
+  const batch = writeBatch(db);
+  batch.set(doc(db, 'users', slip.ownerUid, 'personalDebts', slip.ledgerId, 'entries', entryId), {
+    ledgerId: slip.ledgerId,
+    ownerUid: slip.ownerUid,
+    type: 'subtract',
+    amount,
+    entryDate,
+    note: cleanNote,
+    balanceAfter: nextBalance,
+    addedBy: 'debtor',
+    createdAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'users', slip.ownerUid, 'personalDebts', slip.ledgerId), {
+    currentBalance: nextBalance,
+    status: nextStatus,
+    entryCount: increment(1),
+    lastEntrySummary: buildLastEntrySummary({
+      type: 'subtract',
+      amount,
+      entryDate,
+      note: cleanNote,
+      balanceAfter: nextBalance,
+    }),
+    updatedAt: serverTimestamp(),
+  });
+
+  batch.update(doc(db, 'personalDebtSlips', tokenId), {
+    currentBalance: nextBalance,
+    status: nextStatus,
+    recentEntries: nextRecentEntries,
+    updatedAt: serverTimestamp(),
+  });
+
+  try {
+    await batch.commit();
+    return { nextBalance };
+  } catch (error) {
+    handleFirestoreError(error, OperationType.UPDATE, `personalDebtSlips/${tokenId}`);
+  }
+}
+
+/**
+ * Subscribes live to pending approval requests for a public personal debt slip.
  */
 export function subscribeSlipPaymentRequests(
   tokenId: string,
@@ -875,29 +971,46 @@ export function subscribeSlipPaymentRequests(
 }
 
 /**
- * Allows a debtor opening an active public slip (with remaining balance > 0)
- * to submit a (-) debt-reduction / payment claim that requires owner approval.
+ * Submits a pending approval request from an active public slip:
+ * - `they_owe_me`: (-) payment claim (requires remaining balance > 0)
+ * - `i_owe_them`: (+) add-debt proposal awaiting owner approval
  */
 export async function submitDebtorPaymentRequestByToken(
   tokenId: string,
   slip: PersonalDebtSlip,
-  input: { amount: number; note: string }
+  input: { amount: number; note: string; requestType?: PersonalDebtEntryType }
 ): Promise<string> {
   if (!tokenId || tokenId.length < 16 || !slip.active) {
     throw new Error('Link sổ nợ không còn hiệu lực.');
   }
-  if (slip.currentBalance <= 0) {
-    throw new Error('Khoản nợ đã được tất toán.');
-  }
+
+  const requestType: PersonalDebtEntryType =
+    input.requestType ?? (slip.direction === 'i_owe_them' ? 'add' : 'subtract');
 
   const amount = Math.round(input.amount);
-  if (
-    !Number.isFinite(amount) ||
-    amount <= 0 ||
-    amount > slip.currentBalance ||
-    amount > DEBTOR_MAX_SINGLE_ADD
-  ) {
-    throw new Error('Số tiền báo trả không hợp lệ hoặc vượt quá số nợ hiện tại.');
+
+  if (requestType === 'subtract') {
+    if (slip.direction !== 'they_owe_me') {
+      throw new Error('Sổ này hỗ trợ trừ nợ trực tiếp không cần gửi duyệt.');
+    }
+    if (slip.currentBalance <= 0) {
+      throw new Error('Khoản nợ đã được tất toán.');
+    }
+    if (
+      !Number.isFinite(amount) ||
+      amount <= 0 ||
+      amount > slip.currentBalance ||
+      amount > DEBTOR_MAX_SINGLE_ADD
+    ) {
+      throw new Error('Số tiền báo trả không hợp lệ hoặc vượt quá số nợ hiện tại.');
+    }
+  } else {
+    if (slip.direction === 'they_owe_me' && !slip.allowDebtorAdd) {
+      throw new Error('Link chưa bật quyền gửi yêu cầu ghi thêm nợ.');
+    }
+    if (!Number.isFinite(amount) || amount <= 0 || amount > DEBTOR_MAX_SINGLE_ADD) {
+      throw new Error('Số tiền không hợp lệ (tối đa 100.000.000 ₫/lần).');
+    }
   }
 
   const requestId = generateSafeId('pdr', 14);
@@ -910,6 +1023,7 @@ export async function submitDebtorPaymentRequestByToken(
     tokenId,
     ownerUid: slip.ownerUid,
     ledgerId: slip.ledgerId,
+    requestType,
     amount,
     entryDate,
     note: cleanNote,
@@ -932,8 +1046,9 @@ export async function submitDebtorPaymentRequestByToken(
 }
 
 /**
- * Owner approves a pending debtor payment (-) request:
- * atomically deducts the balance, writes a (-) entry, syncs the public slip, and marks request approved.
+ * Owner approves a pending slip request:
+ * - `subtract` (default): deducts balance, writes (-) entry, syncs public slip
+ * - `add`: adds to balance, writes (+) entry, syncs public slip
  */
 export async function approvePersonalDebtPaymentRequest(
   uid: string,
@@ -946,20 +1061,22 @@ export async function approvePersonalDebtPaymentRequest(
 ): Promise<number> {
   const entryId = generateSafeId('pde', 14);
   const nowMs = Date.now();
+  const entryType: PersonalDebtEntryType = request.requestType === 'add' ? 'add' : 'subtract';
+  const defaultNote =
+    entryType === 'add'
+      ? `${ledger.personName} ghi thêm nợ (đã duyệt)`
+      : ledger.direction === 'they_owe_me'
+      ? `${ledger.personName} báo đã trả`
+      : `${ledger.personName} xác nhận đã nhận tiền`;
+
   const newEntry: PersonalDebtEntry = {
     id: entryId,
     ledgerId: ledger.id,
     ownerUid: uid,
-    type: 'subtract',
+    type: entryType,
     amount: request.amount,
     entryDate: request.entryDate,
-    note: sanitizeStr(
-      request.note ||
-        (ledger.direction === 'they_owe_me'
-          ? `${ledger.personName} báo đã trả`
-          : `${ledger.personName} xác nhận đã nhận tiền`),
-      160
-    ),
+    note: sanitizeStr(request.note || defaultNote, 160),
     balanceAfter: 0,
     addedBy: 'debtor',
     createdAt: { toMillis: () => nowMs } as unknown as PersonalDebtEntry['createdAt'],
@@ -977,7 +1094,7 @@ export async function approvePersonalDebtPaymentRequest(
       batch.set(doc(db, 'users', uid, 'personalDebts', ledger.id, 'entries', entryId), {
         ledgerId: ledger.id,
         ownerUid: uid,
-        type: 'subtract',
+        type: entryType,
         amount: item.amount,
         entryDate: item.entryDate,
         note: item.note,

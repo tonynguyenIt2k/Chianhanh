@@ -540,33 +540,41 @@ export function PersonalDebtSlipModal({ ledger, entries, onClose }: Props) {
               </div>
             )}
 
-            {/* Owner Permission Toggle: Allow debtor to self-record (+) debt via link */}
-            <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842]">
-              <span className="text-xs font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-                {isTheyOweMe
-                  ? `Cho ${ledger.personName} tự ghi thêm nợ (+)`
-                  : `Cho ${ledger.personName} ghi thêm khoản mình nợ (+)`}
-              </span>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={allowDebtorAdd}
-                aria-label="Cho phép ghi thêm khoản nợ qua link"
-                disabled={togglingPerm}
-                onClick={handleToggleDebtorAdd}
-                className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-60 ${
-                  allowDebtorAdd
-                    ? 'bg-gradient-to-r from-rose-500 to-pink-500'
-                    : 'bg-rose-200/80 dark:bg-[#3A2E4D]'
-                }`}
-              >
-                <span
-                  className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
-                    allowDebtorAdd ? 'translate-x-5.5' : 'translate-x-1'
+            {/* Owner Permission Control: they_owe_me toggle vs i_owe_them automatic rule summary */}
+            {isTheyOweMe ? (
+              <div className="flex items-center justify-between gap-3 px-3 py-2.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842]">
+                <span className="text-xs font-semibold text-[#2D2235] dark:text-[#FFF8FB] truncate">
+                  Cho {ledger.personName} gửi ghi thêm (+) (chờ duyệt)
+                </span>
+                <button
+                  type="button"
+                  role="switch"
+                  aria-checked={allowDebtorAdd}
+                  aria-label="Cho phép ghi thêm khoản nợ qua link"
+                  disabled={togglingPerm}
+                  onClick={handleToggleDebtorAdd}
+                  className={`relative inline-flex h-6 w-11 shrink-0 items-center rounded-full transition-colors duration-200 disabled:opacity-60 ${
+                    allowDebtorAdd
+                      ? 'bg-gradient-to-r from-rose-500 to-pink-500'
+                      : 'bg-rose-200/80 dark:bg-[#3A2E4D]'
                   }`}
-                />
-              </button>
-            </div>
+                >
+                  <span
+                    className={`inline-block h-4.5 w-4.5 rounded-full bg-white shadow-xs transition-transform duration-200 ${
+                      allowDebtorAdd ? 'translate-x-5.5' : 'translate-x-1'
+                    }`}
+                  />
+                </button>
+              </div>
+            ) : (
+              <div className="px-3 py-2.5 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-100/90 dark:border-[#332842] text-[11px] leading-relaxed text-[#564664] dark:text-[#C5B7D6]">
+                <span className="font-semibold text-[#2D2235] dark:text-[#FFF8FB]">
+                  {ledger.personName}
+                </span>{' '}
+                có thể tự trừ nợ hoặc bấm <span className="font-semibold text-teal-600 dark:text-teal-400">Đã nhận đủ</span> ngay không cần duyệt. Mọi khoản{' '}
+                <span className="font-semibold text-amber-600 dark:text-amber-400">ghi thêm (+)</span> sẽ gửi yêu cầu chờ bạn duyệt.
+              </div>
+            )}
 
             <button
               type="button"

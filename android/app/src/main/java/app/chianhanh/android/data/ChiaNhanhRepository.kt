@@ -686,6 +686,177 @@ class ChiaNhanhRepository {
         batch.commit().await()
     }
 
+    suspend fun updateExpense(
+        groupId: String,
+        actorUid: String,
+        actorName: String,
+        existing: Expense,
+        title: String,
+        amount: Long,
+        category: String,
+        payer: GroupMember,
+        splitType: String,
+        splits: List<ExpenseSplit>,
+        note: String,
+        expenseDate: String,
+        currentGroupTotal: Long
+    ) {
+        val cleanTitle = title.trim().take(120)
+        val cleanNote = note.trim().take(300)
+        val safeDate = expenseDate.trim().ifBlank { existing.expenseDate.ifBlank { SplittingEngine.todayIso() } }
+        val groupRef = db.collection("groups").document(groupId)
+        val expRef = groupRef.collection("expenses").document(existing.id)
+        val actRef = groupRef.collection("activities").document()
+        val delta = amount - existing.amount
+
+        val batch = db.batch()
+        batch.update(
+            expRef,
+            mapOf(
+                "title" to cleanTitle,
+                "amount" to amount,
+                "category" to category,
+                "paidByMemberId" to payer.id,
+                "paidByName" to payer.name.take(80),
+                "splitType" to splitType,
+                "splits" to splits.map { it.toFirestoreMap() },
+                "note" to cleanNote,
+                "expenseDate" to safeDate,
+                "lastEditedByUid" to actorUid,
+                "lastEditedByName" to actorName.ifBlank { "Bạn" }.take(80),
+                "editCount" to (existing.editCount + 1),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        if (delta != 0L) {
+            batch.update(
+                groupRef,
+                mapOf(
+                    "totalExpense" to maxOf(0L, currentGroupTotal + delta),
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "expense_updated",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = existing.id,
+                targetLabel = cleanTitle,
+                summary = "$actorName đã sửa \"$cleanTitle\" · ${SplittingEngine.formatVND(amount)}"
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun deleteSettlement(
+        groupId: String,
+        actorUid: String,
+        actorName: String,
+        settlement: Settlement
+    ) {
+        val groupRef = db.collection("groups").document(groupId)
+        val stRef = groupRef.collection("settlements").document(settlement.id)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.delete(stRef)
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "settlement_deleted",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = settlement.id,
+                targetLabel = "${settlement.fromMemberName} -> ${settlement.toMemberName}",
+                summary = "$actorName đã hủy xác nhận ${settlement.fromMemberName} → ${settlement.toMemberName} (${SplittingEngine.formatVND(settlement.amount)})"
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun updateMemberBank(
+        groupId: String,
+        actorUid: String,
+        actorName: String,
+        member: GroupMember,
+        bankCode: String,
+        bankAccount: String,
+        bankAccountName: String
+    ) {
+        val cleanCode = bankCode.trim().take(30)
+        val cleanAcc = bankAccount.trim().take(40)
+        val cleanAccName = bankAccountName.trim().take(80)
+        val groupRef = db.collection("groups").document(groupId)
+        val memberRef = groupRef.collection("members").document(member.id)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.update(
+            memberRef,
+            mapOf(
+                "bankCode" to cleanCode,
+                "bankAccount" to cleanAcc,
+                "bankAccountName" to cleanAccName,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "member_bank_updated",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = member.id,
+                targetLabel = member.name,
+                summary = "$actorName đã cập nhật VietQR cho ${member.name}"
+            )
+        )
+        batch.commit().await()
+    }
+
+    suspend fun updateMemberRole(
+        groupId: String,
+        actorUid: String,
+        actorName: String,
+        member: GroupMember,
+        role: String,
+        permissions: MemberPermissions
+    ) {
+        val safeRole = if (role in listOf("editor", "tracker", "viewer")) role else "viewer"
+        val groupRef = db.collection("groups").document(groupId)
+        val memberRef = groupRef.collection("members").document(member.id)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.update(
+            memberRef,
+            mapOf(
+                "role" to safeRole,
+                "permissions" to permissions.toFirestoreMap(),
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "member_permissions_updated",
+                actorUid = actorUid,
+                actorName = actorName,
+                targetId = member.id,
+                targetLabel = member.name,
+                summary = "$actorName đã đổi quyền ${member.name} sang ${CategoryLabels.roleLabel(safeRole)}"
+            )
+        )
+        batch.commit().await()
+    }
+
     fun observeGroupShareLinks(uid: String, groupId: String): Flow<List<ShareLink>> = callbackFlow {
         val reg = db.collection("shareLinks")
             .whereEqualTo("createdByUid", uid)
@@ -943,6 +1114,54 @@ class ChiaNhanhRepository {
         if (requireEditApproval != null) updates["requireEditApproval"] = requireEditApproval
         if (guestEditEnabled != null) updates["guestEditEnabled"] = guestEditEnabled
         db.collection("groups").document(groupId).update(updates).await()
+    }
+
+    suspend fun updateGroupMeta(
+        uid: String,
+        actorName: String,
+        groupId: String,
+        name: String,
+        description: String,
+        category: String
+    ) {
+        val cleanName = name.trim().take(100)
+        val cleanDesc = description.trim().take(300)
+        val safeCat = if (category in listOf("an_uong", "du_lich", "vui_choi", "khac")) category else "khac"
+        val groupRef = db.collection("groups").document(groupId)
+        val memRef = db.collection("users").document(uid).collection("memberships").document(groupId)
+        val actRef = groupRef.collection("activities").document()
+
+        val batch = db.batch()
+        batch.update(
+            groupRef,
+            mapOf(
+                "name" to cleanName,
+                "description" to cleanDesc,
+                "category" to safeCat,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.update(
+            memRef,
+            mapOf(
+                "groupName" to cleanName,
+                "category" to safeCat,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        batch.set(
+            actRef,
+            buildActivityMap(
+                groupId = groupId,
+                action = "group_updated",
+                actorUid = uid,
+                actorName = actorName,
+                targetId = groupId,
+                targetLabel = cleanName,
+                summary = "$actorName đã cập nhật thông tin nhóm \"$cleanName\""
+            )
+        )
+        batch.commit().await()
     }
 
     suspend fun submitPendingGroupChange(
@@ -1234,6 +1453,7 @@ class ChiaNhanhRepository {
                         tokenId = doc.getString("tokenId") ?: tokenId,
                         ownerUid = doc.getString("ownerUid") ?: "",
                         ledgerId = doc.getString("ledgerId") ?: "",
+                        requestType = doc.getString("requestType") ?: "subtract",
                         amount = (doc.getLong("amount") ?: doc.getDouble("amount")?.toLong() ?: 0L),
                         entryDate = doc.getString("entryDate") ?: "",
                         note = doc.getString("note") ?: "",
@@ -1416,6 +1636,114 @@ class ChiaNhanhRepository {
         batch.commit().await()
     }
 
+    suspend fun updatePersonalDebtMeta(
+        uid: String,
+        ledger: PersonalDebtLedger,
+        personName: String,
+        direction: String,
+        note: String,
+        dueDate: String
+    ) {
+        val cleanName = personName.trim().take(80)
+        val safeDir = if (direction == "i_owe_them") "i_owe_them" else "they_owe_me"
+        val cleanNote = note.trim().take(300)
+        val cleanDue = dueDate.trim().take(30)
+        val ledgerRef = db.collection("users").document(uid).collection("personalDebts").document(ledger.id)
+        val batch = db.batch()
+        batch.update(
+            ledgerRef,
+            mapOf(
+                "personName" to cleanName,
+                "direction" to safeDir,
+                "note" to cleanNote,
+                "dueDate" to cleanDue,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        if (ledger.shareToken.length >= 16) {
+            val slipRef = db.collection("personalDebtSlips").document(ledger.shareToken)
+            batch.update(
+                slipRef,
+                mapOf(
+                    "personName" to cleanName,
+                    "direction" to safeDir,
+                    "dueDate" to cleanDue,
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        batch.commit().await()
+    }
+
+    suspend fun deletePersonalEntry(
+        profile: UserProfile,
+        ledger: PersonalDebtLedger,
+        existingEntries: List<PersonalDebtEntry>,
+        entryId: String
+    ) {
+        val chronological = existingEntries.sortedWith(
+            compareBy<PersonalDebtEntry> { it.createdAtMillis }.thenBy { it.id }
+        ).filterNot { it.id == entryId }
+
+        var runningBalance = 0L
+        val recomputed = chronological.map { e ->
+            runningBalance = if (e.type == "add") {
+                runningBalance + e.amount
+            } else {
+                maxOf(0L, runningBalance - e.amount)
+            }
+            e.copy(balanceAfter = runningBalance)
+        }
+
+        val lastEntry = recomputed.lastOrNull()
+        val lastSummary = if (lastEntry != null) {
+            val sign = if (lastEntry.type == "add") "+" else "-"
+            "$sign${SplittingEngine.formatVND(lastEntry.amount)}${if (lastEntry.note.isNotBlank()) " · ${lastEntry.note}" else ""}".take(180)
+        } else {
+            ""
+        }
+        val newStatus = if (runningBalance == 0L) "settled" else "open"
+
+        val ledgerRef = db.collection("users").document(profile.uid)
+            .collection("personalDebts").document(ledger.id)
+        val batch = db.batch()
+        batch.delete(ledgerRef.collection("entries").document(entryId))
+
+        for (item in recomputed) {
+            val old = existingEntries.firstOrNull { it.id == item.id }
+            if (old != null && old.balanceAfter != item.balanceAfter) {
+                batch.update(
+                    ledgerRef.collection("entries").document(item.id),
+                    mapOf("balanceAfter" to item.balanceAfter)
+                )
+            }
+        }
+
+        batch.update(
+            ledgerRef,
+            mapOf(
+                "currentBalance" to runningBalance,
+                "status" to newStatus,
+                "entryCount" to recomputed.size,
+                "lastEntrySummary" to lastSummary,
+                "updatedAt" to FieldValue.serverTimestamp()
+            )
+        )
+        if (ledger.shareToken.length >= 16) {
+            val slipRef = db.collection("personalDebtSlips").document(ledger.shareToken)
+            batch.update(
+                slipRef,
+                mapOf(
+                    "currentBalance" to runningBalance,
+                    "status" to newStatus,
+                    "recentEntries" to recomputed.takeLast(50).map { it.toSlipMap() },
+                    "updatedAt" to FieldValue.serverTimestamp()
+                )
+            )
+        }
+        batch.commit().await()
+    }
+
     suspend fun createOrGetPersonalSlipUrl(
         profile: UserProfile,
         ledger: PersonalDebtLedger,
@@ -1584,16 +1912,29 @@ class ChiaNhanhRepository {
         existingEntries: List<PersonalDebtEntry>,
         request: PersonalDebtPaymentRequest
     ) {
-        val actualDeduct = minOf(request.amount, ledger.currentBalance).coerceAtLeast(1L)
-        val newBalance = maxOf(0L, ledger.currentBalance - actualDeduct)
+        val isAdd = request.requestType == "add"
+        val entryType = if (isAdd) "add" else "subtract"
+        val effectiveAmount = if (isAdd) {
+            request.amount.coerceAtLeast(1L)
+        } else {
+            minOf(request.amount, ledger.currentBalance).coerceAtLeast(1L)
+        }
+        val newBalance = if (isAdd) {
+            ledger.currentBalance + effectiveAmount
+        } else {
+            maxOf(0L, ledger.currentBalance - effectiveAmount)
+        }
         val newStatus = if (newBalance == 0L) "settled" else "open"
-        val defaultNote = if (ledger.direction == "they_owe_me") {
+        val defaultNote = if (isAdd) {
+            "${ledger.personName} ghi thêm nợ (đã duyệt)"
+        } else if (ledger.direction == "they_owe_me") {
             "${ledger.personName} báo đã trả (đã duyệt)"
         } else {
             "${ledger.personName} xác nhận đã nhận tiền"
         }
         val cleanNote = request.note.ifBlank { defaultNote }.take(160)
-        val summary = "-${SplittingEngine.formatVND(actualDeduct)} · $cleanNote".take(180)
+        val sign = if (isAdd) "+" else "-"
+        val summary = "$sign${SplittingEngine.formatVND(effectiveAmount)} · $cleanNote".take(180)
 
         val ledgerRef = db.collection("users").document(profile.uid)
             .collection("personalDebts").document(ledger.id)
@@ -1605,8 +1946,8 @@ class ChiaNhanhRepository {
             id = entryRef.id,
             ledgerId = ledger.id,
             ownerUid = profile.uid,
-            type = "subtract",
-            amount = actualDeduct,
+            type = entryType,
+            amount = effectiveAmount,
             entryDate = request.entryDate.ifBlank { SplittingEngine.todayIso() },
             note = cleanNote,
             balanceAfter = newBalance,
@@ -1620,8 +1961,8 @@ class ChiaNhanhRepository {
             mapOf(
                 "ledgerId" to ledger.id,
                 "ownerUid" to profile.uid,
-                "type" to "subtract",
-                "amount" to actualDeduct,
+                "type" to entryType,
+                "amount" to effectiveAmount,
                 "entryDate" to newEntry.entryDate,
                 "note" to cleanNote,
                 "balanceAfter" to newBalance,

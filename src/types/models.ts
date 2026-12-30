@@ -216,6 +216,7 @@ export interface PersonalDebtPaymentRequest {
   tokenId: string;
   ownerUid: string;
   ledgerId: string;
+  requestType?: PersonalDebtEntryType;
   amount: number;
   entryDate: string;
   note: string;

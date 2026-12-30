@@ -255,6 +255,7 @@ data class PendingBankMatch(
     val matchedLedgerId: String = "",
     val matchedPersonName: String = "",
     val matchedBalance: Long = 0L,
+    val direction: String = "they_owe_me",
     val detectedAtMillis: Long = 0L
 )
 
@@ -276,6 +277,7 @@ data class PersonalDebtPaymentRequest(
     val tokenId: String = "",
     val ownerUid: String = "",
     val ledgerId: String = "",
+    val requestType: String = "subtract",
     val amount: Long = 0L,
     val entryDate: String = "",
     val note: String = "",

@@ -21,23 +21,29 @@ class BankNotificationListenerService : NotificationListenerService() {
         val rawCombined = listOf(title, body).filter { it.isNotBlank() }.joinToString(" · ").take(260)
         if (rawCombined.isBlank()) return
 
-        val amount = BankTransferParser.parseIncomingCreditAmount(title, body) ?: return
-        val signature = "$pkg|$amount|${rawCombined.take(80)}"
+        val parsed = BankTransferParser.parseTransfer(title, body) ?: return
+        val signature = "$pkg|${parsed.direction}|${parsed.amount}|${rawCombined.take(80)}"
         if (BankMatchStore.wasRecentlySeen(this, signature)) return
 
         val openDebts = BankMatchStore.getCachedOpenDebts(this)
         if (openDebts.isEmpty()) return
 
-        val matched = BankTransferParser.matchDebt(amount, rawCombined, openDebts) ?: return
+        val matched = BankTransferParser.matchDebt(
+            amount = parsed.amount,
+            rawText = rawCombined,
+            openDebts = openDebts,
+            direction = parsed.direction
+        ) ?: return
 
         val pending = PendingBankMatch(
             id = "bm_${UUID.randomUUID().toString().replace("-", "").take(12)}",
             bankName = BankTransferParser.bankDisplayName(pkg),
-            amount = amount,
+            amount = parsed.amount,
             rawText = rawCombined,
             matchedLedgerId = matched.id,
             matchedPersonName = matched.personName,
             matchedBalance = matched.currentBalance,
+            direction = parsed.direction,
             detectedAtMillis = System.currentTimeMillis()
         )
         BankMatchStore.addPendingMatch(this, pending)

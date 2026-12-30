@@ -11,7 +11,8 @@ import org.json.JSONObject
 data class CachedOpenDebt(
     val id: String,
     val personName: String,
-    val currentBalance: Long
+    val currentBalance: Long,
+    val direction: String = "they_owe_me"
 )
 
 object BankMatchStore {
@@ -43,13 +44,17 @@ object BankMatchStore {
     fun syncOpenDebts(context: Context, ledgers: List<PersonalDebtLedger>) {
         val arr = JSONArray()
         ledgers
-            .filter { it.direction == "they_owe_me" && it.currentBalance > 0L }
+            .filter {
+                (it.direction == "they_owe_me" || it.direction == "i_owe_them") &&
+                    it.currentBalance > 0L
+            }
             .forEach { ledger ->
                 arr.put(
                     JSONObject().apply {
                         put("id", ledger.id)
                         put("personName", ledger.personName)
                         put("currentBalance", ledger.currentBalance)
+                        put("direction", ledger.direction)
                     }
                 )
             }
@@ -66,8 +71,16 @@ object BankMatchStore {
                     val id = obj.optString("id")
                     val name = obj.optString("personName")
                     val balance = obj.optLong("currentBalance", 0L)
+                    val direction = obj.optString("direction", "they_owe_me").ifBlank { "they_owe_me" }
                     if (id.isNotBlank() && name.isNotBlank() && balance > 0L) {
-                        add(CachedOpenDebt(id = id, personName = name, currentBalance = balance))
+                        add(
+                            CachedOpenDebt(
+                                id = id,
+                                personName = name,
+                                currentBalance = balance,
+                                direction = direction
+                            )
+                        )
                     }
                 }
             }
@@ -121,6 +134,7 @@ object BankMatchStore {
                             matchedLedgerId = obj.optString("matchedLedgerId"),
                             matchedPersonName = obj.optString("matchedPersonName"),
                             matchedBalance = obj.optLong("matchedBalance", 0L),
+                            direction = obj.optString("direction", "they_owe_me").ifBlank { "they_owe_me" },
                             detectedAtMillis = obj.optLong("detectedAtMillis", 0L)
                         )
                     )
@@ -152,6 +166,7 @@ object BankMatchStore {
                     put("matchedLedgerId", m.matchedLedgerId)
                     put("matchedPersonName", m.matchedPersonName)
                     put("matchedBalance", m.matchedBalance)
+                    put("direction", m.direction)
                     put("detectedAtMillis", m.detectedAtMillis)
                 }
             )

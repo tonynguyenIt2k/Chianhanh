@@ -249,7 +249,7 @@
     },
     "PersonalDebtSlip": {
       "title": "PersonalDebtSlip",
-      "description": "Unguessable tokenized public slip allowing a debtor to view their running personal debt ledger, scan VietQR, and optionally self-record additional debt (+) when allowed by owner.",
+      "description": "Unguessable tokenized slips for sharing personal debt statements without login, supporting instant (-) deduction when i_owe_them and approval-gated proposals for (+) add-debt on both directions.",
       "type": "object",
       "properties": {
         "tokenId": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
@@ -271,6 +271,25 @@
         "updatedAt": { "type": "string", "format": "date-time" }
       },
       "required": ["tokenId", "ownerUid", "ownerName", "ledgerId", "personName", "direction", "currentBalance", "status", "active", "bankCode", "bankAccount", "bankAccountName", "recentEntries", "createdAt", "updatedAt"]
+    },
+    "PersonalDebtPaymentRequest": {
+      "title": "PersonalDebtPaymentRequest",
+      "description": "A pending approval request submitted via a public personal debt slip: (-) payment claim when they_owe_me, or (+) add-debt proposal on either direction.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "tokenId": { "type": "string", "minLength": 16, "maxLength": 64, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ownerUid": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "ledgerId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "requestType": { "type": "string", "enum": ["add", "subtract"] },
+        "amount": { "type": "number" },
+        "entryDate": { "type": "string", "minLength": 8, "maxLength": 30 },
+        "note": { "type": "string", "maxLength": 160 },
+        "status": { "type": "string", "enum": ["pending", "approved", "rejected"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["id", "tokenId", "ownerUid", "ledgerId", "amount", "entryDate", "note", "status", "createdAt", "updatedAt"]
     },
     "PendingGroupChange": {
       "title": "PendingGroupChange",
@@ -400,7 +419,11 @@
     },
     "/personalDebtSlips/{tokenId}": {
       "schema": { "$ref": "#/entities/PersonalDebtSlip" },
-      "description": "Unguessable tokenized read-only slips for sharing personal debt statements without login."
+      "description": "Unguessable tokenized slips for sharing personal debt statements without login."
+    },
+    "/personalDebtSlips/{tokenId}/paymentRequests/{requestId}": {
+      "schema": { "$ref": "#/entities/PersonalDebtPaymentRequest" },
+      "description": "Pending approval requests submitted from public personal debt slips."
     }
   }
 }

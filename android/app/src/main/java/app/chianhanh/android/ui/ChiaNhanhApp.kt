@@ -153,8 +153,12 @@ fun ChiaNhanhApp(
                         },
                         onShareGroup = { viewModel.setShareLinksModal(true) },
                         onOpenAddExpense = { viewModel.setAddExpenseModal(true) },
+                        onEditExpense = { viewModel.setEditingExpense(it) },
                         onDeleteExpense = { viewModel.requestDeleteExpense(it) },
+                        onDeleteSettlement = { viewModel.requestDeleteSettlement(it) },
                         onOpenAddMember = { viewModel.setAddMemberModal(true) },
+                        onEditMemberBank = { viewModel.setEditingMemberBank(it) },
+                        onEditMemberRole = { viewModel.setEditingMemberRole(it) },
                         onRemoveMember = { viewModel.requestRemoveMember(it) },
                         onMarkSettled = { t ->
                             viewModel.markTransferSettled(
@@ -220,6 +224,8 @@ fun ChiaNhanhApp(
                         onOpenQr = { viewModel.showQrModal(it) },
                         onApproveRequest = { viewModel.approvePaymentRequest(it) },
                         onRejectRequest = { viewModel.rejectPaymentRequest(it) },
+                        onDeleteEntry = { viewModel.requestDeletePersonalEntry(it) },
+                        onEditLedger = { viewModel.setEditingLedger(ledger) },
                         onDeleteLedger = { viewModel.requestDeletePersonalLedger(ledger) }
                     )
                 }
@@ -280,6 +286,7 @@ fun ChiaNhanhApp(
                                             GroupsScreen(
                                                 memberships = state.memberships,
                                                 onOpenGroup = { viewModel.openGroup(it) },
+                                                onEditGroup = { viewModel.setEditingGroupMembership(it) },
                                                 onDeleteGroup = { viewModel.requestDeleteGroup(it) },
                                                 onOpenCreateGroup = { viewModel.setCreateGroupModal(true) }
                                             )
@@ -292,6 +299,8 @@ fun ChiaNhanhApp(
                                                 onConfirmBankMatch = { viewModel.confirmBankMatch(it) },
                                                 onDismissBankMatch = { viewModel.dismissBankMatch(it) },
                                                 onOpenLedger = { viewModel.openLedger(it) },
+                                                onOpenSlip = { viewModel.openLedgerSlip(it) },
+                                                onEditLedger = { viewModel.setEditingLedger(it) },
                                                 onDeleteLedger = { viewModel.requestDeletePersonalLedger(it) },
                                                 onOpenQr = { viewModel.showQrModal(it) },
                                                 onOpenCreateLedger = { viewModel.setCreateLedgerModal(true) }
@@ -416,6 +425,17 @@ fun ChiaNhanhApp(
                 )
             }
 
+            state.editingGroupMembership?.let { gm ->
+                EditGroupDialog(
+                    membership = gm,
+                    initialDescription = if (state.activeGroup?.id == gm.groupId) state.activeGroup?.description.orEmpty() else "",
+                    onDismiss = { viewModel.setEditingGroupMembership(null) },
+                    onSave = { name, desc, cat ->
+                        viewModel.updateGroupMeta(gm, name, desc, cat)
+                    }
+                )
+            }
+
             if (state.openAddExpenseModal && state.members.isNotEmpty()) {
                 AddExpenseDialog(
                     members = state.members,
@@ -427,11 +447,45 @@ fun ChiaNhanhApp(
                 )
             }
 
+            state.editingExpense?.let { exp ->
+                if (state.members.isNotEmpty()) {
+                    AddExpenseDialog(
+                        members = state.members,
+                        requiresApproval = state.requiresApproval,
+                        initialExpense = exp,
+                        onDismiss = { viewModel.setEditingExpense(null) },
+                        onSave = { title, amount, cat, payer, splitType, splits, note, date ->
+                            viewModel.updateExpense(exp, title, amount, cat, payer, splitType, splits, note, date)
+                        }
+                    )
+                }
+            }
+
             if (state.openAddMemberModal) {
                 AddMemberDialog(
                     onDismiss = { viewModel.setAddMemberModal(false) },
                     onAdd = { name, bankCode, bankAccount, bankAccountName ->
                         viewModel.addMember(name, bankCode, bankAccount, bankAccountName)
+                    }
+                )
+            }
+
+            state.editingMemberBank?.let { mem ->
+                EditMemberBankDialog(
+                    member = mem,
+                    onDismiss = { viewModel.setEditingMemberBank(null) },
+                    onSave = { bankCode, bankAccount, bankAccountName ->
+                        viewModel.updateMemberBank(mem, bankCode, bankAccount, bankAccountName)
+                    }
+                )
+            }
+
+            state.editingMemberRole?.let { mem ->
+                EditMemberRoleDialog(
+                    member = mem,
+                    onDismiss = { viewModel.setEditingMemberRole(null) },
+                    onSave = { role, perms ->
+                        viewModel.updateMemberRole(mem, role, perms)
                     }
                 )
             }
@@ -583,6 +637,16 @@ fun ChiaNhanhApp(
                     onDismiss = { viewModel.setCreateLedgerModal(false) },
                     onCreate = { personName, dir, amt, note, dueDate ->
                         viewModel.createPersonalLedger(personName, dir, amt, note, dueDate)
+                    }
+                )
+            }
+
+            state.editingLedger?.let { led ->
+                EditPersonalLedgerDialog(
+                    ledger = led,
+                    onDismiss = { viewModel.setEditingLedger(null) },
+                    onSave = { personName, dir, note, dueDate ->
+                        viewModel.updatePersonalLedgerMeta(led, personName, dir, note, dueDate)
                     }
                 )
             }

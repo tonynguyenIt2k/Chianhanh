@@ -289,7 +289,7 @@ fun SettingsScreen(
                     iconTint = if (bankListenerEnabled) tealColor else ChiaColors.AmberAccent,
                     title = "Tự động gạch nợ ngân hàng",
                     subtitle = if (bankListenerEnabled) {
-                        "Đang bật — Tự khớp tiền vào từ VCB, TCB, MB, TPB, MoMo..."
+                        "Đang bật — Tự khớp tiền vào & chuyển đi từ VCB, TCB, MB, TPB, MoMo..."
                     } else {
                         "Chưa bật — Cấp quyền đọc thông báo ngân hàng để gạch nợ 1 chạm"
                     },

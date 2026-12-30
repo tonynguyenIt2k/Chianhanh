@@ -839,6 +839,7 @@ service cloud.firestore {
           'tokenId',
           'ownerUid',
           'ledgerId',
+          'requestType',
           'amount',
           'entryDate',
           'note',
@@ -851,6 +852,7 @@ service cloud.firestore {
         data.tokenId == tokenId &&
         isValidId(data.ownerUid) &&
         isValidId(data.ledgerId) &&
+        (!('requestType' in data) || data.requestType in ['add', 'subtract']) &&
         data.amount is number && data.amount > 0 && data.amount <= 100000000 &&
         data.entryDate is string && data.entryDate.size() >= 8 && data.entryDate.size() <= 30 &&
         data.note is string && data.note.size() <= 160 &&
@@ -1180,14 +1182,14 @@ service cloud.firestore {
                 'updatedAt'
               ])
             ) ||
-            // Action 2: Debtor with active authorized share link atomically adds (+) debt
+            // Action 2: i_owe_them — Creditor with active share link directly subtracts (-) / marks received without approval
             (
+              existing().direction == 'i_owe_them' &&
               existing().shareToken != '' &&
-              'allowDebtorAdd' in existing() &&
-              existing().allowDebtorAdd == true &&
-              incoming().currentBalance > existing().currentBalance &&
-              incoming().currentBalance <= existing().currentBalance + 100000000 &&
-              incoming().status == 'open' &&
+              existing().currentBalance > 0 &&
+              incoming().currentBalance >= 0 &&
+              incoming().currentBalance < existing().currentBalance &&
+              incoming().status == (incoming().currentBalance == 0 ? 'settled' : 'open') &&
               incoming().entryCount == existing().entryCount + 1 &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'currentBalance',
@@ -1198,15 +1200,20 @@ service cloud.firestore {
               ]) &&
               exists(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)) &&
               get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.active == true &&
-              'allowDebtorAdd' in get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data &&
-              get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.allowDebtorAdd == true &&
+              get(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.direction == 'i_owe_them' &&
               getAfter(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.updatedAt == request.time &&
               getAfter(/databases/$(database)/documents/personalDebtSlips/$(existing().shareToken)).data.currentBalance == incoming().currentBalance
             ) ||
-            // Action 3: Debtor submits a pending (-) payment request via active share link (balance unchanged)
+            // Action 3: Guest submits a pending approval request via active share link (balance unchanged)
+            // - they_owe_me: (-) payment claim (requires currentBalance > 0) or (+) add-debt proposal (requires allowDebtorAdd == true)
+            // - i_owe_them: (+) add-debt proposal (allowed even if currentBalance == 0)
             (
               existing().shareToken != '' &&
-              existing().currentBalance > 0 &&
+              (
+                existing().direction == 'i_owe_them' ||
+                ('allowDebtorAdd' in existing() && existing().allowDebtorAdd == true) ||
+                existing().currentBalance > 0
+              ) &&
               incoming().diff(existing()).affectedKeys().hasOnly([
                 'pendingRequestCount',
                 'updatedAt'
@@ -1236,18 +1243,19 @@ service cloud.firestore {
                   existsAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId))
                 )
               ) ||
-              // Action 2: Debtor self-adds (+) a debt entry atomically with authorized share link
+              // Action 2: i_owe_them — Creditor directly records (-) deduction / paid-in-full without approval
               (
-                incoming().type == 'add' &&
+                incoming().type == 'subtract' &&
                 'addedBy' in incoming() &&
                 incoming().addedBy == 'debtor' &&
                 incoming().amount > 0 &&
-                incoming().amount <= 100000000 &&
                 exists(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)) &&
-                'allowDebtorAdd' in get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data &&
-                get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.allowDebtorAdd == true &&
+                get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.direction == 'i_owe_them' &&
                 get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.shareToken != '' &&
-                incoming().balanceAfter == get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.currentBalance + incoming().amount &&
+                incoming().amount <= get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.currentBalance &&
+                incoming().balanceAfter == get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.currentBalance - incoming().amount &&
+                exists(/databases/$(database)/documents/personalDebtSlips/$(get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.shareToken)) &&
+                get(/databases/$(database)/documents/personalDebtSlips/$(get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.shareToken)).data.active == true &&
                 getAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.currentBalance == incoming().balanceAfter &&
                 getAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.entryCount == get(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.entryCount + 1 &&
                 getAfter(/databases/$(database)/documents/users/$(userId)/personalDebts/$(ledgerId)).data.updatedAt == request.time &&
@@ -1941,14 +1949,14 @@ service cloud.firestore {
               'updatedAt'
             ])
           ) ||
-          // Action 2: Debtor with active authorized link atomically appends a (+) debt entry
+          // Action 2: i_owe_them — Creditor with active link directly appends a (-) deduction entry without approval
           (
             existing().active == true &&
-            'allowDebtorAdd' in existing() &&
-            existing().allowDebtorAdd == true &&
-            incoming().currentBalance > existing().currentBalance &&
-            incoming().currentBalance <= existing().currentBalance + 100000000 &&
-            incoming().status == 'open' &&
+            existing().direction == 'i_owe_them' &&
+            existing().currentBalance > 0 &&
+            incoming().currentBalance >= 0 &&
+            incoming().currentBalance < existing().currentBalance &&
+            incoming().status == (incoming().currentBalance == 0 ? 'settled' : 'open') &&
             incoming().recentEntries.size() >= 1 &&
             incoming().recentEntries.size() <= 50 &&
             (
@@ -1956,10 +1964,10 @@ service cloud.firestore {
               (existing().recentEntries.size() == 50 && incoming().recentEntries.size() == 50)
             ) &&
             isValidSlipEntry(incoming().recentEntries[incoming().recentEntries.size() - 1]) &&
-            incoming().recentEntries[incoming().recentEntries.size() - 1].type == 'add' &&
+            incoming().recentEntries[incoming().recentEntries.size() - 1].type == 'subtract' &&
             'addedBy' in incoming().recentEntries[incoming().recentEntries.size() - 1] &&
             incoming().recentEntries[incoming().recentEntries.size() - 1].addedBy == 'debtor' &&
-            incoming().recentEntries[incoming().recentEntries.size() - 1].amount == incoming().currentBalance - existing().currentBalance &&
+            incoming().recentEntries[incoming().recentEntries.size() - 1].amount == existing().currentBalance - incoming().currentBalance &&
             incoming().recentEntries[incoming().recentEntries.size() - 1].balanceAfter == incoming().currentBalance &&
             incoming().diff(existing()).affectedKeys().hasOnly([
               'currentBalance',
@@ -1977,7 +1985,9 @@ service cloud.firestore {
         isValidId(tokenId) &&
         existing().ownerUid == request.auth.uid;
 
-      // Subcollection: Pending debtor payment (-) requests awaiting owner approval
+      // Subcollection: Pending approval requests from public slip
+      // - they_owe_me: (-) payment claim awaiting owner approval
+      // - i_owe_them: (+) add-debt request awaiting owner approval
       match /paymentRequests/{requestId} {
         allow get, list: if isValidId(tokenId) &&
           tokenId.size() >= 16 &&
@@ -1996,11 +2006,33 @@ service cloud.firestore {
           incoming().updatedAt == request.time &&
           exists(/databases/$(database)/documents/personalDebtSlips/$(tokenId)) &&
           get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.active == true &&
-          get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.currentBalance > 0 &&
-          incoming().amount <= get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.currentBalance &&
           incoming().ownerUid == get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.ownerUid &&
           incoming().ledgerId == get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.ledgerId &&
-          getAfter(/databases/$(database)/documents/users/$(incoming().ownerUid)/personalDebts/$(incoming().ledgerId)).data.updatedAt == request.time;
+          getAfter(/databases/$(database)/documents/users/$(incoming().ownerUid)/personalDebts/$(incoming().ledgerId)).data.updatedAt == request.time && (
+            // Action 1: they_owe_me — Debtor submits (-) payment claim (<= currentBalance)
+            (
+              get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.direction == 'they_owe_me' &&
+              (!('requestType' in incoming()) || incoming().requestType == 'subtract') &&
+              get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.currentBalance > 0 &&
+              incoming().amount <= get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.currentBalance
+            ) ||
+            // Action 2: Add-debt (+) proposal ALWAYS requires owner approval:
+            // - i_owe_them: always allowed on active slip
+            // - they_owe_me: allowed when owner enabled allowDebtorAdd
+            (
+              'requestType' in incoming() &&
+              incoming().requestType == 'add' &&
+              incoming().amount > 0 &&
+              incoming().amount <= 100000000 && (
+                get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.direction == 'i_owe_them' ||
+                (
+                  get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.direction == 'they_owe_me' &&
+                  'allowDebtorAdd' in get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data &&
+                  get(/databases/$(database)/documents/personalDebtSlips/$(tokenId)).data.allowDebtorAdd == true
+                )
+              )
+            )
+          );
 
         allow update: if isVerified() &&
           isValidId(tokenId) &&

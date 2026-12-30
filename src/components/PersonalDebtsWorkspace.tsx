@@ -398,6 +398,7 @@ export function PersonalDebtsWorkspace({
 
   const handleApproveRequest = async (req: PersonalDebtPaymentRequest) => {
     if (!user || !activeLedger) return;
+    const isAddReq = req.requestType === 'add';
     setProcessingReqId(req.id);
     try {
       const nextBal = await approvePersonalDebtPaymentRequest(
@@ -410,8 +411,10 @@ export function PersonalDebtsWorkspace({
         user.displayName || 'Chủ sổ'
       );
       pushToast({
-        title: `Đã phê duyệt trừ -${formatVND(req.amount)}`,
-        description: `Số dư còn lại: ${formatVND(nextBal)}`,
+        title: isAddReq
+          ? `Đã duyệt cộng +${formatVND(req.amount)}`
+          : `Đã phê duyệt trừ -${formatVND(req.amount)}`,
+        description: `Số dư hiện tại: ${formatVND(nextBal)}`,
         tone: 'success',
       });
     } catch {
@@ -423,12 +426,12 @@ export function PersonalDebtsWorkspace({
 
   const requestRejectPayment = (req: PersonalDebtPaymentRequest) => {
     if (!user || !activeLedger) return;
-    const isTheyOwe = activeLedger.direction === 'they_owe_me';
+    const isAddReq = req.requestType === 'add';
     setConfirmState({
-      title: 'Từ chối yêu cầu trừ nợ?',
-      description: isTheyOwe
-        ? `Yêu cầu báo đã trả -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`
-        : `Xác nhận đã nhận tiền -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`,
+      title: isAddReq ? 'Từ chối yêu cầu ghi thêm nợ?' : 'Từ chối yêu cầu trừ nợ?',
+      description: isAddReq
+        ? `Yêu cầu ghi thêm +${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`
+        : `Yêu cầu báo đã trả -${formatVND(req.amount)}${req.note ? ` (${req.note})` : ''} sẽ bị từ chối và số dư nợ giữ nguyên.`,
       confirmLabel: 'Từ chối',
       tone: 'warning',
       onConfirm: async () => {
@@ -440,7 +443,10 @@ export function PersonalDebtsWorkspace({
             req,
             pendingRequests.length
           );
-          pushToast({ title: 'Đã từ chối yêu cầu trừ nợ', tone: 'info' });
+          pushToast({
+            title: isAddReq ? 'Đã từ chối yêu cầu ghi thêm nợ' : 'Đã từ chối yêu cầu trừ nợ',
+            tone: 'info',
+          });
         } catch {
           pushToast({ title: 'Không thể từ chối yêu cầu', tone: 'warning' });
         } finally {
@@ -808,8 +814,12 @@ export function PersonalDebtsWorkspace({
                             </div>
                             {(item.pendingRequestCount ?? 0) > 0 && (
                               <span
-                                title="Có yêu cầu trừ nợ chờ phê duyệt"
-                                className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-teal-500 text-white text-[10px] font-mono font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#201A29]"
+                                title={
+                                  isTheyOwe
+                                    ? 'Có yêu cầu chờ phê duyệt'
+                                    : 'Có yêu cầu ghi thêm nợ chờ phê duyệt'
+                                }
+                                className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-amber-500 text-white text-[10px] font-mono font-bold flex items-center justify-center ring-2 ring-white dark:ring-[#201A29]"
                               >
                                 {item.pendingRequestCount}
                               </span>
@@ -826,8 +836,10 @@ export function PersonalDebtsWorkspace({
                             </div>
                             <div className="text-xs font-mono text-[#564664] dark:text-[#A495B5] truncate mt-0.5">
                               {(item.pendingRequestCount ?? 0) > 0 ? (
-                                <span className="font-sans font-semibold text-teal-600 dark:text-teal-400">
-                                  {item.pendingRequestCount} yêu cầu trừ nợ chờ duyệt
+                                <span className="font-sans font-semibold text-amber-600 dark:text-amber-400">
+                                  {isTheyOwe
+                                    ? `${item.pendingRequestCount} yêu cầu chờ duyệt`
+                                    : `${item.pendingRequestCount} yêu cầu ghi thêm nợ chờ duyệt`}
                                 </span>
                               ) : (
                                 item.lastEntrySummary || 'Chưa có ghi chép'
@@ -1102,79 +1114,119 @@ export function PersonalDebtsWorkspace({
                   </div>
                 </div>
 
-                {/* PENDING PAYMENT (-) APPROVAL QUEUE */}
-                {pendingRequests.length > 0 && (
-                  <div className="p-4 sm:p-5 bg-teal-50/65 dark:bg-teal-950/25 border-b border-teal-200/80 dark:border-teal-500/25 space-y-2.5">
-                    <div className="flex items-center justify-between gap-2">
-                      <div className="inline-flex items-center gap-1.5 text-xs font-display font-extrabold text-teal-800 dark:text-teal-300">
-                        <Clock className="w-4 h-4 shrink-0" />
-                        <span>
-                          {activeLedger.direction === 'they_owe_me'
-                            ? `Chờ duyệt báo đã trả (${pendingRequests.length})`
-                            : `Chờ xác nhận đã nhận tiền (${pendingRequests.length})`}
+                {/* PENDING APPROVAL QUEUE FROM PUBLIC SLIP */}
+                {pendingRequests.length > 0 && (() => {
+                  const hasOnlyAddReqs = pendingRequests.every((r) => r.requestType === 'add');
+                  const hasOnlySubReqs = pendingRequests.every((r) => r.requestType !== 'add');
+                  return (
+                    <div
+                      className={`p-4 sm:p-5 border-b space-y-2.5 ${
+                        hasOnlyAddReqs
+                          ? 'bg-amber-50/70 dark:bg-amber-950/25 border-amber-200/80 dark:border-amber-500/25'
+                          : 'bg-teal-50/65 dark:bg-teal-950/25 border-teal-200/80 dark:border-teal-500/25'
+                      }`}
+                    >
+                      <div className="flex items-center justify-between gap-2">
+                        <div
+                          className={`inline-flex items-center gap-1.5 text-xs font-display font-extrabold ${
+                            hasOnlyAddReqs
+                              ? 'text-amber-800 dark:text-amber-300'
+                              : 'text-teal-800 dark:text-teal-300'
+                          }`}
+                        >
+                          <Clock className="w-4 h-4 shrink-0" />
+                          <span>
+                            {hasOnlyAddReqs
+                              ? `Chờ duyệt ghi thêm nợ (${pendingRequests.length})`
+                              : hasOnlySubReqs
+                              ? `Chờ duyệt báo đã trả (${pendingRequests.length})`
+                              : `Chờ phê duyệt từ link (${pendingRequests.length})`}
+                          </span>
+                        </div>
+                        <span
+                          className={`text-[11px] font-medium truncate ${
+                            hasOnlyAddReqs
+                              ? 'text-amber-700/80 dark:text-amber-300/80'
+                              : 'text-teal-700/80 dark:text-teal-300/80'
+                          }`}
+                        >
+                          Từ link chia sẻ
                         </span>
                       </div>
-                      <span className="text-[11px] font-medium text-teal-700/80 dark:text-teal-300/80 truncate">
-                        Từ link chia sẻ
-                      </span>
-                    </div>
 
-                    <div className="space-y-2">
-                      {pendingRequests.map((req) => {
-                        const busy = processingReqId === req.id;
-                        return (
-                          <div
-                            key={req.id}
-                            className="rounded-2xl bg-white dark:bg-[#201A29] border border-teal-200/80 dark:border-teal-500/30 p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5"
-                          >
-                            <div className="min-w-0">
-                              <div className="flex items-center gap-2 flex-wrap">
-                                <span className="font-mono text-sm font-bold text-teal-600 dark:text-teal-400 whitespace-nowrap">
-                                  -{formatVND(req.amount)}
-                                </span>
-                                <span className="text-[11px] font-mono text-[#8C7B9B]">
-                                  · {formatFullDate(req.entryDate)}
-                                </span>
+                      <div className="space-y-2">
+                        {pendingRequests.map((req) => {
+                          const busy = processingReqId === req.id;
+                          const isAddReq = req.requestType === 'add';
+                          return (
+                            <div
+                              key={req.id}
+                              className={`rounded-2xl bg-white dark:bg-[#201A29] border p-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2.5 ${
+                                isAddReq
+                                  ? 'border-amber-200/80 dark:border-amber-500/30'
+                                  : 'border-teal-200/80 dark:border-teal-500/30'
+                              }`}
+                            >
+                              <div className="min-w-0">
+                                <div className="flex items-center gap-2 flex-wrap">
+                                  <span
+                                    className={`font-mono text-sm font-bold whitespace-nowrap ${
+                                      isAddReq
+                                        ? 'text-amber-600 dark:text-amber-400'
+                                        : 'text-teal-600 dark:text-teal-400'
+                                    }`}
+                                  >
+                                    {isAddReq ? '+' : '-'}
+                                    {formatVND(req.amount)}
+                                  </span>
+                                  <span className="text-[11px] font-mono text-[#8C7B9B]">
+                                    · {formatFullDate(req.entryDate)}
+                                  </span>
+                                </div>
+                                <div className="text-xs text-[#564664] dark:text-[#C5B7D6] truncate mt-0.5">
+                                  {req.note ||
+                                    (isAddReq
+                                      ? `${activeLedger.personName} yêu cầu ghi thêm nợ`
+                                      : `${activeLedger.personName} báo đã trả`)}
+                                </div>
                               </div>
-                              <div className="text-xs text-[#564664] dark:text-[#C5B7D6] truncate mt-0.5">
-                                {req.note ||
-                                  (activeLedger.direction === 'they_owe_me'
-                                    ? `${activeLedger.personName} báo đã trả`
-                                    : `${activeLedger.personName} báo đã nhận tiền`)}
+
+                              <div className="flex items-center gap-1.5 shrink-0">
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => requestRejectPayment(req)}
+                                  className="h-9 px-3 rounded-xl border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-display font-bold whitespace-nowrap transition-colors disabled:opacity-50"
+                                >
+                                  Từ chối
+                                </button>
+                                <button
+                                  type="button"
+                                  disabled={busy}
+                                  onClick={() => handleApproveRequest(req)}
+                                  className={`h-9 px-3.5 rounded-xl text-white text-xs font-display font-bold inline-flex items-center gap-1 whitespace-nowrap shadow-xs transition-all disabled:opacity-50 ${
+                                    isAddReq
+                                      ? 'bg-gradient-to-r from-amber-500 to-orange-500 hover:from-amber-600 hover:to-orange-600'
+                                      : 'bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600'
+                                  }`}
+                                >
+                                  <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
+                                  <span>
+                                    {busy
+                                      ? 'Đang xử lý...'
+                                      : isAddReq
+                                      ? 'Duyệt cộng nợ'
+                                      : 'Duyệt trừ nợ'}
+                                  </span>
+                                </button>
                               </div>
                             </div>
-
-                            <div className="flex items-center gap-1.5 shrink-0">
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => requestRejectPayment(req)}
-                                className="h-9 px-3 rounded-xl border border-rose-200 dark:border-rose-500/30 text-rose-600 dark:text-rose-400 hover:bg-rose-50 dark:hover:bg-rose-950/40 text-xs font-display font-bold whitespace-nowrap transition-colors disabled:opacity-50"
-                              >
-                                Từ chối
-                              </button>
-                              <button
-                                type="button"
-                                disabled={busy}
-                                onClick={() => handleApproveRequest(req)}
-                                className="h-9 px-3.5 rounded-xl bg-gradient-to-r from-teal-500 to-emerald-500 hover:from-teal-600 hover:to-emerald-600 text-white text-xs font-display font-bold inline-flex items-center gap-1 whitespace-nowrap shadow-xs transition-all disabled:opacity-50"
-                              >
-                                <CheckCircle2 className="w-3.5 h-3.5 shrink-0" />
-                                <span>
-                                  {busy
-                                    ? 'Đang xử lý...'
-                                    : activeLedger.direction === 'they_owe_me'
-                                    ? 'Duyệt trừ nợ'
-                                    : 'Xác nhận trừ nợ'}
-                                </span>
-                              </button>
-                            </div>
-                          </div>
-                        );
-                      })}
+                          );
+                        })}
+                      </div>
                     </div>
-                  </div>
-                )}
+                  );
+                })()}
 
                 {/* QUICK ONE-TAP +/- ENTRY COMPOSER (Like MIUI Notes, but automatic!) */}
                 <form

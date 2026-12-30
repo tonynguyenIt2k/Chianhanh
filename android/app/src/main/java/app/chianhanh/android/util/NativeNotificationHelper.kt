@@ -208,8 +208,17 @@ object NativeNotificationHelper {
         )
 
         val amountStr = SplittingEngine.formatVND(match.amount)
-        val title = "${match.bankName} +$amountStr · Khớp nợ ${match.matchedPersonName}"
-        val body = "Phát hiện chuyển khoản đến khớp sổ nợ ${match.matchedPersonName} (đang nợ ${SplittingEngine.formatVND(match.matchedBalance)}). Chạm \"Xác nhận đã trả\" để tự gạch nợ."
+        val isOutgoing = match.direction == "i_owe_them"
+        val title = if (isOutgoing) {
+            "${match.bankName} -$amountStr · Khớp trả nợ ${match.matchedPersonName}"
+        } else {
+            "${match.bankName} +$amountStr · Khớp nợ ${match.matchedPersonName}"
+        }
+        val body = if (isOutgoing) {
+            "Phát hiện chuyển khoản đi khớp khoản bạn nợ ${match.matchedPersonName} (đang nợ ${SplittingEngine.formatVND(match.matchedBalance)}). Chạm \"Xác nhận đã trả\" để tự gạch nợ."
+        } else {
+            "Phát hiện chuyển khoản đến khớp sổ nợ ${match.matchedPersonName} (đang nợ ${SplittingEngine.formatVND(match.matchedBalance)}). Chạm \"Xác nhận đã trả\" để tự gạch nợ."
+        }
 
         val largeIcon = BitmapFactory.decodeResource(context.resources, R.mipmap.ic_launcher)
 

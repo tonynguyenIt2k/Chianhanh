@@ -22,6 +22,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.rounded.Add
 import androidx.compose.material.icons.rounded.ChevronRight
 import androidx.compose.material.icons.rounded.DeleteOutline
+import androidx.compose.material.icons.rounded.Edit
 import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.rounded.Search
 import androidx.compose.material3.Button
@@ -70,6 +71,7 @@ private fun groupCategoryGradient(cat: String): List<Color> = when (cat) {
 fun GroupsScreen(
     memberships: List<UserMembership>,
     onOpenGroup: (String) -> Unit,
+    onEditGroup: (UserMembership) -> Unit,
     onDeleteGroup: (UserMembership) -> Unit,
     onOpenCreateGroup: () -> Unit
 ) {
@@ -210,9 +212,19 @@ fun GroupsScreen(
         } else {
             items(filtered, key = { it.groupId }) { item ->
                 val isOwner = item.role == "owner"
-                SwipeRevealCard(
-                    rowId = "group_${item.groupId}",
-                    actions = listOf(
+                val rowActions = buildList {
+                    if (isOwner) {
+                        add(
+                            SwipeActionItem(
+                                id = "edit",
+                                label = "Sửa",
+                                icon = Icons.Rounded.Edit,
+                                tone = SwipeActionTone.AMBER,
+                                onClick = { onEditGroup(item) }
+                            )
+                        )
+                    }
+                    add(
                         SwipeActionItem(
                             id = "del",
                             label = if (isOwner) "Xóa" else "Rời",
@@ -220,7 +232,11 @@ fun GroupsScreen(
                             tone = SwipeActionTone.ROSE,
                             onClick = { onDeleteGroup(item) }
                         )
-                    ),
+                    )
+                }
+                SwipeRevealCard(
+                    rowId = "group_${item.groupId}",
+                    actions = rowActions,
                     onClick = { onOpenGroup(item.groupId) }
                 ) {
                     Row(
@@ -395,6 +411,93 @@ fun CreateGroupDialog(
                     modifier = Modifier.weight(1.3f)
                 ) {
                     Text("Tạo nhóm", maxLines = 1, softWrap = false)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun EditGroupDialog(
+    membership: UserMembership,
+    initialDescription: String = "",
+    onDismiss: () -> Unit,
+    onSave: (name: String, description: String, category: String) -> Unit
+) {
+    var name by remember(membership.groupId) { mutableStateOf(membership.groupName) }
+    var description by remember(membership.groupId, initialDescription) { mutableStateOf(initialDescription) }
+    var category by remember(membership.groupId) { mutableStateOf(membership.category) }
+
+    ChiaBottomSheet(onDismissRequest = onDismiss) {
+        Column(
+            modifier = Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = "Sửa thông tin nhóm",
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onSurface,
+                fontWeight = FontWeight.ExtraBold,
+                maxLines = 1,
+                softWrap = false,
+                overflow = TextOverflow.Ellipsis
+            )
+
+            OutlinedTextField(
+                value = name,
+                onValueChange = { name = it },
+                label = { Text("Tên nhóm *") },
+                singleLine = true,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Text(
+                text = "Danh mục",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                maxLines = 1,
+                softWrap = false
+            )
+            LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                items(CategoryLabels.groupCategories) { (code, label) ->
+                    FilterChip(
+                        selected = category == code,
+                        onClick = { category = code },
+                        label = { Text(label, maxLines = 1, softWrap = false) }
+                    )
+                }
+            }
+
+            OutlinedTextField(
+                value = description,
+                onValueChange = { description = it },
+                label = { Text("Ghi chú (không bắt buộc)") },
+                maxLines = 2,
+                shape = RoundedCornerShape(16.dp),
+                modifier = Modifier.fillMaxWidth()
+            )
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedButton(
+                    onClick = onDismiss,
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(0.9f)
+                ) {
+                    Text("Hủy", maxLines = 1, softWrap = false)
+                }
+                Button(
+                    onClick = { onSave(name, description, category) },
+                    enabled = name.trim().isNotEmpty(),
+                    shape = RoundedCornerShape(16.dp),
+                    contentPadding = PaddingValues(horizontal = 12.dp, vertical = 12.dp),
+                    modifier = Modifier.weight(1.3f)
+                ) {
+                    Text("Lưu thay đổi", maxLines = 1, softWrap = false)
                 }
             }
         }
