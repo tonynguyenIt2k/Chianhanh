@@ -39,6 +39,36 @@ export const VIETNAM_BANKS: VietnamBank[] = [
   { code: 'CIMB', shortName: 'CIMB', name: 'Ngân hàng TNHH MTV CIMB Việt Nam', bin: '422589' },
   { code: 'CAKE', shortName: 'CAKE by VPBank', name: 'Ngân hàng số CAKE by VPBank', bin: '546034' },
   { code: 'TIMO', shortName: 'Timo', name: 'Ngân hàng số Timo by BVBank', bin: '963388' },
+  { code: 'MOMO', shortName: 'MoMo', name: 'Ví điện tử MoMo (SĐT đăng ký ví)', bin: '971025' },
+  { code: 'ZALOPAY', shortName: 'ZaloPay', name: 'Ví điện tử ZaloPay (SĐT đăng ký ví)', bin: '971101' },
+  { code: 'SHOPEEPAY', shortName: 'ShopeePay', name: 'Ví điện tử ShopeePay (SĐT đăng ký ví)', bin: '971004' },
+];
+
+export const WALLET_DEEPLINK_APPS: BankDeeplinkApp[] = [
+  {
+    appId: 'momo',
+    appName: 'MoMo',
+    bankName: 'Ví điện tử MoMo',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/momo-android.webp',
+    shortBadge: 'MoMo',
+    brandColor: '#A50064',
+  },
+  {
+    appId: 'zalopay',
+    appName: 'ZaloPay',
+    bankName: 'Ví điện tử ZaloPay',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/zalopay-android.webp',
+    shortBadge: 'ZPay',
+    brandColor: '#0068FF',
+  },
+  {
+    appId: 'shopeepay',
+    appName: 'ShopeePay',
+    bankName: 'Ví điện tử ShopeePay',
+    appLogo: 'https://cdn.vietqr.io/bank-app-icon/shopeepay-android.webp',
+    shortBadge: 'SPay',
+    brandColor: '#EE4D2D',
+  },
 ];
 
 /**
@@ -227,25 +257,10 @@ export const FALLBACK_BANK_DEEPLINK_APPS: BankDeeplinkApp[] = [
     shortBadge: 'TIMO',
     brandColor: '#5B2D90',
   },
-  {
-    appId: 'momo',
-    appName: 'MoMo',
-    bankName: 'Ví điện tử MoMo',
-    appLogo: 'https://cdn.vietqr.io/bank-app-icon/momo-android.webp',
-    shortBadge: 'MoMo',
-    brandColor: '#A50064',
-  },
-  {
-    appId: 'zalopay',
-    appName: 'ZaloPay',
-    bankName: 'Ví điện tử ZaloPay',
-    appLogo: 'https://cdn.vietqr.io/bank-app-icon/zalopay-android.webp',
-    shortBadge: 'ZPay',
-    brandColor: '#0068FF',
-  },
+  ...WALLET_DEEPLINK_APPS,
 ];
 
-const BANK_APPS_CACHE_KEY = 'chianhanh_vietqr_apps_v2';
+const BANK_APPS_CACHE_KEY = 'chianhanh_vietqr_apps_v3';
 const RECENT_BANK_APP_KEY = 'chianhanh_recent_bank_app';
 let inMemoryBankApps: BankDeeplinkApp[] | null = null;
 
@@ -332,6 +347,12 @@ export async function fetchVietQrBankApps(): Promise<BankDeeplinkApp[]> {
               brandColor: fb?.brandColor || '#F43F5E',
             };
           });
+        const seenIds = new Set(mapped.map((a) => a.appId.toLowerCase()));
+        for (const wallet of WALLET_DEEPLINK_APPS) {
+          if (!seenIds.has(wallet.appId.toLowerCase())) {
+            mapped.push(wallet);
+          }
+        }
         if (mapped.length > 0) {
           inMemoryBankApps = mapped;
           try {

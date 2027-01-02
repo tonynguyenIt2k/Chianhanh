@@ -99,13 +99,14 @@ export function BankAppPickerModal({
 
   const filteredApps = useMemo(() => {
     const q = stripVietnameseAccents(query).toLowerCase();
+    const qCompact = q.replace(/\s+/g, '');
     const matched = !q
       ? apps
       : apps.filter((app) => {
           const hay = stripVietnameseAccents(
             `${app.appName} ${app.bankName} ${app.appId} ${app.shortBadge || ''}`
           ).toLowerCase();
-          return hay.includes(q);
+          return hay.includes(q) || hay.replace(/\s+/g, '').includes(qCompact);
         });
 
     if (!recentAppId) return matched;
@@ -228,7 +229,7 @@ export function BankAppPickerModal({
         <div className="px-5 pt-3.5 pb-2.5 flex items-center justify-between gap-3">
           <div className="min-w-0">
             <h3 className="font-display text-lg font-extrabold text-[#2D2235] dark:text-[#FFF8FB] truncate">
-              Chọn ứng dụng ngân hàng
+              Chọn ngân hàng / ví điện tử
             </h3>
             <p className="text-[11px] text-[#564664] dark:text-[#A495B5] truncate mt-0.5">
               Lưu ảnh QR để chọn trong mục Quét QR là tự điền sẵn 100%
@@ -302,7 +303,7 @@ export function BankAppPickerModal({
               type="text"
               value={query}
               onChange={(e) => setQuery(e.target.value)}
-              placeholder="Tìm ứng dụng Ngân hàng"
+              placeholder="Tìm ngân hàng, MoMo, ZaloPay, ShopeePay"
               className="w-full h-11 pl-10 pr-9 rounded-2xl bg-[#FFF9F5] dark:bg-[#191423] border border-rose-200/80 dark:border-[#382C4A] text-sm text-[#2D2235] dark:text-[#FFF8FB] placeholder:text-[#8C7B9B] focus:outline-none focus:ring-2 focus:ring-rose-400"
             />
             {query && (

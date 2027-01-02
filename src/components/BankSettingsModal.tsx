@@ -90,7 +90,7 @@ export function BankSettingsModal({ onClose }: Props) {
 
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Ngân hàng
+              Ngân hàng / Ví điện tử
             </label>
             <select
               value={bankCode}
@@ -107,14 +107,14 @@ export function BankSettingsModal({ onClose }: Props) {
 
           <div>
             <label className="block text-xs font-medium text-slate-600 dark:text-slate-400 mb-1.5">
-              Số tài khoản
+              Số tài khoản / SĐT ví
             </label>
             <input
               type="text"
               maxLength={40}
               value={bankAccount}
               onChange={(e) => setBankAccount(e.target.value)}
-              placeholder="Ví dụ: 0912345678"
+              placeholder="Số TK hoặc SĐT MoMo/ZaloPay/ShopeePay"
               className="w-full h-11 px-3.5 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-sm font-mono text-slate-900 dark:text-slate-100 focus:outline-none focus:ring-2 focus:ring-emerald-500"
             />
           </div>
